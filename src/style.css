@@ -120,3 +120,5 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 .line.worn { border-color: var(--ok); background: #f1faea; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: 0 0 0 1px #0002; }
 @media (max-width: 700px) { #keys { display: none; } #goal { bottom: 96px; } }
+.try { margin-top: 10px; padding: 8px 10px; background: #fff3c4; border: 2px solid #ecd27a; border-radius: 12px; }
+.try .row button.ok { background: var(--ok); color: #fff; border-color: var(--ok); box-shadow: 0 2px 0 #427e3f; }

@@ -117,13 +117,15 @@ const views = PLOTS.map((P, i) => {
 const stageOf = (i, it) => M.stageOf(progress(i, it), !!def(it).bed);
 const tag = (o, data) => o.traverse(m => { if (m.isMesh) m.userData.pick = data; });
 let moving = null; // {pi, id} — предмет в руках при перестановке
+const fenceTry = {}; // примерка ограды до покупки: участок → стиль
+function previewFence(i, style) { if (style) fenceTry[i] = style; else delete fenceTry[i]; syncPlot(i); }
 function syncPlot(i) {
-  const P = S.plots[i], v = views[i];
-  if (v.fenceKey !== P.fence) {
+  const P = S.plots[i], v = views[i], style = fenceTry[i] || P.fence;
+  if (v.fenceKey !== style) {
     if (v.fence) v.g.remove(v.fence, v.gate.root);
-    v.fence = M.fence(P.fence); v.gate = M.gate(P.fence); tag(v.gate.root, { gate: i });
+    v.fence = M.fence(style); v.gate = M.gate(style); tag(v.gate.root, { gate: i });
     const a = P.closed ? 0 : 1.35; v.gate.leaves[0].rotation.y = a; v.gate.leaves[1].rotation.y = -a;
-    v.g.add(v.fence, v.gate.root); v.fenceKey = P.fence;
+    v.g.add(v.fence, v.gate.root); v.fenceKey = style;
   }
   v.lawn.material.color.set(P.owner === 'me' ? LAWN.me : P.owner ? LAWN.npc : LAWN.none);
   const sk = P.owner || 'sale' + myPlots().length;
@@ -657,7 +659,7 @@ UI.init({
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
-  sit: goSit, seatInfo,
+  sit: goSit, seatInfo, previewFence,
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it));

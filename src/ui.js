@@ -113,8 +113,10 @@ export function seedBar(c) {
 export function placeBar(text) { $('#placebar').classList.toggle('hide', !text); if (text) $('#pt').innerHTML = text; }
 
 // ---------- окна ----------
-export function open(kind, pi, id) { cur = { kind, pi, id }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
-export function close() { cur = null; $('#panel').classList.add('hide'); $('#hbtn').classList.remove('on'); }
+let ftry = null; // {pi, style} — примеряемая ограда
+function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } }
+export function open(kind, pi, id) { if (ftry && (kind !== 'plot' || pi !== ftry.pi)) dropTry(); cur = { kind, pi, id }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
 
@@ -132,7 +134,9 @@ function render() {
       const price = nextPlotPrice();
       h += `<p class="ab">Пустой участок 12 × 16 м с калиткой на улицу. Можно построить всё с нуля.</p><button data-a="buyplot" ${S.coins < price ? 'disabled' : ''}>Купить за ${coin(price)}</button>`;
     } else if (isMine(pi)) {
-      h += `<h3>Ограда</h3><div class="opts">${Object.entries(FENCES).map(([k, f]) => `<button data-a="fence" data-v="${k}" class="${p.fence === k ? 'on' : ''}">${f.name}${f.price && p.fence !== k ? ` · ${f.price}` : ''}</button>`).join('')}</div>`;
+      const fv = ftry && ftry.pi === pi ? ftry.style : p.fence;
+      h += `<h3>Ограда</h3><div class="opts">${Object.entries(FENCES).map(([k, f]) => `<button data-a="fence" data-v="${k}" class="${fv === k ? 'on' : ''}">${f.name}${f.price && p.fence !== k ? ` · ${f.price}` : ''}</button>`).join('')}</div>`;
+      if (ftry && ftry.pi === pi) { const f = FENCES[ftry.style]; h += `<div class="try"><div class="ab">Примерка: <b>${f.name}</b>. Так ограда будет выглядеть.</div><div class="row"><button data-a="fenceok" class="ok" ${S.coins < f.price ? 'disabled' : ''}>OK · ${f.price ? coin(f.price) : 'бесплатно'}</button><button data-a="fencecancel">Отмена</button></div></div>`; }
       if (!p.items.some(o => o.type === 'house')) h += `<h3>Дом</h3><p class="ab">На участке нет дома.</p><button data-a="placehouse">Поставить дом</button>`;
       if (p.items.some(o => o.type === 'shed')) h += `<div class="row"><button data-a="all">🧺 Собрать всё поспевшее</button></div>`;
     } else if (n) h += `<p class="ab">Заходите в гости: если у соседа что-то поспело, соберите — получите ${Math.round(HELP_SHARE * 100)}% выручки.</p>`;
@@ -186,7 +190,12 @@ function onPanel(e) {
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); };
   if (a === 'close') return close();
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }
-  if (a === 'fence') return err(act.fence(pi, v));
+  if (a === 'fence') { // сначала примерка, платим по OK
+    if (v === S.plots[pi].fence) { dropTry(); return render(); }
+    ftry = { pi, style: v }; A.previewFence(pi, v); return render();
+  }
+  if (a === 'fenceok') { const st = ftry?.style; const r = act.fence(pi, st); if (!r) { A.previewFence(pi, null); ftry = null; toast(`Новая ограда: ${FENCES[st].name}`); render(); } return err(r); }
+  if (a === 'fencecancel') { dropTry(); return render(); }
   if (a === 'placehouse') { close(); return A.startPlace('house'); }
   if (a === 'paint') return err(act.paint(pi, b.dataset.k, v));
   if (a === 'upgrade') { const r = act.upgradeHouse(pi); if (!r) toast('🏠 Дом расширен!', 'big'); return err(r); }
