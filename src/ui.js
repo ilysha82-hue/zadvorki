@@ -1,7 +1,8 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
+import { itemIcon, cropIcon, img } from './icons.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
 import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
-import { WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
+import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
 let A, cur = null, cat = 'garden';
@@ -23,7 +24,7 @@ export function init(api) {
   </div>
   <div id="map"><div class="mh"><b>🗺 План посёлка</b><button id="mapt" title="Свернуть">−</button></div><div id="mapb"></div><div class="ml"><i class="me"></i>ваш <i class="nb"></i>соседи <i class="sl"></i>продаётся</div></div>
   <div id="goal"></div>
-  <nav id="dock"><button id="bbtn" title="Стройка (B)"><span class="emo">🔨</span>Стройка</button><button id="hbtn" title="Персонаж (C)"><span class="emo">🧑‍🌾</span>Персонаж</button></nav>
+  <nav id="dock"><button id="bbtn" title="Стройка (B)"><span class="emo">🔨</span>Стройка</button><button id="gbtn" title="Сад (G)"><span class="emo">🌳</span>Сад</button><button id="hbtn" title="Персонаж (C)"><span class="emo">🧑‍🌾</span>Персонаж</button></nav>
   <div id="seedbar" class="hide"><span id="st"></span><button id="sdone">Готово</button></div>
   <div id="panel" class="hide"></div>
   <div id="catalog" class="hide"><button id="cdone" class="cdone">✓ Готово</button><div class="tabs"></div><div class="cards"></div></div>
@@ -35,13 +36,14 @@ export function init(api) {
     <p>Улица Садовая: двенадцать участков, на некоторых уже живут соседи. Обустраивайте свой двор, растите урожай и покупайте соседние участки.</p>
     <p><b>Урожай.</b> Нажмите на пустую грядку и выберите семена. Выбранные семена остаются «в руке»: нажимайте на все пустые грядки подряд, а «Готово» или Esc убирают их. Когда над грядкой или деревом появится значок — нажмите или просто проведите по нему мышью, и вы пойдёте собирать.</p>
     <p><b>Персонаж.</b> Кнопка внизу открывает куклу: шляпы, рубахи, штаны, обувь, шарфы, рюкзаки — покупаются за монеты и сразу видны на герое. Можно нажать на несколько подряд — дела встанут в очередь.</p>
-    <p><b>Стройка.</b> Кнопка внизу открывает каталог: дом, грядки, сад, курятник, уют, дорожки. В этом режиме нажатие на свой предмет позволяет переставить, повернуть (R) или продать его.</p>
+    <p><b>Стройка.</b> Кнопка внизу открывает каталог: дом, грядки, курятник, уют, дорожки. <b>Сад</b> — плодовые и лесные деревья, кусты и цветы. В этом режиме нажатие на свой предмет позволяет переставить, повернуть (R) или продать его.</p>
     <p><b>Уют</b> — клумбы, скамейки, пруд, беседка — прибавляет к доходу всего участка до +${UYUT_CAP}%. Колодец ускоряет рост вокруг, пугало и улей прибавляют урожай.</p>
     <p><b>Соседи.</b> Зайдите к соседу и соберите поспевшее — получите ${Math.round(HELP_SHARE * 100)}% выручки и опыт, до ${HELPS_PER_DAY} раз в день у каждого.</p>
     <p>Прогресс сохраняется в этом браузере; растения растут и без вас.</p>
     <div class="row"><button id="hclose">Играть</button><button id="hreset" class="ghost">Начать заново</button></div>
   </dialog>`);
-  $('#bbtn').onclick = () => A.setBuild(!A.build());
+  $('#bbtn').onclick = () => A.setBuild(!(A.build() && A.buildMode() === 'build'), 'build');
+  $('#gbtn').onclick = () => A.setBuild(!(A.build() && A.buildMode() === 'sad'), 'sad');
   $('#cdone').onclick = () => A.setBuild(false);
   $('#hbtn').onclick = () => cur && cur.kind === 'hero' ? close() : open('hero');
   $('#sdone').onclick = () => A.setSeed(null);
@@ -59,7 +61,7 @@ export function init(api) {
   if (localStorage.getItem('zadvorki-map') === '0') { $('#map').classList.add('mini'); $('#mapt').textContent = '+'; }
   $('#mapb').addEventListener('click', e => { const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
-    const t = e.target.closest('[data-cat]'); if (t) { cat = t.dataset.cat; renderCatalog(); return; }
+    const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
   });
   bus.addEventListener('change', refresh);
@@ -96,21 +98,23 @@ export function refresh() {
   const g = goal();
   $('#goal').innerHTML = g ? `<small>Цель</small> ${g.text} <b>+${g.reward} 🪙</b>` : '<small>Цели</small> Все цели выполнены — улица ваша!';
   renderMap();
-  $('#bbtn').classList.toggle('on', A.build()); document.body.classList.toggle('building', A.build());
+  $('#bbtn').classList.toggle('on', A.build() && A.buildMode() === 'build'); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
   $('#hbtn').classList.toggle('on', cur?.kind === 'hero');
   if (A.build()) renderCatalog();
   if (cur) render();
 }
 
 // ---------- каталог ----------
-export function showCatalog(on) { $('#catalog').classList.toggle('hide', !on); if (on) renderCatalog(); }
+let mode = 'build';
+const lastCat = { build: 'garden', sad: 'orchard' };
+export function showCatalog(on, m = 'build') { $('#catalog').classList.toggle('hide', !on); if (on) { mode = m; cat = lastCat[m]; $('#catalog').dataset.mode = m; renderCatalog(); } }
 function renderCatalog() {
   const L = level().lvl, picked = A.placing();
-  $('#catalog .tabs').innerHTML = CATS.map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${n}</button>`).join('');
+  $('#catalog .tabs').innerHTML = CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${n}</button>`).join('');
   $('#catalog .cards').innerHTML = Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house').map(([k, d]) => {
     const lock = L < d.lvl, poor = S.coins < d.price;
     return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}" title="${d.desc}">
-      <div class="ci">${d.icon}</div><div class="cn">${d.name}</div>
+      ${img(itemIcon(k), d.icon, 'ci')}<div class="cn">${d.name}</div>
       <div class="cp">${lock ? `🔒 ${d.lvl} ур.` : coin(d.price)}</div>
       <div class="cs">${d.w}×${d.d}${d.uyut ? ` · уют +${d.uyut}` : d.prod ? ` · ${d.prod.icon} ${d.prod.coins}` : ''}</div></div>`;
   }).join('');
@@ -163,7 +167,7 @@ function render() {
     h += `<h2>${def(it).name}: что посадить?</h2><div class="ab">${BED_KINDS[def(it).bed]} культуры. Семена оплачиваются сразу, урожай — когда поспеет.</div><div class="list">`;
     for (const [k, c] of Object.entries(CROPS).filter(([, c]) => cropBed(c) === def(it).bed)) {
       const lock = L < c.lvl, val = harvestValue(pi, { ...it, crop: { k } });
-      h += `<div class="line ${lock ? 'lock' : ''}"><span class="li">${c.icon}</span><div><b>${c.name}</b><div class="ab">${fmt(c.time * (def(it).speed || 1))} · выручка ${coin(val.coins)} · ⭐${c.xp}</div></div>
+      h += `<div class="line ${lock ? 'lock' : ''}">${img(cropIcon(k), c.icon, 'li')}<div><b>${c.name}</b><div class="ab">${fmt(c.time * (def(it).speed || 1))} · выручка ${coin(val.coins)} · ⭐${c.xp}</div></div>
         ${lock ? `<span class="ab">🔒 ${c.lvl} ур.</span>` : `<button data-a="plant" data-v="${k}" ${S.coins < c.seed ? 'disabled' : ''}>${coin(c.seed)}</button>`}</div>`;
     }
     h += '</div>';

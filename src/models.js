@@ -161,6 +161,10 @@ function bedInto(k, w, crop, stage, size = 1.9) {
   for (let i = 0; i < 3; i++) k.box(size - .35, .08, .36, '#6b4630', 0, .22, -.5 + i * .5, 0, 0, 0, .04);
   if (crop && stage > 0) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) plant(k, w, crop, stage, -.5 + j * .5, .25, -.5 + i * .5);
 }
+// одно спелое растение — для иконки семян
+export function cropPlant(crop) {
+  return make('crop|' + crop, () => { const [k, w] = kits(); plant(k, w, crop, 3, 0, 0, 0); return [[k, matSolid], [w, matWind]]; });
+}
 export function bed(crop, stage) {
   return make(`bed|${crop}|${stage}`, () => { const [k, w] = kits(); bedInto(k, w, crop, stage); return [[k, matSolid], [w, matWind]]; });
 }

@@ -1,0 +1,49 @@
+// Иконки для меню: маленькие снимки настоящих 3D-моделей (как в «Зелёном Городе»), один раз на предмет.
+import * as THREE from 'three';
+import * as M from './models.js';
+import { ITEMS, CROPS, cropBed, START_HOUSE } from './data.js';
+
+const SIZE = 160, cache = new Map();
+let R, scene, cam;
+function setup() {
+  R = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  R.setSize(SIZE, SIZE, false); R.setPixelRatio(1);
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.15; R.outputColorSpace = THREE.SRGBColorSpace;
+  scene = new THREE.Scene();
+  const sun = new THREE.DirectionalLight('#fff1d6', 2.6); sun.position.set(3, 5, 4);
+  scene.add(sun, new THREE.HemisphereLight('#e6f3ff', '#b5a27a', 1.5));
+  cam = new THREE.PerspectiveCamera(26, 1, .05, 200);
+}
+const DIR = new THREE.Vector3(.85, .78, 1.15).normalize(), box = new THREE.Box3(), sph = new THREE.Sphere();
+function shoot(obj) {
+  if (!R) setup();
+  scene.add(obj); obj.updateMatrixWorld(true);
+  box.setFromObject(obj); box.getBoundingSphere(sph);
+  const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) * .92;
+  cam.position.copy(sph.center).addScaledVector(DIR, dist); cam.lookAt(sph.center); cam.near = dist / 20; cam.far = dist * 4; cam.updateProjectionMatrix();
+  R.render(scene, cam);
+  scene.remove(obj);
+  return R.domElement.toDataURL('image/png');
+}
+// что показать на иконке предмета: грядки — с урожаем, плодовые — с плодами
+const SAMPLE = { bed: 'carrot', greenhouse: 'tomato', trellis: 'grape', wetbed: 'lotus' };
+export function itemIcon(type) {
+  const key = 'i:' + type; if (cache.has(key)) return cache.get(key);
+  const d = ITEMS[type]; let url = '';
+  try {
+    const it = { type, r: 0, crop: SAMPLE[type] ? { k: SAMPLE[type] } : null };
+    url = shoot(M.itemModel(it, START_HOUSE, d.bed ? 3 : 1));
+  } catch { url = ''; }
+  cache.set(key, url); return url;
+}
+export function cropIcon(k) {
+  const key = 'c:' + k; if (cache.has(key)) return cache.get(key);
+  let url = '';
+  try {
+    const c = CROPS[k], bed = cropBed(c);
+    url = shoot(bed === 'soil' ? M.cropPlant(k) : bed === 'trellis' ? M.trellis(k, 3) : M.wetbed(k, 3));
+  } catch { url = ''; }
+  cache.set(key, url); return url;
+}
+// картинка или запасной значок-эмодзи
+export const img = (url, emo, cls) => url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls}">${emo}</span>`;

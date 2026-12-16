@@ -20,7 +20,7 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadow
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 document.getElementById('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog('#dde9d6', 75, 175);
+scene.fog = new THREE.Fog('#dde9d6', 70, 150);
 {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(240, 24, 12), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
     vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
@@ -34,7 +34,9 @@ scene.add(sun, sun.target, new THREE.HemisphereLight('#dcefff', '#a8b07a', 1.25)
 const SUN = new THREE.Vector3(-24, 36, -8);
 const cam = new THREE.PerspectiveCamera(30, 1, 1, 400);
 const home = PLOTS[MY_PLOT];
-const view = { tx: home.x, tz: home.z + 1.5, dist: 40, yaw: 0, pitch: .84 }, cur = { ...view };
+// камера как в «Зелёном Городе»: наклон постоянный, можно приближать и вращать, далеко не отъехать
+const PITCH = .92, ZMIN = 12, ZMAX = 52;
+const view = { tx: home.x, tz: home.z + 1.5, dist: 38, yaw: 0, pitch: PITCH }, cur = { ...view };
 function placeCam(dt) {
   const k = 1 - Math.exp(-dt * 9); for (const key in view) cur[key] += (view[key] - cur[key]) * k;
   const { tx, tz, dist, yaw, pitch } = cur;
@@ -466,11 +468,13 @@ const ghostMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparen
 const footMat = new THREE.MeshBasicMaterial({ color: '#5bd35b', transparent: true, opacity: .35, depthWrite: false });
 const ghost = new THREE.Group(); scene.add(ghost); ghost.visible = false;
 let ghostFoot = null;
-function setBuild(on) {
-  build = on; if (!on) cancelPlace(); else setSeed(null);
+let buildMode = 'build'; // build — «Стройка», sad — «Сад»
+function setBuild(on, mode = 'build') {
+  if (on && build && mode !== buildMode) cancelPlace();
+  build = on; buildMode = mode; if (!on) cancelPlace(); else setSeed(null);
   views.forEach((v, i) => v.grid.visible = on && isMine(i));
-  UI.showCatalog(on); UI.close(); UI.refresh();
-  if (on) UI.toast('Выберите предмет в каталоге или нажмите на свой предмет, чтобы переставить');
+  UI.showCatalog(on, mode); UI.close(); UI.refresh();
+  if (on) UI.toast(mode === 'sad' ? 'Выберите дерево, куст или цветы и нажмите на свой участок' : 'Выберите предмет в каталоге или нажмите на свой предмет, чтобы переставить');
 }
 function makeGhost() {
   ghost.clear();
@@ -628,14 +632,14 @@ el.addEventListener('pointerdown', e => {
 });
 el.addEventListener('pointermove', e => {
   const pp = ptrs.get(e.pointerId); if (pp) { pp.x = e.clientX; pp.y = e.clientY; }
-  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = Math.min(85, Math.max(12, view.dist * pinch / d)); pinch = d; return; }
+  if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist * pinch / d)); pinch = d; return; }
   setRay(e);
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.paint) { updateGhost(groundHit()); if (ghostAt?.ok) commitPlace(); return; }
     if (drag.moved) {
-      if (drag.b === 2) { view.yaw -= dx * .006; view.pitch = Math.min(1.35, Math.max(.45, view.pitch + dy * .004)); }
+      if (drag.b === 2) view.yaw -= dx * .006; // только поворот, наклон не меняется
       else { const k = .536 * view.dist / innerHeight, sy = Math.sin(view.yaw), cy = Math.cos(view.yaw), f = 1 / Math.sin(view.pitch);
         view.tx += -dx * k * cy - dy * k * f * sy; view.tz += dx * k * sy - dy * k * f * cy; clampView(); }
       drag.x = e.clientX; drag.y = e.clientY;
@@ -651,15 +655,17 @@ el.addEventListener('pointerup', e => {
   if (drag && !drag.moved && !drag.paint) { if (drag.b === 0) onClick(e); else if (drag.b === 2 && PL) cancelPlace(); }
   drag = null;
 });
-el.addEventListener('wheel', e => { view.dist = Math.min(85, Math.max(12, view.dist * Math.pow(1.0015, e.deltaY))); e.preventDefault(); }, { passive: false });
-const clampView = () => { view.tx = Math.min(60, Math.max(-60, view.tx)); view.tz = Math.min(ROADS[ROADS.length - 1] + 6, Math.max(ROADS[0] - 6, view.tz)); };
+el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist * Math.pow(1.0015, e.deltaY))); e.preventDefault(); }, { passive: false });
+// камеру можно увести до опушки леса
+const clampView = () => { view.tx = Math.min(88, Math.max(-88, view.tx)); view.tz = Math.min(ROADS[ROADS.length - 1] + 22, Math.max(ROADS[0] - 22, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
   const k = e.key.toLowerCase(); keys.add(e.code);
   if (k === 'escape') { if (SEED) setSeed(null); else if (PL) cancelPlace(); else if (UI.current()) UI.close(); else if (build) setBuild(false); }
   if ((k === 'r' || k === 'к') && PL) rotatePlace();
-  if (k === 'b' || k === 'и') setBuild(!build);
+  if (k === 'b' || k === 'и') setBuild(!(build && buildMode === 'build'), 'build');
+  if (k === 'g' || k === 'п') setBuild(!(build && buildMode === 'sad'), 'sad');
 });
 addEventListener('keyup', e => keys.delete(e.code));
 function rotatePlace() { if (!PL) return; PL.r = (PL.r + 1) % 4; if (lastHit) updateGhost(lastHit); }
@@ -680,7 +686,7 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 // ---------- запуск ----------
 UI.init({
   focusPlot,
-  build: () => build, setBuild, startPlace, startMove, cancelPlace, rotatePlace, rotateItem, focusMine,
+  build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
@@ -700,7 +706,7 @@ const project = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam)
 const clock = new THREE.Clock();
 let acc1 = 0, acc4 = 0;
 function frame() {
-  const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t;
+  const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t; clampView();
   if ((mapT -= dt) < 0) { mapT = .15; if (Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t;
   keyCam(dt); placeCam(dt); watchFps(dt);

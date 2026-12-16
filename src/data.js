@@ -20,9 +20,12 @@ export const BED_KINDS = { soil: 'Огородные', trellis: 'Вьющиес�
 export const cropBed = c => c.bed || 'soil';
 
 export const CATS = [
-  ['build', 'Постройки', '🏠'], ['garden', 'Огород', '🥕'], ['orchard', 'Сад', '🍎'],
-  ['animals', 'Хозяйство', '🐔'], ['decor', 'Уют', '🌷'], ['paths', 'Дорожки', '🧱'],
+  ['build', 'Постройки', '🏠'], ['garden', 'Огород', '🥕'],
+  ['animals', 'Хозяйство', '🐔'], ['decor', 'Уют', '🪑'], ['paths', 'Дорожки', '🧱'],
+  // режим «Сад» (своя кнопка внизу): всё, что сажается не на грядки
+  ['orchard', 'Плодовые', '🍎'], ['trees', 'Деревья', '🌲'], ['shrubs', 'Кусты и цветы', '🌷'],
 ];
+export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 
 // w×d — клетки; prod — что даёт и как часто; uyut — уют (прибавка к доходу участка, %)
 export const ITEMS = {
@@ -36,24 +39,24 @@ export const ITEMS = {
   trellis:    { name: 'Шпалера', cat: 'garden', price: 120, lvl: 3, w: 2, d: 2, icon: '🪜', bed: 'trellis', h: 2.3, repeat: true, desc: 'Грядка с решёткой для вьющихся: огурцы, горох, виноград.' },
   greenhouse: { name: 'Теплица', cat: 'garden', price: 450, lvl: 5, w: 2, d: 2, icon: '🌱', bed: 'soil', speed: .5, h: 2.2, repeat: true, desc: 'Грядка под стеклом: огородные культуры растут вдвое быстрее.' },
   wetbed:     { name: 'Мокрая грядка', cat: 'garden', price: 160, lvl: 7, w: 2, d: 2, icon: '💦', bed: 'wet', h: 1.3, repeat: true, desc: 'Грядка, залитая водой, для водных культур: рис и лотос.' },
-  berrybush:  { name: 'Смородина', cat: 'garden', price: 90, lvl: 2, w: 1, d: 1, icon: '🫐', prod: { time: 300, coins: 24, xp: 3, icon: '🫐' }, h: 1.4, repeat: true, desc: 'Ягоды каждые 5 минут.' },
+  berrybush:  { name: 'Смородина', cat: 'shrubs', price: 90, lvl: 2, w: 1, d: 1, icon: '🫐', prod: { time: 300, coins: 24, xp: 3, icon: '🫐' }, h: 1.4, repeat: true, desc: 'Ягоды каждые 5 минут.' },
 
   apple:      { name: 'Яблоня', cat: 'orchard', price: 180, lvl: 1, w: 2, d: 2, icon: '🍎', tree: true, prod: { time: 480, coins: 50, xp: 6, icon: '🍎' }, h: 3.2, desc: 'Яблоки каждые 8 минут.' },
   cherry:     { name: 'Вишня', cat: 'orchard', price: 260, lvl: 3, w: 2, d: 2, icon: '🍒', tree: true, prod: { time: 720, coins: 82, xp: 9, icon: '🍒' }, h: 3.2, desc: 'Вишня каждые 12 минут.' },
   pear:       { name: 'Груша', cat: 'orchard', price: 340, lvl: 5, w: 2, d: 2, icon: '🍐', tree: true, prod: { time: 900, coins: 112, xp: 12, icon: '🍐' }, h: 3.4, desc: 'Груши каждые 15 минут.' },
-  birch:      { name: 'Берёза', cat: 'orchard', price: 70, lvl: 1, w: 2, d: 2, icon: '🌳', uyut: 4, h: 3.6, desc: 'Тень и шелест листвы. Уют +4.' },
-  spruce:     { name: 'Ель', cat: 'orchard', price: 80, lvl: 2, w: 2, d: 2, icon: '🌲', uyut: 4, h: 3.6, desc: 'Зелёная круглый год. Уют +4.' },
+  birch:      { name: 'Берёза', cat: 'trees', price: 70, lvl: 1, w: 2, d: 2, icon: '🌳', uyut: 4, h: 3.6, desc: 'Тень и шелест листвы. Уют +4.' },
+  spruce:     { name: 'Ель', cat: 'trees', price: 80, lvl: 2, w: 2, d: 2, icon: '🌲', uyut: 4, h: 3.6, desc: 'Зелёная круглый год. Уют +4.' },
 
   coop:       { name: 'Курятник', cat: 'animals', price: 400, lvl: 2, w: 2, d: 2, icon: '🐔', prod: { time: 360, coins: 60, xp: 7, icon: '🥚' }, h: 2, desc: 'Куры несут яйца каждые 6 минут.' },
   hive:       { name: 'Улей', cat: 'animals', price: 300, lvl: 4, w: 1, d: 1, icon: '🐝', prod: { time: 900, coins: 96, xp: 11, icon: '🍯' }, boost: { r: 5, tree: 1.2 }, h: 1.5, desc: 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
 
-  flowers:    { name: 'Клумба', cat: 'decor', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
-  bush:       { name: 'Куст', cat: 'decor', price: 20, lvl: 1, w: 1, d: 1, icon: '🌿', uyut: 1, repeat: true, desc: 'Уют +1.' },
+  flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
+  bush:       { name: 'Куст', cat: 'shrubs', price: 20, lvl: 1, w: 1, d: 1, icon: '🌿', uyut: 1, repeat: true, desc: 'Уют +1.' },
   bench:      { name: 'Скамейка', cat: 'decor', price: 80, lvl: 1, w: 2, d: 1, icon: '🪑', uyut: 4, seat: true, desc: 'На двоих. Нажмите, чтобы присесть. Уют +4.' },
   pool:       { name: 'Надувной бассейн', cat: 'decor', price: 300, lvl: 3, w: 2, d: 2, icon: '🛟', uyut: 9, seat: true, desc: 'На троих: можно плескаться или лежать на воде. Уют +9.' },
   kupel:      { name: 'Купель-чан', cat: 'decor', price: 600, lvl: 5, w: 2, d: 2, icon: '♨️', uyut: 14, seat: true, desc: 'Деревянный чан с горячей водой на костре, на двоих: можно сидеть по грудь в воде или лежать. Уют +14.' },
-  roses:      { name: 'Розы', cat: 'decor', price: 60, lvl: 2, w: 1, d: 1, icon: '🌹', uyut: 3, repeat: true, desc: 'Уют +3.' },
+  roses:      { name: 'Розы', cat: 'shrubs', price: 60, lvl: 2, w: 1, d: 1, icon: '🌹', uyut: 3, repeat: true, desc: 'Уют +3.' },
   lantern:    { name: 'Фонарь', cat: 'decor', price: 70, lvl: 2, w: 1, d: 1, icon: '🏮', uyut: 3, desc: 'Уют +3.' },
   gnome:      { name: 'Садовый гном', cat: 'decor', price: 50, lvl: 3, w: 1, d: 1, icon: '🧙', uyut: 3, desc: 'Уют +3.' },
   swing:      { name: 'Качели', cat: 'decor', price: 220, lvl: 3, w: 2, d: 2, icon: '🎠', uyut: 8, desc: 'Уют +8.' },

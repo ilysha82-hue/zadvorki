@@ -169,7 +169,7 @@ export const act = {
     if (type === 'house') p.house = p.house || { ...START_HOUSE };
     S.coins -= d.price; p.items.push(it);
     gain(0, Math.max(1, Math.round(d.price / 40)));
-    if (d.cat === 'decor') bump('place_decor');
+    if (d.cat === 'decor' || d.cat === 'shrubs') bump('place_decor');
     return done();
   },
   move(i0, id, i1, x, z, r) {
