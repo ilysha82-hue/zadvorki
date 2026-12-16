@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, fp, canPlace, cellPos, itemPos, localCell, plotAt, gateIn, gateOut, streetOf, LINES, ALLEY_X } from './layout.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet } from './layout.js';
 import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor } from './state.js';
 import * as UI from './ui.js';
 
@@ -107,7 +107,7 @@ function saleSign(price) {
   return g;
 }
 const views = PLOTS.map((P, i) => {
-  const g = new THREE.Group(); g.position.set(P.x, 0, P.z); scene.add(g);
+  const g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = P.f > 0 ? 0 : Math.PI; scene.add(g);
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(PW - .2, PD - .2), new THREE.MeshStandardMaterial({ color: LAWN.none, map: lawnTex, roughness: .95 }));
   lawn.rotation.x = -Math.PI / 2; lawn.position.y = .015; lawn.receiveShadow = true; g.add(lawn);
   const items = new THREE.Group(); g.add(items);
@@ -134,7 +134,7 @@ function syncPlot(i) {
     if (!P.owner) { v.sign = saleSign(nextPlotPrice()); v.sign.position.set(-2.6, 0, PD / 2 - .55); }
     else { v.sign = label(P.owner === 'me' ? '🏡 Ваш участок' : '🏠 ' + neighbor(i).name, P.owner === 'me' ? '#3f7d2f' : '#4a3524'); v.sign.position.set(0, 1.5, PD / 2 + .1); }
     tag(v.sign, { plot: i }); if (v.sign.isSprite) v.sign.userData.pick = { plot: i };
-    if (v.sign.isSprite) { v.sign.position.add(v.g.position); overlay.add(v.sign); } else v.g.add(v.sign);
+    if (v.sign.isSprite) { const w = toWorld(i, v.sign.position.x, v.sign.position.z); v.sign.position.x = w.x; v.sign.position.z = w.z; overlay.add(v.sign); } else v.g.add(v.sign);
     v.signKey = sk;
   }
   const seen = new Set();
@@ -183,7 +183,7 @@ function syncBubbles() {
       let b = bubbles.get(key);
       if (!b || b.material !== bubbleMat(icon, ring)) { if (b) overlay.remove(b); b = new THREE.Sprite(bubbleMat(icon, ring)); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); }
       const pos = itemPos(it);
-      b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(PLOTS[i].x + pos.x, (d.h || 1.2) + .25, PLOTS[i].z + pos.z), s: small ? .75 : 1, ph: it.id * .7 };
+      b.userData = { pick: { pi: i, id: it.id }, base: (w => new THREE.Vector3(w.x, (d.h || 1.2) + .25, w.z))(toWorld(i, pos.x, pos.z)), s: small ? .75 : 1, ph: it.id * .7 };
     }
   });
   for (const [k, b] of bubbles) if (!seen.has(k)) { overlay.remove(b); bubbles.delete(k); }
@@ -208,12 +208,12 @@ function dressHero() {
 }
 bus.addEventListener('wear', dressHero);
 scene.add(hero.root);
-{ const c = cellPos(GATE.x, GATE.z - 2); hero.root.position.set(home.x + c.x, 0, home.z + c.z); hero.root.rotation.y = 0; }
+{ const c = cellPos(GATE.x, GATE.z - 2), w = toWorld(MY_PLOT, c.x, c.z); hero.root.position.set(w.x, 0, w.z); hero.root.rotation.y = home.f > 0 ? 0 : Math.PI; }
 const H = { p: hero, path: [], job: null, queue: [], work: 0, walk: 0, speed: 1, seat: null };
-let T = 0;
+let T = 0, mapT = 0;
 const npcs = NEIGHBORS.map(n => {
   const p = M.person({ ...n.look, skin: '#f0c8a4' }); scene.add(p.root);
-  const c = cellPos(GATE.x, GATE.z - 1); p.root.position.set(PLOTS[n.plot].x + c.x, 0, PLOTS[n.plot].z + c.z);
+  const c = cellPos(GATE.x, GATE.z - 1), w = toWorld(n.plot, c.x, c.z); p.root.position.set(w.x, 0, w.z);
   return { p, n, path: [], wait: 1 + Math.random() * 4, walk: 0, speed: .55 };
 });
 const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -245,19 +245,12 @@ function bfs(pi, start, goal, ignoreId) {
 const nearItem = it => { const [w, d] = fp(it.type, it.r); return (x, z, b) => !b[x * ROWS + z] && x >= it.x - 1 && x <= it.x + w && z >= it.z - 1 && z <= it.z + d && !(x >= it.x && x < it.x + w && z >= it.z && z < it.z + d) && (x >= it.x && x < it.x + w || z >= it.z && z < it.z + d); };
 const atCell = c => (x, z, b) => x === c.x && z === c.z || (b[c.x * ROWS + c.z] && Math.abs(x - c.x) <= 1 && Math.abs(z - c.z) <= 1 && !b[x * ROWS + z]);
 const clampC = c => ({ x: Math.min(COLS - 1, Math.max(0, c.x)), z: Math.min(ROWS - 1, Math.max(0, c.z)) });
-const cw = (i, c) => { const p = cellPos(c.x, c.z); return { x: PLOTS[i].x + p.x, z: PLOTS[i].z + p.z }; };
-function streetPath(a, b) {
-  const ra = streetOf(a.x, a.z), rb = streetOf(b.x, b.z);
-  if (ra === rb && ra >= 0) return [b];
-  const col = Math.abs(a.x) > 39 ? a.x : Math.abs(b.x) > 39 ? b.x : ALLEY_X, out = [];
-  if (ra >= 0) out.push({ x: col, z: LINES[ra] });
-  out.push({ x: col, z: rb >= 0 ? LINES[rb] : b.z }, b);
-  return out;
-}
+const cw = (i, c) => { const p = cellPos(c.x, c.z); return toWorld(i, p.x, p.z); };
+const streetPath = (a, b) => netPath(a, b); // по тротуарам, дорожкам и переходам
 // маршрут от точки from до участка pi (goal — условие на клетку) или до точки на улице (pi = -1, to)
 function route(from, pi, goal, ignoreId, to) {
   const pts = [], fp0 = plotAt(from.x, from.z);
-  const startCell = i => clampC(localCell(from.x - PLOTS[i].x, from.z - PLOTS[i].z));
+  const startCell = i => clampC(cellAt(i, from.x, from.z));
   const add = (i, path) => path && path.slice(1).forEach(c => pts.push(cw(i, c)));
   if (fp0 >= 0 && fp0 === pi) { add(pi, bfs(pi, startCell(pi), goal, ignoreId)); return pts; }
   let a = from;
@@ -267,7 +260,7 @@ function route(from, pi, goal, ignoreId, to) {
   add(pi, bfs(pi, GATE, goal, ignoreId));
   return pts;
 }
-const onPath = p => { const i = plotAt(p.x, p.z); if (i < 0) return true; const c = localCell(p.x - PLOTS[i].x, p.z - PLOTS[i].z); return S.plots[i].items.some(it => def(it).path && it.x === c.x && it.z === c.z); };
+const onPath = p => { const i = plotAt(p.x, p.z); if (i < 0) return true; const c = cellAt(i, p.x, p.z); return S.plots[i].items.some(it => def(it).path && it.x === c.x && it.z === c.z); };
 function stepWalker(w, dt, base) {
   const P = w.p.root.position, t = w.path[0];
   if (!t) return false;
@@ -336,7 +329,7 @@ function beginJob(j) {
 }
 function finishJob() {
   const j = H.job; H.job = null; const it = item(j.pi, j.id); if (!it) return;
-  const pos = itemPos(it), wp = { x: PLOTS[j.pi].x + pos.x, y: (def(it).h || 1.2), z: PLOTS[j.pi].z + pos.z };
+  const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
   if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
@@ -360,7 +353,7 @@ function heroTick(dt, t) {
   if (stepWalker(H, dt, 4)) return;
   if (H.job) {
     const it = item(H.job.pi, H.job.id); if (!it) { H.job = null; return; }
-    const p = itemPos(it); turn(hero.root, Math.atan2(PLOTS[H.job.pi].x + p.x - hero.root.position.x, PLOTS[H.job.pi].z + p.z - hero.root.position.z), 1);
+    const p = itemPos(it), w = toWorld(H.job.pi, p.x, p.z); turn(hero.root, Math.atan2(w.x - hero.root.position.x, w.z - hero.root.position.z), 1);
     if (H.job.kind === 'sit') return finishJob();
     H.work = .6; return;
   }
@@ -415,8 +408,8 @@ function npcTickWalk(n, dt) {
 }
 
 // ---------- машины и куры ----------
-const cars = [[2.2, 1], [3.8, -1], [24.2, 1], [25.8, -1], [-19.8, 1], [-18.2, -1]].map(([z, dir], i) => {
-  const o = M.carModel(['#d8473b', '#3d7ac4', '#f0c040', '#5a9a5a', '#f4f1ea', '#7a5aa8'][i]); o.rotation.y = dir > 0 ? 0 : Math.PI; o.position.set(-90 + i * 31, 0, z); scene.add(o);
+const cars = ROADS.flatMap(z => [[z - .8, 1], [z + .8, -1]]).map(([z, dir], i) => {
+  const o = M.carModel(['#d8473b', '#3d7ac4', '#f0c040', '#5a9a5a', '#f4f1ea', '#7a5aa8'][i % 6]); o.rotation.y = dir > 0 ? 0 : Math.PI; o.position.set(-90 + i * 31, 0, z); scene.add(o);
   return { o, dir, v: 5.5 + Math.random() * 3 };
 });
 const hens = new Map();
@@ -425,7 +418,7 @@ function syncChickens() {
   S.plots.forEach((p, i) => p.items.forEach(it => {
     if (it.type !== 'coop' || (moving && moving.id === it.id)) return;
     const key = i + ':' + it.id; seen.add(key);
-    const pos = itemPos(it), c = { x: PLOTS[i].x + pos.x, z: PLOTS[i].z + pos.z };
+    const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
     let h = hens.get(key);
     if (!h) { h = ['#f8f4ea', '#c8763a', '#f8f4ea'].map(col => { const o = M.chicken(col); o.position.set(c.x, 0, c.z + 1); scene.add(o); return { o, tx: c.x, tz: c.z + 1, wait: Math.random() * 3 }; }); hens.set(key, h); }
     h.forEach(x => x.c = c);
@@ -482,12 +475,12 @@ function updateGhost(hit) {
   if (!PL || !hit) { ghost.visible = false; return; }
   const pi = plotAt(hit.x, hit.z);
   if (pi < 0) { ghost.visible = false; return; }
-  const [w, d] = fp(PL.type, PL.r), c = localCell(hit.x - PLOTS[pi].x, hit.z - PLOTS[pi].z);
+  const [w, d] = fp(PL.type, PL.r), c = cellAt(pi, hit.x, hit.z);
   const x = Math.min(COLS - w, Math.max(0, c.x - Math.floor((w - 1) / 2))), z = Math.min(ROWS - d, Math.max(0, c.z - Math.floor((d - 1) / 2)));
   const cand = { type: PL.type, x, z, r: PL.r }, def0 = ITEMS[PL.type], P = S.plots[pi];
   const ok = isMine(pi) && canPlace(P.items, cand, PL.moving?.id) && (PL.moving ? !(PL.moving.pi !== pi && def0.unique && P.items.some(o => o.type === PL.type)) : S.coins >= def0.price && !(def0.unique && P.items.some(o => o.type === PL.type)));
   const pos = itemPos(cand);
-  ghost.position.set(PLOTS[pi].x + pos.x, .02, PLOTS[pi].z + pos.z); ghost.rotation.y = PL.r * Math.PI / 2; ghost.visible = true;
+  const gw = toWorld(pi, pos.x, pos.z); ghost.position.set(gw.x, .02, gw.z); ghost.rotation.y = PL.r * Math.PI / 2 + (PLOTS[pi].f > 0 ? 0 : Math.PI); ghost.visible = true;
   ghostMat.emissive.set(ok ? '#1f6a12' : '#8a1a10'); footMat.color.set(ok ? '#5bd35b' : '#e0503a');
   ghostAt = { pi, x, z, ok };
 }
@@ -581,12 +574,11 @@ function onClick(e) {
     if (build && isMine(pi)) return UI.open('plot', pi);
     if (!isMine(pi)) UI.open('plot', pi); else UI.close();
     if (blockedFor(hero.root.position, pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
-    walkTo(route(hero.root.position, pi, atCell(clampC(localCell(g.x - PLOTS[pi].x, g.z - PLOTS[pi].z)))));
+    walkTo(route(hero.root.position, pi, atCell(clampC(cellAt(pi, g.x, g.z)))));
     return;
   }
   UI.close();
-  const st = streetOf(g.x, g.z);
-  if (st >= 0 && ((g.z > -16 && g.z < 0) || (g.z > 6 && g.z < 22))) return; // между заборами не пройти
+  if (!onStreet(g.x, g.z)) return; // по газонам между заборами не ходим
   walkTo(route(hero.root.position, -1, null, null, g));
 }
 function walkTo(path) { standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; }
@@ -629,7 +621,7 @@ el.addEventListener('pointerup', e => {
   drag = null;
 });
 el.addEventListener('wheel', e => { view.dist = Math.min(85, Math.max(12, view.dist * Math.pow(1.0015, e.deltaY))); e.preventDefault(); }, { passive: false });
-const clampView = () => { view.tx = Math.min(60, Math.max(-60, view.tx)); view.tz = Math.min(40, Math.max(-30, view.tz)); };
+const clampView = () => { view.tx = Math.min(60, Math.max(-60, view.tx)); view.tz = Math.min(ROADS[ROADS.length - 1] + 6, Math.max(ROADS[0] - 6, view.tz)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
@@ -651,10 +643,12 @@ function keyCam(dt) {
   if (f || r) { view.tx += (r * cy - f * sy) * s; view.tz += (-r * sy - f * cy) * s; clampView(); }
 }
 let mineIdx = 0;
-function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[mineIdx++ % m.length]; view.tx = PLOTS[i].x; view.tz = PLOTS[i].z + 2; view.dist = Math.min(view.dist, 40); }
+function focusPlot(i) { view.tx = PLOTS[i].x; view.tz = PLOTS[i].z + 2 * PLOTS[i].f; view.dist = Math.min(view.dist, 40); }
+function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[mineIdx++ % m.length]; view.tx = PLOTS[i].x; view.tz = PLOTS[i].z + 2 * PLOTS[i].f; view.dist = Math.min(view.dist, 40); }
 
 // ---------- запуск ----------
 UI.init({
+  focusPlot,
   build: () => build, setBuild, startPlace, startMove, cancelPlace, rotatePlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
@@ -676,6 +670,7 @@ const clock = new THREE.Clock();
 let acc1 = 0, acc4 = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t;
+  if ((mapT -= dt) < 0) { mapT = .15; UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t;
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);

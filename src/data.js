@@ -123,7 +123,19 @@ export const NEIGHBORS = [
     items: [['house', 6, 1], ['shed', 1, 1], ['scarecrow', 3, 8], ['bed', 0, 6, 0, 'pumpkin'], ['bed', 0, 8, 0, 'carrot'], ['bed', 0, 10, 0, 'cabbage'], ['bed', 7, 7, 0, 'tomato'], ['bed', 9, 7, 0, 'carrot'],
       ['coop', 8, 10], ['apple', 1, 12], ['path_gravel', 5, 13], ['path_gravel', 5, 12], ['path_gravel', 5, 11], ['path_gravel', 5, 10], ['path_gravel', 5, 9], ['path_gravel', 5, 8], ['path_gravel', 5, 7],
       ['path_gravel', 5, 6], ['spruce', 8, 12]] },
+  // новые жители посёлка (участки 13+): раскладки как у старожилов
+  { id: 'zina', name: 'Тётя Зина', plot: 13, fence: 'white', look: { shirt: '#e0a03a', pants: '#6a4a3a', hair: '#b0563a' }, copy: 'valya',
+    house: { roof: 'hip', roofColor: '#3d7f5b', wall: '#f6ead2', door: '#7a3b2a', shutters: '#3d7f5b', level: 1 } },
+  { id: 'kolya', name: 'Дядя Коля', plot: 16, fence: 'stone', look: { shirt: '#5a6e8a', pants: '#2e2e36', hair: '#3a2a20' }, copy: 'petr',
+    house: { roof: 'gable', roofColor: '#8d4f2f', wall: '#efe0c8', door: '#4a3a2a', shutters: '#8d4f2f', level: 2 } },
+  { id: 'lena', name: 'Лена и Миша', plot: 18, fence: 'hedge', look: { shirt: '#7a5aa8', pants: '#34495e', hair: '#e2c070' }, copy: 'sokol',
+    house: { roof: 'gable', roofColor: '#6d6f78', wall: '#f2e8da', door: '#a8332b', shutters: '#6d6f78', level: 1 } },
+  { id: 'fedor', name: 'Фёдор', plot: 26, fence: 'picket', look: { shirt: '#3e7a6a', pants: '#4a3a2a', hair: '#9a9a9a' }, copy: 'petr',
+    house: { roof: 'hip', roofColor: '#d4432f', wall: '#faf4ea', door: '#2f5f8f', shutters: '#d4432f', level: 1 } },
+  { id: 'olya', name: 'Оля', plot: 31, fence: 'white', look: { shirt: '#e5739a', pants: '#3b5b8a', hair: '#5a3a24' }, copy: 'valya',
+    house: { roof: 'gable', roofColor: '#28418d', wall: '#ecd0a8', door: '#4e7a3a', shutters: '#28418d', level: 1 } },
 ];
+for (const n of NEIGHBORS) if (n.copy) n.items = NEIGHBORS.find(o => o.id === n.copy).items;
 export const MY_PLOT = 2;
 export const START_HOUSE = { roof: 'gable', roofColor: '#4d8ac9', wall: '#f2e4c6', door: '#2f5f8f', shutters: '#3e6f9a', level: 1 };
 export const START_ITEMS = [['house', 3, 1], ['bed', 1, 7], ['bed', 1, 9], ['apple', 8, 8], ['flowers', 4, 6], ['flowers', 7, 6],

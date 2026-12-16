@@ -9,9 +9,10 @@ export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { 
 const now = () => Date.now();
 const today = () => new Date().toISOString().slice(0, 10);
 
-function fresh() {
-  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, wear: { ...START_WEAR }, owned: Object.keys(START_WEAR).map(k => START_WEAR[k]), plots: PLOTS.map(() => ({ owner: null, fence: 'picket', house: null, items: [] })) };
-  const fill = (p, list, npc) => list.forEach(([type, x, z, r = 0, crop]) => {
+const emptyPlot = () => ({ owner: null, fence: 'picket', house: null, items: [] });
+// расставить предметы списка на участок (стартовые раскладки)
+function fillPlot(s, p, list, npc) {
+  list.forEach(([type, x, z, r = 0, crop]) => {
     const it = { id: s.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return;
     const def = ITEMS[type];
@@ -19,21 +20,31 @@ function fresh() {
     if (def.bed && crop) it.crop = { k: crop, t: now() - Math.random() * CROPS[crop].time * 1000 * 1.2 };
     p.items.push(it);
   });
+}
+// заселить соседа на его участок, если тот свободен
+function settle(s, n) {
+  const p = s.plots[n.plot]; if (!p || p.owner) return;
+  Object.assign(p, { owner: n.id, fence: n.fence, house: { ...n.house } });
+  fillPlot(s, p, n.items, true);
+}
+// посёлок растёт: новые участки дописываются в конец, на них въезжают новые соседи
+function grow(s) {
+  while (s.plots.length < PLOTS.length) s.plots.push(emptyPlot());
+  for (const n of NEIGHBORS) settle(s, n);
+  return s;
+}
+function fresh() {
+  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, wear: { ...START_WEAR }, owned: Object.keys(START_WEAR).map(k => START_WEAR[k]), plots: PLOTS.map(emptyPlot) };
   const me = s.plots[MY_PLOT];
   Object.assign(me, { owner: 'me', house: { ...START_HOUSE } });
-  fill(me, START_ITEMS, false);
+  fillPlot(s, me, START_ITEMS, false);
   me.items.find(it => it.type === 'bed').crop = { k: 'carrot', t: now() - 50000 };
-  for (const n of NEIGHBORS) {
-    const p = s.plots[n.plot];
-    Object.assign(p, { owner: n.id, fence: n.fence, house: { ...n.house } });
-    fill(p, n.items, true);
-  }
-  return s;
+  return grow(s);
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.v === 3 && Array.isArray(s.plots) && s.plots.length === PLOTS.length && Number.isFinite(s.coins)) return s;
+    if (s && s.v === 3 && Array.isArray(s.plots) && s.plots.length <= PLOTS.length && Number.isFinite(s.coins)) return grow(s);
   } catch { }
   return null;
 }

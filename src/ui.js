@@ -1,4 +1,5 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
+import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
 import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset } from './state.js';
 import { WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
@@ -19,6 +20,7 @@ export function init(api) {
     <button id="gfx" title="Качество графики">⚙</button>
     <button id="hlp" title="Как играть">?</button>
   </div>
+  <div id="map"><div class="mh"><b>🗺 План посёлка</b><button id="mapt" title="Свернуть">−</button></div><div id="mapb"></div><div class="ml"><i class="me"></i>ваш <i class="nb"></i>соседи <i class="sl"></i>продаётся</div></div>
   <div id="goal"></div>
   <nav id="dock"><button id="bbtn" title="Стройка (B)"><span class="emo">🔨</span>Стройка</button><button id="hbtn" title="Персонаж (C)"><span class="emo">🧑‍🌾</span>Персонаж</button></nav>
   <div id="seedbar" class="hide"><span id="st"></span><button id="sdone">Готово</button></div>
@@ -51,6 +53,9 @@ export function init(api) {
   $('#pcancel').onclick = () => A.cancelPlace();
   $('#prot').onclick = () => A.rotatePlace();
   $('#panel').addEventListener('click', onPanel);
+  $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); $('#mapt').textContent = c ? '+' : '−'; localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
+  if (localStorage.getItem('zadvorki-map') === '0') { $('#map').classList.add('mini'); $('#mapt').textContent = '+'; }
+  $('#mapb').addEventListener('click', e => { const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -87,6 +92,7 @@ export function refresh() {
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
   $('#goal').innerHTML = g ? `<small>Цель</small> ${g.text} <b>+${g.reward} 🪙</b>` : '<small>Цели</small> Все цели выполнены — улица ваша!';
+  renderMap();
   $('#bbtn').classList.toggle('on', A.build()); document.body.classList.toggle('building', A.build());
   $('#hbtn').classList.toggle('on', cur?.kind === 'hero');
   if (A.build()) renderCatalog();
@@ -264,4 +270,32 @@ function heroPanel() {
       ${on ? '<span class="ab okk">надето</span>' : lock ? `<span class="ab">🔒 ${w.lvl} ур.</span>` : own ? `<button data-a="wear" data-v="${k}">Надеть</button>` : `<button data-a="wear" data-v="${k}" ${S.coins < w.price ? 'disabled' : ''}>${coin(w.price)}</button>`}</div>`;
   }
   return h + '</div>';
+}
+
+// ---------- план посёлка (как схема участков в жилом комплексе) ----------
+const MX0 = -CROSS - 4, MX1 = CROSS + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
+let mapKey = '';
+function renderMap() {
+  const key = S.plots.map(p => p.owner || '').join() + '|' + nextPlotPrice();
+  if (key === mapKey) return; mapKey = key;
+  const W = MX1 - MX0, H = MZ1 - MZ0;
+  let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
+  h += `<rect x="${MX0}" y="${MZ0}" width="${W}" height="${H}" fill="#cfe5a8"/>`;
+  for (const z of ROADS) h += `<rect x="${MX0}" y="${z - 2.3}" width="${W}" height="4.6" fill="#e9e2d2"/><rect x="${MX0}" y="${z - 1.6}" width="${W}" height="3.2" fill="#8c8f94"/>`;
+  for (const x of [-CROSS, CROSS]) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
+  for (const f of FOOTPATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
+  PLOTS.forEach((P, i) => {
+    const o = S.plots[i].owner, c = o === 'me' ? 'me' : o ? 'nb' : 'sl', g = gateOut(i);
+    h += `<g class="mp ${c}" data-p="${i}"><title>Участок № ${i + 1} — ${o === 'me' ? 'ваш' : o ? neighbor(i)?.name || 'сосед' : 'продаётся'}</title>
+      <rect x="${P.x - PW / 2 + .4}" y="${P.z - PD / 2 + .4}" width="${PW - .8}" height="${PD - .8}" rx="1.2"/>
+      <rect class="gt" x="${g.x - 1.2}" y="${g.z - P.f * 1.1 - .5}" width="2.4" height="1"/>
+      <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : ''}</g>`;
+  });
+  h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
+  $('#mapb').innerHTML = h;
+}
+export function mapTick(hx, hz, vx, vz, dist) {
+  const c = $('#mhero'), v = $('#mview'); if (!c) return;
+  c.setAttribute('cx', hx); c.setAttribute('cy', hz);
+  const w = dist * 1.1, d = dist * .8; v.setAttribute('x', vx - w / 2); v.setAttribute('y', vz - d / 2); v.setAttribute('width', w); v.setAttribute('height', d);
 }

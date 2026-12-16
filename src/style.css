@@ -122,3 +122,25 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 @media (max-width: 700px) { #keys { display: none; } #goal { bottom: 96px; } }
 .try { margin-top: 10px; padding: 8px 10px; background: #fff3c4; border: 2px solid #ecd27a; border-radius: 12px; }
 .try .row button.ok { background: var(--ok); color: #fff; border-color: var(--ok); box-shadow: 0 2px 0 #427e3f; }
+
+/* ---------- план посёлка ---------- */
+#map { position: fixed; left: 10px; top: 82px; width: 210px; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 20px rgba(74, 53, 36, .16); }
+#map .mh { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+#map .mh button { width: 24px; height: 24px; padding: 0; border-radius: 50%; background: #fff; color: var(--soft); border: 2px solid var(--line); box-shadow: none; line-height: 1; }
+#map.mini #mapb, #map.mini .ml { display: none; }
+#map.mini { width: auto; }
+#map.mini .mh b { margin-right: 8px; }
+#mapb svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+#mapb .mp { cursor: pointer; }
+#mapb .mp rect:first-of-type { stroke: #8a6f55; stroke-width: .5; }
+#mapb .mp.me rect:first-of-type { fill: #7cc35a; stroke: #3f7d2f; stroke-width: .9; }
+#mapb .mp.nb rect:first-of-type { fill: #ecd7ae; }
+#mapb .mp.sl rect:first-of-type { fill: #fffdf6; stroke-dasharray: 1.4 1; }
+#mapb .mp:hover rect:first-of-type { fill: #ffe39a; }
+#mapb .mp .gt { fill: #8a5a2e; }
+#mapb .mp text { font: 900 6px 'Nunito Variable', sans-serif; text-anchor: middle; fill: #4a3524; pointer-events: none; }
+#mapb .mp text.ic { font-size: 6px; }
+#map .ml { display: flex; gap: 8px; font-size: 11px; font-weight: 800; color: var(--soft); margin-top: 5px; align-items: center; }
+#map .ml i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -4px; border: 1px solid #8a6f55; }
+#map .ml .me { background: #7cc35a; } #map .ml .nb { background: #ecd7ae; } #map .ml .sl { background: #fffdf6; border-style: dashed; }
+@media (max-width: 700px) { #map { width: 150px; } }

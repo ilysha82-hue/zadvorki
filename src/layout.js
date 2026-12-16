@@ -1,13 +1,57 @@
-// Геометрия улицы и сетки участка. Участок 12×16, сетка 11×15 клеток по 1 м.
+// Геометрия посёлка и сетки участка. Участок 12×16, сетка 11×15 клеток по 1 м.
+// Посёлок собирается из полос между улицами (BANDS): чтобы добавить участки, допишите полосу.
+// Номера участков идут в порядке полос в BANDS, поэтому старые сохранения не сбиваются.
 import { ITEMS } from './data.js';
 
 export const PW = 12, PD = 16, COLS = 11, ROWS = 15;
 export const GATE = { x: 5, z: 14 }; // клетка у калитки: занимать можно только дорожкой
-const XS = [-33, -20.2, -7.4, 7.4, 20.2, 33];
-// ряд 0 — калитки на улицу между рядами (z≈0.7); ряд 1 — на нижнюю улицу (z≈22.7)
-export const PLOTS = [...XS.map((x, k) => ({ x, z: -8, row: 0, k })), ...XS.map((x, k) => ({ x, z: 14, row: 1, k }))];
-export const LINES = [-16.7, 0.7, 22.7]; // осевые линии тротуаров для пешеходов
-export const ALLEY_X = 0;                 // сквозной проход между участками
+export const CROSS = 47.5;            // поперечные улицы x = ±CROSS
+const ROAD_W = 3.2, WALK = 1.4;       // проезжая часть и тротуар
+export const SIDE = ROAD_W / 2 + WALK / 2; // от оси улицы до оси тротуара
+
+// виды полос: где стоят участки (x, ряд) и где пешеходные дорожки
+const KINDS = {
+  // пары участков, между ними пешеходная дорожка
+  pair: { depth: 1, cols: [-30.5, 0, 30.5], plots: [-37.8, -23.2, -7.3, 7.3, 23.2, 37.8].map(x => [x, 0]) },
+  // одиночные участки, между ними проходы
+  single: { depth: 1, cols: [-30.24, -15.12, 0, 15.12, 30.24], plots: [-37.8, -22.68, -7.56, 7.56, 22.68, 37.8].map(x => [x, 0]) },
+  // кварталы по четыре участка квадратом: два калиткой к нижней улице, два — к верхней
+  quad: { depth: 2, cols: [-15.7, 15.7], plots: [-31.4, 0, 31.4].flatMap(c => [[c - 6.4, 0], [c + 6.4, 0], [c - 6.4, 1], [c + 6.4, 1]]) },
+};
+// полосы сверху вниз; order — номер полосы при нумерации участков (старые 12 участков — полосы 0 и 1)
+export const BANDS = [
+  { kind: 'quad', order: 2 },
+  { kind: 'pair', order: 0 },
+  { kind: 'single', order: 1 },
+  { kind: 'quad', order: 3 },
+];
+const FIRST_ROAD = -58;
+const bandH = k => KINDS[k].depth === 1 ? 22 : 39; // от оси улицы до оси следующей
+export const ROADS = [FIRST_ROAD];
+BANDS.forEach(b => ROADS.push(ROADS[ROADS.length - 1] + bandH(b.kind)));
+
+// участки: f = 1 — калитка на нижнюю улицу (+z), f = -1 — развёрнут, калитка на верхнюю
+export const PLOTS = [];
+const byOrder = BANDS.map((b, i) => ({ ...b, i })).sort((a, b) => a.order - b.order);
+for (const b of byOrder) {
+  const top = ROADS[b.i], bot = ROADS[b.i + 1], K = KINDS[b.kind], edge = ROAD_W / 2 + WALK;
+  for (const [x, row] of K.plots) {
+    // ряд 0 — у нижней улицы, калитка вниз; ряд 1 (в кварталах) — у верхней, калитка вверх
+    const f = row === 0 ? 1 : -1, z = f > 0 ? bot - edge - PD / 2 : top + edge + PD / 2;
+    PLOTS.push({ x, z, f, band: b.i, kind: b.kind });
+  }
+}
+// пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
+export const LINES = ROADS.flatMap(z => [z - SIDE, z + SIDE]);
+export const FOOTPATHS = BANDS.flatMap((b, i) => KINDS[b.kind].cols.map(x => ({ x, z0: ROADS[i] + SIDE, z1: ROADS[i + 1] - SIDE, band: i })));
+export const SEGS = [
+  ...LINES.map(z => ({ h: true, z, x0: -CROSS, x1: CROSS })),
+  ...[-CROSS, CROSS].map(x => ({ h: false, x, z0: LINES[0], z1: LINES[LINES.length - 1] })),
+  ...FOOTPATHS.map(p => ({ h: false, x: p.x, z0: p.z0, z1: p.z1 })),
+  // зебры: у каждой дорожки через обе соседние улицы
+  ...FOOTPATHS.flatMap(p => [p.z0 - SIDE, p.z1 + SIDE].map(rz => ({ h: false, x: p.x, z0: rz - SIDE, z1: rz + SIDE, zebra: rz }))),
+];
+export const ZEBRAS = SEGS.filter(s => s.zebra != null).map(s => ({ x: s.x, z: s.zebra }));
 
 export const fp = (type, r = 0) => { const d = ITEMS[type]; return r % 2 ? [d.d, d.w] : [d.w, d.d]; };
 export const covers = (it, x, z) => { const [w, d] = fp(it.type, it.r); return x >= it.x && x < it.x + w && z >= it.z && z < it.z + d; };
@@ -24,11 +68,48 @@ export function canPlace(items, it, ignoreId) {
 export const cellPos = (cx, cz) => ({ x: -COLS / 2 + cx + .5, z: -ROWS / 2 + cz + .5 });
 export const itemPos = it => { const [w, d] = fp(it.type, it.r); return { x: -COLS / 2 + it.x + w / 2, z: -ROWS / 2 + it.z + d / 2 }; };
 export const localCell = (lx, lz) => ({ x: Math.floor(lx + COLS / 2), z: Math.floor(lz + ROWS / 2) });
+// локальные координаты участка ↔ мир (развёрнутый участок повёрнут на 180°)
+export const toWorld = (i, lx, lz) => { const P = PLOTS[i]; return { x: P.x + P.f * lx, z: P.z + P.f * lz }; };
+export const toLocal = (i, x, z) => { const P = PLOTS[i]; return { x: P.f * (x - P.x), z: P.f * (z - P.z) }; };
+export const cellAt = (i, x, z) => { const l = toLocal(i, x, z); return localCell(l.x, l.z); };
 export const plotAt = (x, z) => PLOTS.findIndex(p => Math.abs(x - p.x) < PW / 2 - .1 && Math.abs(z - p.z) < PD / 2 - .1);
-export const gateIn = i => ({ x: PLOTS[i].x, z: PLOTS[i].z + cellPos(GATE.x, GATE.z).z });
-export const gateOut = i => ({ x: PLOTS[i].x, z: PLOTS[i].z + PD / 2 + .7 });
-// к какой улице относится точка вне участков: 0 — верхняя, 1 — средняя, 2 — нижняя, -1 — проход/поперечная
-export function streetOf(x, z) {
-  if (Math.abs(x - ALLEY_X) < 1.4 || Math.abs(x) > 39) return -1;
-  return z < -16 ? 0 : z < 7 ? 1 : 2;
+export const gateIn = i => toWorld(i, 0, cellPos(GATE.x, GATE.z).z);
+export const gateOut = i => toWorld(i, 0, PD / 2 + .7);
+
+// путь по пешеходной сети от точки a до точки b (обе — на тротуаре или дорожке): список точек без a
+const near = p => {
+  let best = null, bd = Infinity;
+  for (const s of SEGS) {
+    const q = s.h ? { x: Math.min(s.x1, Math.max(s.x0, p.x)), z: s.z } : { x: s.x, z: Math.min(s.z1, Math.max(s.z0, p.z)) };
+    const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; best = { s, q }; }
+  }
+  return best;
+};
+export function netPath(a, b) {
+  const A = near(a), B = near(b), key = p => `${Math.round(p.x * 100)},${Math.round(p.z * 100)}`;
+  const pts = new Map(), adj = new Map();
+  const add = p => { const k = key(p); if (!pts.has(k)) { pts.set(k, p); adj.set(k, []); } return k; };
+  for (const s of SEGS) {
+    const on = [];
+    if (s.h) { on.push({ x: s.x0, z: s.z }, { x: s.x1, z: s.z }); for (const t of SEGS) if (!t.h && t.x >= s.x0 && t.x <= s.x1 && s.z >= t.z0 - .01 && s.z <= t.z1 + .01) on.push({ x: t.x, z: s.z }); }
+    else { on.push({ x: s.x, z: s.z0 }, { x: s.x, z: s.z1 }); for (const t of SEGS) if (t.h && t.z >= s.z0 - .01 && t.z <= s.z1 + .01 && s.x >= t.x0 && s.x <= t.x1) on.push({ x: s.x, z: t.z }); }
+    for (const E of [A, B]) if (E.s === s) on.push(E.q);
+    on.sort((p, q) => s.h ? p.x - q.x : p.z - q.z);
+    for (let i = 1; i < on.length; i++) { const u = add(on[i - 1]), v = add(on[i]), d = Math.hypot(on[i].x - on[i - 1].x, on[i].z - on[i - 1].z); adj.get(u).push([v, d]); adj.get(v).push([u, d]); }
+  }
+  const sk = add(A.q), tk = add(B.q), dist = new Map([[sk, 0]]), prev = new Map(), done = new Set();
+  while (true) {
+    let u = null, du = Infinity;
+    for (const [k, d] of dist) if (!done.has(k) && d < du) { du = d; u = k; }
+    if (u === null || u === tk) break;
+    done.add(u);
+    for (const [v, w] of adj.get(u)) if (du + w < (dist.get(v) ?? Infinity)) { dist.set(v, du + w); prev.set(v, u); }
+  }
+  const out = [b];
+  for (let k = tk; k !== sk && k; k = prev.get(k)) out.unshift(pts.get(k));
+  out.unshift(A.q);
+  // убрать точки на прямой
+  return out.filter((p, i) => i === 0 || i === out.length - 1 || !((Math.abs(out[i - 1].x - p.x) < .01 && Math.abs(out[i + 1].x - p.x) < .01) || (Math.abs(out[i - 1].z - p.z) < .01 && Math.abs(out[i + 1].z - p.z) < .01)));
 }
+// на тротуаре/дорожке ли точка (а не на участке или газоне)
+export const onStreet = (x, z) => near({ x, z }).q && Math.hypot(near({ x, z }).q.x - x, near({ x, z }).q.z - z) < 1.6;

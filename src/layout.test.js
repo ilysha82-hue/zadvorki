@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPlace, covers, fp, PLOTS, plotAt, PW, gateOut, streetOf } from './layout.js';
+import { canPlace, covers, fp, PLOTS, plotAt, PW, PD, gateOut, gateIn, toWorld, toLocal, netPath, LINES, BANDS } from './layout.js';
 import { NEIGHBORS, START_ITEMS } from './data.js';
 
 test('границы и пересечения', () => {
@@ -15,16 +15,35 @@ test('калитку занимает только дорожка', () => {
   assert.equal(canPlace([], { type: 'flowers', x: 5, z: 14, r: 0 }), false);
   assert.equal(canPlace([], { type: 'path_stone', x: 5, z: 14, r: 0 }), true);
 });
-test('участки не перекрываются, проход свободен', () => {
-  for (const a of PLOTS) for (const b of PLOTS) if (a !== b && a.row === b.row) assert.ok(Math.abs(a.x - b.x) >= PW);
-  assert.equal(plotAt(0, -8), -1);
+test('36 участков, не перекрываются, старые номера на месте', () => {
+  assert.equal(PLOTS.length, 36);
+  for (const a of PLOTS) for (const b of PLOTS) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= PW - .01 || Math.abs(a.z - b.z) >= PD, `${a.x},${a.z} / ${b.x},${b.z}`);
+  for (let i = 0; i < 6; i++) { assert.equal(PLOTS[i].z, -8); assert.equal(PLOTS[i + 6].z, 14); }
   assert.equal(plotAt(PLOTS[2].x, PLOTS[2].z), 2);
-  assert.equal(streetOf(gateOut(2).x, gateOut(2).z), 1);
-  assert.equal(streetOf(gateOut(8).x, gateOut(8).z), 2);
+  assert.equal(PLOTS.filter(p => p.f < 0).length, 12); // в кварталах половина калиток смотрит назад
 });
-test('стартовые раскладки помещаются', () => {
+test('калитки выходят на тротуар, развёрнутые — на верхний', () => {
+  PLOTS.forEach((p, i) => {
+    const o = gateOut(i), n = gateIn(i);
+    assert.ok(LINES.some(z => Math.abs(z - o.z) < .01), `участок ${i}`);
+    assert.equal(Math.sign(o.z - p.z), p.f);
+    assert.ok(Math.abs(n.z - p.z) < PD / 2);
+    const w = toWorld(i, 2, 3), l = toLocal(i, w.x, w.z); assert.ok(Math.abs(l.x - 2) < 1e-9 && Math.abs(l.z - 3) < 1e-9);
+  });
+});
+test('от любой калитки можно дойти до любой', () => {
+  for (const [a, b] of [[2, 30], [12, 14], [0, 35], [27, 25], [6, 11]]) {
+    const path = netPath(gateOut(a), gateOut(b)), last = path[path.length - 1];
+    assert.ok(Math.hypot(last.x - gateOut(b).x, last.z - gateOut(b).z) < .01);
+    let p = gateOut(a);
+    for (const q of path) { assert.ok(plotAt((p.x + q.x) / 2, (p.z + q.z) / 2) < 0, `${a}→${b} через участок`); p = q; }
+  }
+});
+test('стартовые раскладки помещаются, соседи на разных участках', () => {
   for (const list of [START_ITEMS, ...NEIGHBORS.map(n => n.items)]) {
     const items = [];
     list.forEach(([type, x, z, r = 0], id) => { const it = { id, type, x, z, r }; assert.ok(canPlace(items, it), `${type} ${x},${z}`); items.push(it); });
   }
+  assert.equal(new Set(NEIGHBORS.map(n => n.plot)).size, NEIGHBORS.length);
+  assert.ok(BANDS.length >= 4);
 });
