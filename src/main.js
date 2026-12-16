@@ -6,12 +6,12 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { uTime, matSolid, matWind } from './kit.js';
+import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet } from './layout.js';
-import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor } from './state.js';
+import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow } from './state.js';
 import * as UI from './ui.js';
 
 // ---------- сцена ----------
@@ -74,7 +74,9 @@ function resize() {
 }
 addEventListener('resize', resize);
 setQuality(qPick);
-buildWorld(scene);
+const { forest } = buildWorld(scene);
+for (const k in S.chop) forest.setChopped(+k, true);
+bus.addEventListener('chop', e => forest.setChopped(e.detail, true));
 
 // ---------- участки ----------
 const LAWN = { me: '#8ccb4a', npc: '#88c449', none: '#a2c062' };
@@ -190,7 +192,7 @@ function syncBubbles() {
 }
 function animBubbles(t) {
   for (const b of bubbles.values()) {
-    const u = b.userData, q = queued(u.pick.pi, u.pick.id);
+    const u = b.userData, q = queued(u.pick);
     b.position.copy(u.base); b.position.y += Math.sin(t * 2.6 + u.ph) * .08;
     const s = u.s * (q ? .8 : 1) * (hoverPick && hoverPick.pi === u.pick.pi && hoverPick.id === u.pick.id ? 1.15 : 1);
     b.scale.set(.95 * s, 1.1 * s, 1); b.material.opacity = 1;
@@ -206,7 +208,10 @@ function dressHero() {
   np.body.position.copy(old.position); np.body.rotation.copy(old.rotation);
   hero.root.remove(old); hero.root.add(np.body); hero.body = np.body; hero.legs = np.legs; hero.arms = np.arms;
 }
-bus.addEventListener('wear', dressHero);
+const axe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .7, '#8a5f3a', 0, -.35, 0, 0, 0, 0, 6); k.box(.05, .16, .2, '#9aa3a8', 0, -.66, .1, 0, 0, 0, .01); const m = k.mesh(); m.visible = false; return m; })();
+function holdAxe() { hero.arms[1].add(axe); axe.position.set(0, -.45, 0); axe.rotation.set(Math.PI / 2, 0, 0); }
+holdAxe();
+bus.addEventListener('wear', () => { dressHero(); holdAxe(); });
 scene.add(hero.root);
 { const c = cellPos(GATE.x, GATE.z - 2), w = toWorld(MY_PLOT, c.x, c.z); hero.root.position.set(w.x, 0, w.z); hero.root.rotation.y = home.f > 0 ? 0 : Math.PI; }
 const H = { p: hero, path: [], job: null, queue: [], work: 0, walk: 0, speed: 1, seat: null };
@@ -321,14 +326,28 @@ function goSit(pi, id, pose) {
 }
 
 // ---------- дела героя ----------
-const queued = (pi, id) => (H.job && H.job.pi === pi && H.job.id === id) || H.queue.some(j => j.pi === pi && j.id === id);
+const same = (j, k) => k.tree != null ? j.tree === k.tree : j.pi === k.pi && j.id === k.id;
+const queued = k => (H.job && same(H.job, k)) || H.queue.some(j => same(j, k));
+// к дереву: по тротуарам до ближайшей точки, дальше напрямик; встаём в шаге от ствола
+function treeSpot(t) { const P = hero.root.position, d = Math.hypot(P.x - t.x, P.z - t.z) || 1; return { x: t.x + (P.x - t.x) / d * .9, z: t.z + (P.z - t.z) / d * .9 }; }
 function beginJob(j) {
+  if (j.tree != null) {
+    const t = forest.trees[j.tree]; if (!t || t.chopped) return;
+    const fp0 = plotAt(hero.root.position.x, hero.root.position.z), to = treeSpot(t);
+    H.job = j; H.path = route(hero.root.position, -1, null, null, to); return;
+  }
   const it = item(j.pi, j.id); if (!it) return;
   if (blockedFor(hero.root.position, j.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
   H.job = j; H.path = route(hero.root.position, j.pi, nearItem(it), it.id);
 }
 function finishJob() {
-  const j = H.job; H.job = null; const it = item(j.pi, j.id); if (!it) return;
+  const j = H.job; H.job = null;
+  if (j.kind === 'chop') {
+    const t = forest.trees[j.tree], r = act.chop(j.tree);
+    if (typeof r === 'string') return UI.toast(r, 'bad');
+    UI.floater({ x: t.x, y: 2.2, z: t.z }, `🪵 +${r.n} <small>+${r.xp} ⭐</small>`, 'plant'); return;
+  }
+  const it = item(j.pi, j.id); if (!it) return;
   const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
   if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
@@ -345,12 +364,20 @@ function finishJob() {
 function heroTick(dt, t) {
   if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else return seatPose(H, t); }
   if (H.work > 0) {
-    H.work -= dt; const s = Math.sin(t * 16);
-    hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03;
-    if (H.work <= 0) finishJob();
+    H.work -= dt;
+    if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
+      const s = Math.max(0, Math.sin(t * 7)), a = -2.6 + s * 2.1; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .25;
+      axe.visible = true;
+    } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
+    if (H.work <= 0) { axe.visible = false; hero.body.rotation.x = 0; finishJob(); }
     return;
   }
   if (stepWalker(H, dt, 4)) return;
+  if (H.job && H.job.kind === 'chop') {
+    const tr = forest.trees[H.job.tree]; if (!tr || tr.chopped) { H.job = null; return; }
+    turn(hero.root, Math.atan2(tr.x - hero.root.position.x, tr.z - hero.root.position.z), 1);
+    H.work = 2.4; return;
+  }
   if (H.job) {
     const it = item(H.job.pi, H.job.id); if (!it) { H.job = null; return; }
     const p = itemPos(it), w = toWorld(H.job.pi, p.x, p.z); turn(hero.root, Math.atan2(w.x - hero.root.position.x, w.z - hero.root.position.z), 1);
@@ -361,7 +388,7 @@ function heroTick(dt, t) {
   idle(H, dt);
 }
 function queueJob(j) {
-  if (queued(j.pi, j.id)) return;
+  if (queued(j)) return;
   H.queue.push(j);
 }
 // закрытая чужая калитка не пускает внутрь (выйти можно всегда)
@@ -514,7 +541,10 @@ function groundHit() { return ray.ray.intersectPlane(ground, gp) ? { x: gp.x, z:
 function pickAt() {
   const list = [...bubbles.values()];
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); });
+  list.push(...forest.meshes);
   for (const h of ray.intersectObjects(list, true)) {
+    const tr = h.object.userData.trees;
+    if (tr) { const t = tr[h.instanceId]; if (t && !t.chopped) return { tree: t.i }; continue; }
     const p = h.object.userData.pick; if (!p) continue;
     if (p.id != null) { const it = item(p.pi, p.id); if (!it || def(it).path) continue; }
     return p;
@@ -532,13 +562,14 @@ function setHover(p) {
   if (hoverObj) hoverObj.traverse(m => { if (m.isMesh && m.userData.m0) { m.material = m.userData.m0; delete m.userData.m0; } });
   hoverObj = o;
   if (o) o.traverse(m => { if (m.isMesh && (m.material === matSolid || m.material === matWind)) { m.userData.m0 = m.material; m.material = m.material === matSolid ? hlSolid : hlWind; } });
-  renderer.domElement.style.cursor = p ? 'pointer' : '';
+  renderer.domElement.style.cursor = p ? (p.tree != null ? 'crosshair' : 'pointer') : '';
 }
 function onClick(e) {
   setRay(e);
   if (PL) { updateGhost(groundHit()); commitPlace(); return; }
   const p = pickAt(), g = groundHit();
   if (p && p.plot != null) return UI.open('plot', p.plot);
+  if (p && p.tree != null) { UI.close(); standUp(H); queueJob({ kind: 'chop', tree: p.tree }); return; }
   if (p && p.gate != null) {
     const r = act.toggleGate(p.gate);
     if (r) return UI.toast(S.plots[p.gate].closed ? 'Калитка соседа закрыта' : 'Калитка соседа открыта — можно зайти');
@@ -670,7 +701,7 @@ const clock = new THREE.Clock();
 let acc1 = 0, acc4 = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t;
-  if ((mapT -= dt) < 0) { mapT = .15; UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
+  if ((mapT -= dt) < 0) { mapT = .15; if (Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t;
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);
@@ -685,4 +716,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, goSit, npcs, seatInfo, frame };
+window.__Z = { S, view, H, act, syncAll, goSit, npcs, seatInfo, frame, forest, queueJob };

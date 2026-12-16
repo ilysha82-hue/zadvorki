@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Kit, matSolid, matWind, srand, rnd } from './kit.js';
 import * as M from './models.js';
+import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
 import { ROADS, CROSS, FOOTPATHS, ZEBRAS, PLOTS, PW, PD, SIDE, gateOut } from './layout.js';
 
@@ -90,6 +91,53 @@ export function buildWorld(scene) {
   for (const f of FOOTPATHS) for (let z = f.z0 + 2; z < f.z1 - 2; z += 2.6) for (const s of [-1, 1]) { const bx = f.x + s * 1.9; if (offRoad(bx, z, .2)) leaves.blob(.38 + rnd() * .12, '#4f8f37', bx, .35, z); }
   scene.add(yard.mesh(), leaves.mesh(matWind));
 
+  // лесок вокруг посёлка: ели, берёзы, лиственные — у каждого дерева номер, его можно срубить
+  const forest = { trees: [], meshes: [] };
+  {
+    srand(777);
+    const XI = 74, ZI0 = Z0 - 17, ZI1 = Z1 + 18; // внутри — посёлок и дальние дома
+    const inner = (x, z) => Math.abs(x) < XI && z > ZI0 && z < ZI1;
+    const T = forest.trees;
+    for (let tries = 0; T.length < 520 && tries < 9000; tries++) {
+      const x = (rnd() - .5) * 240, z = ZI0 - 45 + rnd() * (ZI1 - ZI0 + 90);
+      if (inner(x, z) || !offRoad(x, z, 1.4)) continue;
+      const dx = Math.max(0, Math.abs(x) - XI), dz = Math.max(0, ZI0 - z, z - ZI1), edge = Math.hypot(dx, dz);
+      if (edge < 12 && rnd() > edge / 12 + .15) continue; // у опушки реже
+      if (T.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 6.5)) continue;
+      const r = rnd(), kind = r < .45 ? 'fir' : r < .72 ? 'birch' : 'oak';
+      T.push({ i: T.length, x, z, kind, v: Math.floor(rnd() * 3), s: (kind === 'fir' ? 2.2 : 2) * (.8 + rnd() * .5), ry: rnd() * 6.28 });
+    }
+    // по три варианта каждой породы; деревья — экземпляры (InstancedMesh), чтобы их можно было рубить по одному
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pv = new THREE.Vector3(), sv = new THREE.Vector3();
+    for (const kind of ['fir', 'birch', 'oak']) for (let v = 0; v < 3; v++) {
+      const list = T.filter(t => t.kind === kind && t.v === v); if (!list.length) continue;
+      srand(900 + v * 7 + kind.length); const k = new Kit(.05); treeKit(k, 0, 0, kind, 1);
+      const im = new THREE.InstancedMesh(k.geo(), matSolid, list.length); im.castShadow = im.receiveShadow = true;
+      list.forEach((t, n) => { im.setMatrixAt(n, m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sv.setScalar(t.s))); t.mesh = im; t.n = n; });
+      im.userData.trees = list; im.computeBoundingSphere(); scene.add(im); forest.meshes.push(im);
+    }
+    // пни: видны только у срубленных
+    const sk = new Kit(.03); sk.cyl(.16, .2, .22, '#7a5232', 0, .11, 0, 0, 0, 0, 9); sk.cyl(.15, .15, .02, '#e2c49a', 0, .225, 0, 0, 0, 0, 9);
+    const stumps = new THREE.InstancedMesh(sk.geo(), matSolid, T.length); stumps.castShadow = true; scene.add(stumps);
+    const hide = new THREE.Matrix4().makeScale(0, 0, 0);
+    T.forEach(t => stumps.setMatrixAt(t.i, hide));
+    // срубить (on) или вырастить заново
+    forest.setChopped = (i, on) => {
+      const t = T[i]; if (!t) return;
+      t.mesh.setMatrixAt(t.n, on ? hide : m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sv.setScalar(t.s)));
+      stumps.setMatrixAt(i, on ? m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sv.setScalar(t.s * .9)) : hide);
+      t.mesh.instanceMatrix.needsUpdate = stumps.instanceMatrix.needsUpdate = true; t.chopped = on;
+    };
+    // у опушки — кусты
+    const fk = new Kit(.05);
+    for (let i = 0; i < 140; i++) {
+      const x = (rnd() - .5) * 240, z = ZI0 - 45 + rnd() * (ZI1 - ZI0 + 90);
+      if (inner(x, z) || !offRoad(x, z, .8) || T.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 2)) continue;
+      fk.blob(.45 + rnd() * .3, ['#4f8f37', '#5d9d47', '#3f7f33'][i % 3], x, .35, z, 1.3, .8, 1.2);
+    }
+    scene.add(fk.mesh(matWind));
+  }
+
   // кочки травы
   const tuft = new THREE.ConeGeometry(.06, .26, 4); tuft.translate(0, .13, 0);
   const im = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ color: '#79ad4a', roughness: .9 }), 2500);
@@ -104,4 +152,5 @@ export function buildWorld(scene) {
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
   im.receiveShadow = true; scene.add(im);
+  return { forest };
 }

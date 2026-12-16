@@ -50,6 +50,8 @@ function load() {
 }
 export let S = load() || fresh();
 if (!S.wear) { S.wear = { ...START_WEAR }; S.owned = Object.values(START_WEAR); }
+S.logs ??= 0; S.chop ??= {}; // брёвна и срубленные деревья (номер → когда)
+export const REGROW = 10 * 60 * 1000, LOG_PRICE = 12;
 let saveT = 0;
 export function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
 export function reset() { localStorage.removeItem(KEY); S = fresh(); location.reload(); }
@@ -130,6 +132,17 @@ const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
 
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
+  // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
+  chop(i) {
+    if (S.chop[i]) return 'Здесь уже пень';
+    const n = 1 + Math.floor(Math.random() * 4);
+    S.chop[i] = now(); S.logs += n; S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
+    emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3 };
+  },
+  sellLogs(n = S.logs) {
+    n = Math.min(n, S.logs); if (n <= 0) return 'Нет брёвен';
+    S.logs -= n; gain(n * LOG_PRICE, 0); emit('change'); save(); return null;
+  },
   // гардероб: купить и надеть, надеть своё, снять
   wear(id) {
     const w = WEAR[id]; if (!w) return 'Нет такой вещи';
@@ -240,6 +253,11 @@ export const act = {
 const fresh_crop = n => { const ks = n.items.filter(e => e[4]).map(e => e[4]); return ks[Math.floor(Math.random() * ks.length)] || 'carrot'; };
 
 // Соседи сами собирают то, что давно поспело, и сразу пересаживают.
+// пни отрастают в деревья; список отросших
+export function regrow() {
+  const out = []; for (const k in S.chop) if (now() - S.chop[k] > REGROW) { delete S.chop[k]; out.push(+k); }
+  if (out.length) save(); return out;
+}
 export function npcTick() {
   let changed = false;
   S.plots.forEach((p, i) => {

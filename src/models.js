@@ -722,3 +722,14 @@ function car(k, gl, color, x, z, ry, s = 1) {
 }
 export function carModel(color) { return make('car|' + color, () => { const [k, , gl] = kits(); car(k, gl, color, 0, 0, 0); return [[k, matSolid]]; }); }
 export function houseQuick(h) { return house(h); }
+
+// лоуполи-деревья для леса (как в «Зелёном Городе»): ель, берёза, лиственное; k.off — где стоит
+export function treeKit(k, x, z, kind, s = 1) {
+  k.off = [x, 0, z];
+  if (kind === 'fir') { k.cyl(.07 * s, .11 * s, .5 * s, '#5a3a24', 0, .25 * s, 0); for (let i = 0; i < 4; i++) k.cone((.62 - i * .13) * s, .7 * s, ['#2f6b47', '#357651', '#3d825a', '#468d62'][i], (rnd() - .5) * .04, (.65 + i * .42) * s, 0, 0, rnd() * 3, 0, 9); }
+  else if (kind === 'birch') {
+    k.cyl(.06 * s, .09 * s, 1.5 * s, '#f1ede4', 0, .75 * s, 0, 0, 0, .04); for (let i = 0; i < 7; i++) k.box(.09 * s, .025, .06, '#3a352f', (rnd() - .5) * .06, (.2 + i * .18) * s, .06 * s, 0, rnd() * 2 - 1, 0, 0);
+    for (let i = 0; i < 6; i++) { const a = i * 1.1; k.blob((.36 - i * .02) * s, ['#8bb04a', '#9cbf52', '#7da544'][i % 3], Math.cos(a) * .26 * s, (1.15 + i * .18) * s, Math.sin(a) * .26 * s, 1, 1.15, 1); }
+  } else { k.cyl(.09 * s, .15 * s, .9 * s, '#7a5232', 0, .45 * s, 0); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.blob((.48 - (i > 4) * .06) * s, ['#4f8f3f', '#5d9d47', '#468338'][i % 3], Math.cos(a) * .36 * s * (i < 5), (1.15 + (i % 2) * .25 + (i > 4) * .42) * s, Math.sin(a) * .36 * s * (i < 5)); } }
+  k.off = [0, 0, 0];
+}

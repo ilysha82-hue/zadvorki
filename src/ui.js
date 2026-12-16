@@ -1,6 +1,6 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
-import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset } from './state.js';
+import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
 import { WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -14,6 +14,7 @@ export function init(api) {
   <div id="top">
     <div class="brand"><span class="logo">🏡</span><div><div class="sn">Задворки</div><div class="sub">улица Садовая</div></div></div>
     <div class="chip money" id="money"></div>
+    <button class="chip logs" id="logs" title="Брёвна: нажмите, чтобы продать"></button>
     <div class="chip lvl" id="lvl"><b id="lv"></b><div class="xb"><div id="xb"></div></div><small id="xt"></small></div>
     <div class="sp"></div>
     <button id="mine" title="Показать мои участки">🏠 Мой участок</button>
@@ -53,6 +54,7 @@ export function init(api) {
   $('#pcancel').onclick = () => A.cancelPlace();
   $('#prot').onclick = () => A.rotatePlace();
   $('#panel').addEventListener('click', onPanel);
+  $('#logs').onclick = () => cur && cur.kind === 'logs' ? close() : open('logs');
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); $('#mapt').textContent = c ? '+' : '−'; localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0') { $('#map').classList.add('mini'); $('#mapt').textContent = '+'; }
   $('#mapb').addEventListener('click', e => { const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
@@ -88,6 +90,7 @@ export function updateFloaters(dt, project) {
 
 export function refresh() {
   $('#money').innerHTML = coin(S.coins);
+  $('#logs').innerHTML = `🪵 ${S.logs}`;
   const L = level();
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
@@ -132,6 +135,8 @@ function render() {
   if (id != null && !it) return close();
   let h = '<button class="x" data-a="close">✕</button>';
   if (kind === 'hero') h += heroPanel();
+  else if (kind === 'logs') h += `<h2>🪵 Брёвна</h2><div class="ab">Рубите деревья в лесу вокруг посёлка: нажмите на дерево — герой пойдёт и срубит, с дерева 1–4 бревна. Пень отрастает за 10 минут.</div>
+      <div class="state">На складе: ${S.logs}</div><div class="row"><button data-a="selllogs" data-v="10" ${S.logs < 10 ? 'disabled' : ''}>Продать 10 · +${coin(10 * LOG_PRICE)}</button><button data-a="selllogs" data-v="all" ${!S.logs ? 'disabled' : ''}>Продать все · +${coin(S.logs * LOG_PRICE)}</button></div>`;
   else if (kind === 'plot') {
     const n = neighbor(pi);
     h += `<h2>Участок № ${pi + 1}</h2><div class="ab">${ownerName(pi)}${n ? ` · помочь сегодня: ${helpsLeft(n.id)} из ${HELPS_PER_DAY}` : ''}</div>`;
@@ -195,6 +200,7 @@ function onPanel(e) {
   const { pi, id } = cur, a = b.dataset.a, v = b.dataset.v;
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); };
   if (a === 'close') return close();
+  if (a === 'selllogs') { const n = v === 'all' ? S.logs : +v, r = act.sellLogs(n); if (!r) toast(`Продано брёвен: ${n} · +${coin(n * LOG_PRICE)}`); return err(r); }
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }
   if (a === 'fence') { // сначала примерка, платим по OK
     if (v === S.plots[pi].fence) { dropTry(); return render(); }
