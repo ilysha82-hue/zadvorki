@@ -13,6 +13,7 @@ import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook } from
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet } from './layout.js';
 import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow } from './state.js';
 import * as UI from './ui.js';
+import { t as tr } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
 // ---------- сцена ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -103,8 +104,8 @@ function saleSign(price) {
   const post = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.5, .12), new THREE.MeshStandardMaterial({ color: '#8a5f3a' })); post.position.y = .75; post.castShadow = true; g.add(post);
   const t = canvasTex(256, 140, c => {
     c.fillStyle = '#fff8ec'; c.fillRect(0, 0, 256, 140); c.lineWidth = 10; c.strokeStyle = '#c0432f'; c.strokeRect(5, 5, 246, 130);
-    c.fillStyle = '#c0432f'; c.font = '900 40px "Nunito Variable", sans-serif'; c.textAlign = 'center'; c.fillText('ПРОДАЁТСЯ', 128, 60);
-    c.fillStyle = '#4a3524'; c.font = '800 34px "Nunito Variable", sans-serif'; c.fillText(price.toLocaleString('ru-RU') + ' монет', 128, 108);
+    c.fillStyle = '#c0432f'; c.font = '900 40px "Nunito Variable", sans-serif'; c.textAlign = 'center'; c.fillText(tr('ПРОДАЁТСЯ'), 128, 60);
+    c.fillStyle = '#4a3524'; c.font = '800 34px "Nunito Variable", sans-serif'; c.fillText(tr('{} монет', price.toLocaleString('ru-RU')), 128, 108);
   });
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, .95, .06), [0, 0, 0, 0, 1, 0].map(f => f ? new THREE.MeshStandardMaterial({ map: t, roughness: .8 }) : new THREE.MeshStandardMaterial({ color: '#fff8ec' })));
   board.position.set(0, 1.35, .08); board.castShadow = true; g.add(board);
@@ -136,7 +137,7 @@ function syncPlot(i) {
   if (v.signKey !== sk) {
     if (v.sign) { v.g.remove(v.sign); overlay.remove(v.sign); }
     if (!P.owner) { v.sign = saleSign(nextPlotPrice()); v.sign.position.set(-2.6, 0, PD / 2 - .55); }
-    else { v.sign = label(P.owner === 'me' ? '🏡 Ваш участок' : '🏠 ' + neighbor(i).name, P.owner === 'me' ? '#3f7d2f' : '#4a3524'); v.sign.position.set(0, 1.5, PD / 2 + .1); }
+    else { v.sign = label(P.owner === 'me' ? '🏡 ' + tr('Ваш участок') : '🏠 ' + tr(neighbor(i).name), P.owner === 'me' ? '#3f7d2f' : '#4a3524'); v.sign.position.set(0, 1.5, PD / 2 + .1); }
     tag(v.sign, { plot: i }); if (v.sign.isSprite) v.sign.userData.pick = { plot: i };
     if (v.sign.isSprite) { const w = toWorld(i, v.sign.position.x, v.sign.position.z); v.sign.position.x = w.x; v.sign.position.z = w.z; overlay.add(v.sign); } else v.g.add(v.sign);
     v.signKey = sk;
@@ -488,7 +489,7 @@ function makeGhost() {
 }
 function startPlace(type) {
   const d = ITEMS[type];
-  if (level().lvl < d.lvl) return UI.toast(`${d.name} откроется на ${d.lvl} уровне`, 'bad');
+  if (level().lvl < d.lvl) return UI.toast(tr('{} откроется на {} уровне', tr(d.name), d.lvl), 'bad');
   if (S.coins < d.price) return UI.toast('Не хватает монет', 'bad');
   PL = { type, r: 0, moving: null }; makeGhost(); placeBar(); UI.close(); UI.refresh();
 }
@@ -499,7 +500,7 @@ function startMove(pi, id) {
   makeGhost(); placeBar(); syncAll();
 }
 function cancelPlace() { PL = null; moving = null; ghost.visible = false; UI.placeBar(null); syncAll(); UI.refresh(); }
-function placeBar() { if (!PL) return UI.placeBar(null); const d = ITEMS[PL.type]; UI.placeBar(`${PL.moving ? 'Переставляем' : 'Ставим'}: <b>${d.icon} ${d.name}</b>${PL.moving ? '' : ` · ${d.price} 🪙`} — нажмите на свой участок. <span class="k">R</span> — повернуть, <span class="k">Esc</span> — отмена`); }
+function placeBar() { if (!PL) return UI.placeBar(null); const d = ITEMS[PL.type]; UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${d.price} 🪙`} — ${tr('нажмите на свой участок.')} <span class="k">R</span> — ${tr('повернуть')}, <span class="k">Esc</span> — ${tr('отмена')}`); }
 let ghostAt = null;
 function updateGhost(hit) {
   ghostAt = null;
@@ -595,7 +596,7 @@ function onClick(e) {
     }
     if (mine && d.bed && !it.crop) {
       if (SEED) { // семена «в руке»: каждая пустая грядка подходящего вида
-        if (cropBed(CROPS[SEED]) !== d.bed) return UI.toast(`${CROPS[SEED].icon} ${CROPS[SEED].name} здесь не растёт`, 'bad');
+        if (cropBed(CROPS[SEED]) !== d.bed) return UI.toast(`${CROPS[SEED].icon} ` + tr('{} здесь не растёт', tr(CROPS[SEED].name)), 'bad');
         return plantJob(p.pi, p.id, SEED);
       }
       if (S.lastCrop && e.shiftKey) return plantJob(p.pi, p.id, S.lastCrop);
@@ -689,13 +690,14 @@ UI.init({
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
+  qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
   sit: goSit, seatInfo, previewFence,
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it));
     if (!list.length) return UI.toast('Пока ничего не поспело');
-    list.forEach(it => queueJob({ kind: 'harvest', pi, id: it.id })); UI.toast(`В очереди: ${list.length}`);
+    list.forEach(it => queueJob({ kind: 'harvest', pi, id: it.id })); UI.toast(tr('В очереди: {}', list.length));
   },
 });
 bus.addEventListener('change', () => { syncAll(); views.forEach((v, i) => v.grid.visible = build && isMine(i)); });

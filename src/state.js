@@ -1,6 +1,7 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
 import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
+import { t } from './i18n.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
@@ -147,7 +148,7 @@ export const act = {
   wear(id) {
     const w = WEAR[id]; if (!w) return 'Нет такой вещи';
     if (!S.owned.includes(id)) {
-      if (level().lvl < w.lvl) return `Откроется на ${w.lvl} уровне`;
+      if (level().lvl < w.lvl) return t('Откроется на {} уровне', w.lvl);
       if (S.coins < w.price) return 'Не хватает монет';
       S.coins -= w.price; S.owned.push(id);
     }
@@ -160,8 +161,8 @@ export const act = {
   place(i, type, x, z, r) {
     const d = ITEMS[type], p = S.plots[i];
     if (!isMine(i)) return 'Это не ваш участок';
-    if (level().lvl < d.lvl) return `Откроется на ${d.lvl} уровне`;
-    if (d.unique && p.items.some(it => it.type === type)) return `${d.name} на участке уже есть`;
+    if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
+    if (d.unique && p.items.some(it => it.type === type)) return t('{} на участке уже есть', t(d.name));
     if (S.coins < d.price) return 'Не хватает монет';
     const it = { id: S.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return 'Здесь не помещается';
@@ -176,7 +177,7 @@ export const act = {
     const it = item(i0, id);
     if (!it || !isMine(i1)) return 'Сюда нельзя';
     const p1 = S.plots[i1], d = def(it);
-    if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return `${d.name} там уже есть`;
+    if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return t('{} там уже есть', t(d.name));
     if (!canPlace(p1.items, { ...it, x, z, r }, it.id)) return 'Здесь не помещается';
     if (i0 !== i1) {
       S.plots[i0].items.splice(S.plots[i0].items.indexOf(it), 1); p1.items.push(it);
@@ -197,8 +198,8 @@ export const act = {
     const it = item(i, id), c = CROPS[k];
     if (!it || !isMine(i) || !def(it).bed) return 'Нельзя';
     if (it.crop) return 'Грядка уже засеяна';
-    if (cropBed(c) !== def(it).bed) return `${c.name} здесь не растёт`;
-    if (level().lvl < c.lvl) return `${c.name} — с ${c.lvl} уровня`;
+    if (cropBed(c) !== def(it).bed) return t('{} здесь не растёт', t(c.name));
+    if (level().lvl < c.lvl) return t('{} — с {} уровня', t(c.name), c.lvl);
     if (S.coins < c.seed) return 'Не хватает монет на семена';
     S.coins -= c.seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
     return done();
@@ -245,7 +246,7 @@ export const act = {
   upgradeHouse(i) {
     const h = S.plots[i].house, L = HOUSE_LEVELS[h?.level || 1];
     if (!h || !L) return 'Дом уже самый большой';
-    if (level().lvl < L.lvl) return `Расширение — с ${L.lvl} уровня`;
+    if (level().lvl < L.lvl) return t('Расширение — с {} уровня', L.lvl);
     if (S.coins < L.price) return 'Не хватает монет';
     S.coins -= L.price; h.level = (h.level || 1) + 1; gain(0, 40); return done();
   },
