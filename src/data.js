@@ -8,7 +8,16 @@ export const CROPS = {
   tomato:     { name: 'Томаты',    icon: '🍅', seed: 55,  sell: 155, time: 600,  xp: 10, lvl: 3 },
   pumpkin:    { name: 'Тыква',     icon: '🎃', seed: 80,  sell: 245, time: 1200, xp: 16, lvl: 4 },
   sunflower:  { name: 'Подсолнух', icon: '🌻', seed: 110, sell: 360, time: 1800, xp: 22, lvl: 6 },
+  // вьющиеся — только на шпалере
+  cucumber:   { name: 'Огурцы',    icon: '🥒', seed: 40,  sell: 112, time: 420,  xp: 8,  lvl: 3, bed: 'trellis' },
+  peas:       { name: 'Горох',     icon: '🫛', seed: 60,  sell: 172, time: 720,  xp: 12, lvl: 4, bed: 'trellis' },
+  grape:      { name: 'Виноград',  icon: '🍇', seed: 120, sell: 410, time: 1800, xp: 25, lvl: 6, bed: 'trellis' },
+  // водные — только на мокрой грядке
+  rice:       { name: 'Рис',       icon: '🌾', seed: 70,  sell: 215, time: 900,  xp: 15, lvl: 7, bed: 'wet' },
+  lotus:      { name: 'Лотос',     icon: '🪷', seed: 130, sell: 440, time: 2400, xp: 30, lvl: 8, bed: 'wet' },
 };
+export const BED_KINDS = { soil: 'Огородные', trellis: 'Вьющиеся', wet: 'Водные' };
+export const cropBed = c => c.bed || 'soil';
 
 export const CATS = [
   ['build', 'Постройки', '🏠'], ['garden', 'Огород', '🥕'], ['orchard', 'Сад', '🍎'],
@@ -22,9 +31,11 @@ export const ITEMS = {
   well:       { name: 'Колодец', cat: 'build', price: 250, lvl: 2, w: 1, d: 1, icon: '🪣', h: 2, boost: { r: 4, speed: .7 }, desc: 'Всё, что растёт в радиусе 4 клеток, поспевает на 30% быстрее.' },
   scarecrow:  { name: 'Пугало', cat: 'build', price: 150, lvl: 3, w: 1, d: 1, icon: '🧺', h: 1.9, boost: { r: 4, crop: 1.2 }, desc: 'Гоняет птиц: урожай грядок в радиусе 4 клеток +20%.' },
   garage:     { name: 'Гараж с машиной', cat: 'build', price: 700, lvl: 4, w: 3, d: 4, icon: '🚗', unique: true, h: 2.4, bonus: .1, desc: 'Машина возит урожай на рынок: доход участка +10%.' },
-  greenhouse: { name: 'Теплица', cat: 'build', price: 900, lvl: 5, w: 3, d: 4, icon: '🌱', bed: true, speed: .5, h: 2.4, desc: 'Грядка под стеклом: всё растёт вдвое быстрее.' },
 
-  bed:        { name: 'Грядка', cat: 'garden', price: 40, lvl: 1, w: 2, d: 2, icon: '🟫', bed: true, h: 1.2, repeat: true, desc: 'Посадите семена и соберите урожай, когда поспеет.' },
+  bed:        { name: 'Грядка', cat: 'garden', price: 40, lvl: 1, w: 2, d: 2, icon: '🟫', bed: 'soil', h: 1.2, repeat: true, desc: 'Огородные культуры: морковь, капуста, клубника, томаты, тыква, подсолнух.' },
+  trellis:    { name: 'Шпалера', cat: 'garden', price: 120, lvl: 3, w: 2, d: 2, icon: '🪜', bed: 'trellis', h: 2.3, repeat: true, desc: 'Грядка с решёткой для вьющихся: огурцы, горох, виноград.' },
+  greenhouse: { name: 'Теплица', cat: 'garden', price: 450, lvl: 5, w: 2, d: 2, icon: '🌱', bed: 'soil', speed: .5, h: 2.2, repeat: true, desc: 'Грядка под стеклом: огородные культуры растут вдвое быстрее.' },
+  wetbed:     { name: 'Мокрая грядка', cat: 'garden', price: 160, lvl: 7, w: 2, d: 2, icon: '💦', bed: 'wet', h: 1.3, repeat: true, desc: 'Грядка, залитая водой, для водных культур: рис и лотос.' },
   berrybush:  { name: 'Смородина', cat: 'garden', price: 90, lvl: 2, w: 1, d: 1, icon: '🫐', prod: { time: 300, coins: 24, xp: 3, icon: '🫐' }, h: 1.4, repeat: true, desc: 'Ягоды каждые 5 минут.' },
 
   apple:      { name: 'Яблоня', cat: 'orchard', price: 180, lvl: 1, w: 2, d: 2, icon: '🍎', tree: true, prod: { time: 480, coins: 50, xp: 6, icon: '🍎' }, h: 3.2, desc: 'Яблоки каждые 8 минут.' },
@@ -39,7 +50,9 @@ export const ITEMS = {
 
   flowers:    { name: 'Клумба', cat: 'decor', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
   bush:       { name: 'Куст', cat: 'decor', price: 20, lvl: 1, w: 1, d: 1, icon: '🌿', uyut: 1, repeat: true, desc: 'Уют +1.' },
-  bench:      { name: 'Скамейка', cat: 'decor', price: 80, lvl: 1, w: 2, d: 1, icon: '🪑', uyut: 4, desc: 'Уют +4.' },
+  bench:      { name: 'Скамейка', cat: 'decor', price: 80, lvl: 1, w: 2, d: 1, icon: '🪑', uyut: 4, seat: true, desc: 'На двоих. Нажмите, чтобы присесть. Уют +4.' },
+  pool:       { name: 'Надувной бассейн', cat: 'decor', price: 300, lvl: 3, w: 2, d: 2, icon: '🛟', uyut: 9, seat: true, desc: 'На троих: можно плескаться или лежать на воде. Уют +9.' },
+  kupel:      { name: 'Купель-чан', cat: 'decor', price: 600, lvl: 5, w: 2, d: 2, icon: '♨️', uyut: 14, seat: true, desc: 'Деревянный чан с горячей водой на костре, на двоих: можно сидеть по грудь в воде или лежать. Уют +14.' },
   roses:      { name: 'Розы', cat: 'decor', price: 60, lvl: 2, w: 1, d: 1, icon: '🌹', uyut: 3, repeat: true, desc: 'Уют +3.' },
   lantern:    { name: 'Фонарь', cat: 'decor', price: 70, lvl: 2, w: 1, d: 1, icon: '🏮', uyut: 3, desc: 'Уют +3.' },
   gnome:      { name: 'Садовый гном', cat: 'decor', price: 50, lvl: 3, w: 1, d: 1, icon: '🧙', uyut: 3, desc: 'Уют +3.' },
@@ -115,3 +128,54 @@ export const MY_PLOT = 2;
 export const START_HOUSE = { roof: 'gable', roofColor: '#4d8ac9', wall: '#f2e4c6', door: '#2f5f8f', shutters: '#3e6f9a', level: 1 };
 export const START_ITEMS = [['house', 3, 1], ['bed', 1, 7], ['bed', 1, 9], ['apple', 8, 8], ['flowers', 4, 6], ['flowers', 7, 6],
   ['path_stone', 5, 6], ['path_stone', 5, 7], ['path_stone', 5, 8], ['path_stone', 5, 9], ['path_stone', 5, 10], ['path_stone', 5, 11], ['path_stone', 5, 12], ['path_stone', 5, 13], ['path_stone', 5, 14]];
+
+// ---------- одежда персонажа (кукла как в «Зелёном Городе», без оружия) ----------
+export const SLOTS = {
+  head: 'Голова', neck: 'Шея', body: 'Рубаха', back: 'За спиной',
+  hands: 'Руки', belt: 'Пояс', legs: 'Штаны', feet: 'Обувь',
+};
+export const SLOT_EMPTY = { head: '🎩', neck: '🧣', body: '👕', back: '🎒', hands: '🧤', belt: '🎗️', legs: '👖', feet: '🥾' };
+// kind — вид вещи на модели; c — цвет; без цены — выдаётся сразу
+export const WEAR = {
+  tee:      { slot: 'body', name: 'Оранжевая футболка', icon: '👕', c: '#e0703a', price: 0, lvl: 1 },
+  teeblue:  { slot: 'body', name: 'Голубая футболка', icon: '👕', c: '#5aa0d8', price: 60, lvl: 1 },
+  shirt:    { slot: 'body', name: 'Рубаха в клетку', icon: '👔', c: '#c2453a', kind: 'check', price: 140, lvl: 2 },
+  sweater:  { slot: 'body', name: 'Вязаный свитер', icon: '🧶', c: '#3f8a5a', kind: 'knit', price: 260, lvl: 4 },
+  dress:    { slot: 'body', name: 'Сарафан в горошек', icon: '👗', c: '#e5739a', kind: 'dress', price: 320, lvl: 5 },
+  jeans:    { slot: 'legs', name: 'Джинсы', icon: '👖', c: '#3b5b8a', price: 0, lvl: 1 },
+  shorts:   { slot: 'legs', name: 'Шорты', icon: '🩳', c: '#c8a25a', kind: 'shorts', price: 70, lvl: 1 },
+  overalls: { slot: 'legs', name: 'Рабочий комбинезон', icon: '👖', c: '#3d6fb0', kind: 'overalls', price: 220, lvl: 3 },
+  trousers: { slot: 'legs', name: 'Вельветовые брюки', icon: '👖', c: '#7a5a3a', price: 180, lvl: 4 },
+  shoes:    { slot: 'feet', name: 'Ботинки', icon: '👞', c: '#3a2c24', price: 0, lvl: 1 },
+  sneakers: { slot: 'feet', name: 'Кеды', icon: '👟', c: '#f2f2ee', price: 90, lvl: 2 },
+  rubber:   { slot: 'feet', name: 'Резиновые сапоги', icon: '🥾', c: '#3e8f4a', kind: 'tall', price: 150, lvl: 3 },
+  felt:     { slot: 'feet', name: 'Валенки', icon: '🥾', c: '#8a8580', kind: 'tall', price: 240, lvl: 6 },
+  cap:      { slot: 'head', name: 'Кепка', icon: '🧢', c: '#d0453a', kind: 'cap', price: 50, lvl: 1 },
+  panama:   { slot: 'head', name: 'Панама', icon: '👒', c: '#f1e7c9', kind: 'panama', price: 90, lvl: 2 },
+  straw:    { slot: 'head', name: 'Соломенная шляпа', icon: '👒', c: '#e4c36a', kind: 'straw', price: 160, lvl: 3 },
+  kerchief: { slot: 'head', name: 'Косынка', icon: '🧕', c: '#e85a6a', kind: 'kerchief', price: 110, lvl: 4 },
+  ushanka:  { slot: 'head', name: 'Шапка-ушанка', icon: '🎩', c: '#6a4a32', kind: 'ushanka', price: 280, lvl: 7 },
+  scarf:    { slot: 'neck', name: 'Шарф', icon: '🧣', c: '#e0b23a', kind: 'scarf', price: 80, lvl: 2 },
+  beads:    { slot: 'neck', name: 'Бусы', icon: '📿', c: '#e8503a', kind: 'beads', price: 130, lvl: 4 },
+  bandana:  { slot: 'neck', name: 'Платок на шею', icon: '🧣', c: '#3b6fc0', kind: 'scarf', price: 100, lvl: 5 },
+  backpack: { slot: 'back', name: 'Рюкзак', icon: '🎒', c: '#5e7f3a', kind: 'backpack', price: 200, lvl: 3 },
+  basket:   { slot: 'back', name: 'Короб за спиной', icon: '🧺', c: '#b8874a', kind: 'basket', price: 260, lvl: 5 },
+  cape:     { slot: 'back', name: 'Дождевик-накидка', icon: '🧥', c: '#e7c43a', kind: 'cape', price: 300, lvl: 6 },
+  gloves:   { slot: 'hands', name: 'Садовые перчатки', icon: '🧤', c: '#7fbf5a', price: 60, lvl: 2 },
+  mittens:  { slot: 'hands', name: 'Рукавицы', icon: '🧤', c: '#c0453a', price: 120, lvl: 4 },
+  belt:     { slot: 'belt', name: 'Ремень', icon: '🎗️', c: '#5a3a22', kind: 'belt', price: 50, lvl: 1 },
+  apron:    { slot: 'belt', name: 'Фартук', icon: '🥻', c: '#f0e3c4', kind: 'apron', price: 140, lvl: 3 },
+  toolbelt: { slot: 'belt', name: 'Пояс с инструментом', icon: '🧰', c: '#8a5a2e', kind: 'tools', price: 230, lvl: 5 },
+};
+export const START_WEAR = { body: 'tee', legs: 'jeans', feet: 'shoes' };
+export const MUST_WEAR = new Set(['body', 'legs', 'feet']); // эти ячейки пустыми не бывают
+// внешний вид для модели человека из надетого
+export function wearLook(wear, base = {}) {
+  const w = s => WEAR[wear[s]], L = { skin: '#f1c7a0', hair: '#5a3a24', ...base };
+  L.shirt = w('body')?.c || '#e0703a'; L.shirtK = w('body')?.kind || '';
+  L.pants = w('legs')?.c || '#3b5b8a'; L.pantsK = w('legs')?.kind || '';
+  L.boots = w('feet')?.c || '#3a2c24'; L.bootsK = w('feet')?.kind || '';
+  for (const s of ['head', 'neck', 'back', 'belt']) if (w(s)) { L[s] = w(s).kind; L[s + 'C'] = w(s).c; }
+  if (w('hands')) L.gloves = w('hands').c;
+  return L;
+}

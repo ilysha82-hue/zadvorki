@@ -1,15 +1,16 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { ITEMS, CROPS, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE } from './data.js';
+import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 
-export const KEY = 'zadvorki-v3';
+// ?sandbox — отдельное сохранение для проверок, не трогает основное
+export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
 export const bus = new EventTarget();
 export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
 const now = () => Date.now();
 const today = () => new Date().toISOString().slice(0, 10);
 
 function fresh() {
-  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, plots: PLOTS.map(() => ({ owner: null, fence: 'picket', house: null, items: [] })) };
+  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, wear: { ...START_WEAR }, owned: Object.keys(START_WEAR).map(k => START_WEAR[k]), plots: PLOTS.map(() => ({ owner: null, fence: 'picket', house: null, items: [] })) };
   const fill = (p, list, npc) => list.forEach(([type, x, z, r = 0, crop]) => {
     const it = { id: s.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return;
@@ -37,6 +38,7 @@ function load() {
   return null;
 }
 export let S = load() || fresh();
+if (!S.wear) { S.wear = { ...START_WEAR }; S.owned = Object.values(START_WEAR); }
 let saveT = 0;
 export function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
 export function reset() { localStorage.removeItem(KEY); S = fresh(); location.reload(); }
@@ -117,6 +119,20 @@ const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
 
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
+  // гардероб: купить и надеть, надеть своё, снять
+  wear(id) {
+    const w = WEAR[id]; if (!w) return 'Нет такой вещи';
+    if (!S.owned.includes(id)) {
+      if (level().lvl < w.lvl) return `Откроется на ${w.lvl} уровне`;
+      if (S.coins < w.price) return 'Не хватает монет';
+      S.coins -= w.price; S.owned.push(id);
+    }
+    S.wear[w.slot] = id; emit('wear'); emit('change'); save(); return null;
+  },
+  unwear(slot) {
+    if (MUST_WEAR.has(slot)) return 'Без этого никак';
+    delete S.wear[slot]; emit('wear'); emit('change'); save(); return null;
+  },
   place(i, type, x, z, r) {
     const d = ITEMS[type], p = S.plots[i];
     if (!isMine(i)) return 'Это не ваш участок';
@@ -157,6 +173,7 @@ export const act = {
     const it = item(i, id), c = CROPS[k];
     if (!it || !isMine(i) || !def(it).bed) return 'Нельзя';
     if (it.crop) return 'Грядка уже засеяна';
+    if (cropBed(c) !== def(it).bed) return `${c.name} здесь не растёт`;
     if (level().lvl < c.lvl) return `${c.name} — с ${c.lvl} уровня`;
     if (S.coins < c.seed) return 'Не хватает монет на семена';
     S.coins -= c.seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
@@ -196,6 +213,11 @@ export const act = {
     if (S.coins < PAINT_COST) return 'Не хватает монет';
     S.coins -= PAINT_COST; h[key] = val; bump('paint'); return done();
   },
+  toggleGate(i) {
+    if (!isMine(i)) return 'Это калитка соседа';
+    S.plots[i].closed = !S.plots[i].closed; save(); emit('gate', i); emit('change');
+    return null;
+  },
   upgradeHouse(i) {
     const h = S.plots[i].house, L = HOUSE_LEVELS[h?.level || 1];
     if (!h || !L) return 'Дом уже самый большой';
@@ -221,5 +243,8 @@ export function npcTick() {
       }
     }
   });
+  // соседи иногда закрывают калитку и потом открывают
+  S.plots.forEach((p, i) => { if (!neighbor(i)) return; const r = Math.random(); if (!p.closed && r < .02 || p.closed && r < .2) { p.closed = !p.closed; changed = true; emit('gate', i); } });
   if (changed) { save(); emit('change'); }
 }
+export const gateClosedFor = i => !!S.plots[i]?.closed && !isMine(i);

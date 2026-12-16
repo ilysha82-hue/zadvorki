@@ -8,7 +8,9 @@ export const matWin = new THREE.MeshStandardMaterial({ color: '#ffe3a6', emissiv
 export const matGlass = new THREE.MeshStandardMaterial({ color: '#d4eef5', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
 export const matWater = new THREE.MeshStandardMaterial({ color: '#4aa9c4', roughness: .06, metalness: .15, transparent: true, opacity: .86 });
 export const matLamp = new THREE.MeshStandardMaterial({ color: '#fff1c4', emissive: '#ffcf70', emissiveIntensity: 1.8 });
-const NOSHADOW = new Set([matGlass, matWater]);
+export const matFire = new THREE.MeshStandardMaterial({ color: '#ff8a2a', emissive: '#ff5a14', emissiveIntensity: 1.2 });
+export const matSteam = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .28, depthWrite: false });
+const NOSHADOW = new Set([matGlass, matWater, matFire, matSteam]);
 
 const sh = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
@@ -165,27 +167,74 @@ export function bed(crop, stage) {
 export function greenhouse(crop, stage) {
   return make(`gh|${crop}|${stage}`, () => {
     const [k, w, , g] = kits();
-    k.box(2.8, .18, 3.8, '#cfc6b4', 0, .09, 0, 0, 0, 0, .03);
-    const H = 1.35, hw = 1.35, hd = 1.85;
-    for (const sx of [-1, 1]) for (let i = 0; i <= 4; i++) k.box(.07, H, .07, '#f6f6f2', sx * hw, .18 + H / 2, -hd + i * hd / 2, 0, 0, 0, .01);
-    for (const sz of [-1, 1]) for (const x of [-hw, -.45, .45, hw]) k.box(.07, H, .07, '#f6f6f2', x, .18 + H / 2, sz * hd, 0, 0, 0, .01);
-    for (const sx of [-1, 1]) k.box(.08, .08, hd * 2, '#f6f6f2', sx * hw, .18 + H, 0, 0, 0, 0, .01);
-    for (const sz of [-1, 1]) k.box(hw * 2, .08, .08, '#f6f6f2', 0, .18 + H, sz * hd, 0, 0, 0, .01);
-    // стеклянные стены и крыша (конёк вдоль z)
-    for (const sx of [-1, 1]) g.box(.02, H, hd * 2, '#d4eef5', sx * hw, .18 + H / 2, 0, 0, 0, 0, 0);
-    for (const sz of [-1, 1]) g.box(hw * 2, H, .02, '#d4eef5', 0, .18 + H / 2, sz * hd, 0, 0, 0, 0);
-    g.put(roofGeo('gable', hd * 2 + .1, hw * 2 + .1, .85), '#d4eef5', 0, .18 + H, 0, 0, Math.PI / 2, 0);
-    g.put(roofGeo('gable', hd * 2 + .1, hw * 2 + .1, .85, true), '#d4eef5', 0, .18 + H, 0, 0, Math.PI / 2, 0);
-    const yr = .18 + H;
-    for (let i = 0; i <= 4; i++) { const z = -hd + i * hd / 2; for (const s of [-1, 1]) k.beam([s * (hw + .05), yr, z], [0, yr + .85, z], .06, '#f6f6f2'); }
-    k.box(.08, .08, hd * 2 + .1, '#f6f6f2', 0, yr + .85, 0, 0, 0, 0, .01);
-    k.box(.55, .95, .04, '#e8e8e2', 0, .18 + .48, hd + .02, 0, 0, 0, .01);
-    // две грядки внутри
-    for (const sx of [-1, 1]) {
-      k.box(.95, .22, 3.2, '#9a6a3d', sx * .72, .29, 0, 0, 0, 0, .03); k.box(.8, .06, 3.05, '#5a3b25', sx * .72, .4, 0, 0, 0, 0, .02);
-      if (crop && stage > 0) for (let i = 0; i < 6; i++) plant(k, w, crop, stage, sx * .72, .42, -1.3 + i * .52);
-    }
+    k.box(1.96, .12, 1.96, '#cfc6b4', 0, .06, 0, 0, 0, 0, .03);
+    const H = 1.05, hw = .92, y0 = .12;
+    for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) k.box(.06, H, .06, '#f6f6f2', sx * hw, y0 + H / 2, sz * hw, 0, 0, 0, .01);
+    for (const sz of [-1, 0, 1]) for (const sx of [-1, 1]) k.box(.06, H, .06, '#f6f6f2', sx * hw, y0 + H / 2, sz * hw, 0, 0, 0, .01);
+    for (const s of [-1, 1]) { k.box(hw * 2, .07, .07, '#f6f6f2', 0, y0 + H, s * hw, 0, 0, 0, .01); k.box(.07, .07, hw * 2, '#f6f6f2', s * hw, y0 + H, 0, 0, 0, 0, .01); k.box(hw * 2, .05, .05, '#f6f6f2', 0, y0 + H * .5, s * hw, 0, 0, 0, 0); }
+    for (const s of [-1, 1]) { g.box(.02, H, hw * 2, '#d4eef5', s * hw, y0 + H / 2, 0, 0, 0, 0, 0); g.box(hw * 2, H, .02, '#d4eef5', 0, y0 + H / 2, s * hw, 0, 0, 0, 0); }
+    const yr = y0 + H, RH = .7;
+    g.put(roofGeo('gable', hw * 2 + .1, hw * 2 + .1, RH), '#d4eef5', 0, yr, 0, 0, Math.PI / 2, 0);
+    g.put(roofGeo('gable', hw * 2 + .1, hw * 2 + .1, RH, true), '#d4eef5', 0, yr, 0, 0, Math.PI / 2, 0);
+    for (const z of [-hw, 0, hw]) for (const s of [-1, 1]) k.beam([s * (hw + .05), yr, z], [0, yr + RH, z], .05, '#f6f6f2');
+    k.box(.07, .07, hw * 2 + .1, '#f6f6f2', 0, yr + RH, 0, 0, 0, 0, .01);
+    k.box(.42, .85, .03, '#e8e8e2', 0, y0 + .43, hw + .02, 0, 0, 0, .01); k.ball(.025, '#d8b04a', .14, y0 + .45, hw + .05, 1, 1, 1, 5);
+    const bk = new Kit(.05), bw = new Kit(.07); bedInto(bk, bw, crop, stage, 1.7);
+    k.addKit(bk, 0, y0, 0); w.addKit(bw, 0, y0, 0);
     return [[k, matSolid], [w, matWind], [g, matGlass]];
+  });
+}
+// шпалера: грядка с решёткой посередине, вьющиеся по обе стороны
+export function trellis(crop, stage) {
+  return make(`tr|${crop}|${stage}`, () => {
+    const [k, w] = kits();
+    bedInto(k, w, null, 0);
+    const wood = '#b98a55', H = 1.75;
+    for (const x of [-.8, 0, .8]) k.box(.08, H, .08, '#8a6440', x, .2 + H / 2, 0, 0, 0, 0, .02);
+    for (let i = 1; i <= 4; i++) k.box(1.7, .04, .04, wood, 0, .2 + i * H / 4.4, 0, 0, 0, 0, 0);
+    for (let i = 0; i < 7; i++) { const x = -.72 + i * .24; k.beam([x - .12, .35, 0], [x + .12, .2 + H * .95, 0], .03, wood); k.beam([x + .12, .35, 0], [x - .12, .2 + H * .95, 0], .03, wood); }
+    k.box(1.85, .07, .1, '#8a6440', 0, .2 + H, 0, 0, 0, 0, .02);
+    if (crop && stage > 0) {
+      const top = .3 + (stage === 1 ? .45 : stage === 2 ? 1.0 : 1.5), leafC = crop === 'grape' ? '#5f9a3a' : '#5fa83a';
+      for (const sz of [-1, 1]) for (let i = 0; i < 6; i++) {
+        const x = -.75 + i * .3;
+        w.cyl(.012, .012, top - .25, '#6a8a3a', x, .25 + (top - .25) / 2, sz * .07, 0, 0, (i % 2 - .5) * .15, 4);
+        for (let y = .4; y < top; y += .22) w.leaf(crop === 'grape' ? .22 : .17, crop === 'grape' ? .22 : .15, leafC, x + (rnd() - .5) * .15, y, sz * .07, sz * -1.2, sz > 0 ? 0 : Math.PI, (rnd() - .5) * 1.5);
+        if (stage === 3) {
+          const y = .55 + rnd() * (top - .7);
+          if (crop === 'cucumber') k.cyl(.035, .03, .2, '#3f7f2a', x + .05, y, sz * .14, 0, 0, .15, 7);
+          else if (crop === 'peas') { k.box(.05, .17, .03, '#8bc34a', x + .05, y, sz * .13, 0, 0, .2, .02); k.box(.05, .15, .03, '#8bc34a', x - .07, y + .2, sz * .13, 0, 0, -.2, .02); }
+          else for (let j = 0; j < 7; j++) k.ball(.035, '#5b2a6e', x + (j % 3 - 1) * .04, y - Math.floor(j / 3) * .05, sz * .15, 1, 1, 1, 5);
+        }
+      }
+    }
+    return [[k, matSolid], [w, matWind]];
+  });
+}
+// мокрая грядка: залитая водой, для риса и лотоса
+export function wetbed(crop, stage) {
+  return make(`wb|${crop}|${stage}`, () => {
+    const [k, w, , g] = kits();
+    for (const s of [-1, 1]) { k.box(1.9, .3, .14, '#7b5534', 0, .15, s * .88, 0, 0, 0, .03); k.box(.14, .3, 1.9, '#7b5534', s * .88, .15, 0, 0, 0, 0, .03); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(.17, .36, .17, '#6a4a2c', sx * .88, .18, sz * .88, 0, 0, 0, .03);
+    k.box(1.65, .1, 1.65, '#3e3226', 0, .06, 0, 0, 0, 0, .01);
+    g.box(1.64, .03, 1.64, '#4aa9c4', 0, .24, 0, 0, 0, 0, 0);
+    for (let i = 0; i < 5; i++) k.ball(.07, '#9f998d', -.7 + rnd() * 1.4, .12, rnd() > .5 ? .72 : -.72, 1.3, .6, 1, 6);
+    if (crop && stage > 0) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+      const x = -.5 + j * .5, z = -.5 + i * .5, s = stage === 1 ? .45 : stage === 2 ? .75 : 1;
+      if (crop === 'rice') {
+        const c = stage === 3 ? '#d9c25a' : '#7fb848';
+        for (let n = 0; n < 6; n++) { const a = n * 1.05 + rnd(); w.cyl(.008, .012, .7 * s, c, x + Math.cos(a) * .05, .25 + .35 * s, z + Math.sin(a) * .05, Math.cos(a) * .25, 0, Math.sin(a) * .25, 3); }
+        if (stage === 3) for (let n = 0; n < 4; n++) { const a = n * 1.6 + rnd(); w.ball(.03, '#e3c96a', x + Math.cos(a) * .17, .88, z + Math.sin(a) * .17, 1, 2.2, 1, 5); }
+      } else {
+        w.cyl(.17 * s, .17 * s, .015, '#4f9a3a', x + .06, .265, z - .05, 0, 0, 0, 10);
+        w.cyl(.12 * s, .12 * s, .015, '#5fa843', x - .1, .265, z + .08, 0, 0, 0, 9);
+        if (stage >= 2) w.cyl(.012, .012, .3, '#5f9a3a', x, .4, z, 0, 0, 0, 4);
+        if (stage === 2) w.cone(.05, .14, '#f2a6c2', x, .6, z, 0, 0, 0, 6);
+        if (stage === 3) { for (let n = 0; n < 7; n++) w.leaf(.16, .1, n % 2 ? '#f6b8cf' : '#f08ab0', x, .55, z, -.6, n * .9, 0); k.cyl(.045, .04, .04, '#f3cf3a', x, .58, z, 0, 0, 0, 8); }
+      }
+    }
+    return [[k, matSolid], [w, matWind], [g, matWater]];
   });
 }
 
@@ -453,6 +502,45 @@ export function fountain() {
     return [[k, matSolid], [g, matWater]];
   });
 }
+// надувной бассейн на троих
+export function pool() {
+  return make('pool', () => {
+    const [k, , , g] = kits();
+    k.cyl(.95, .95, .04, '#7fb6d0', 0, .02, 0, 0, 0, 0, 24);
+    k.torus(.82, .14, '#3d8fd6', 0, .15, 0, Math.PI / 2, 0, 0); k.torus(.82, .14, '#f4f1ea', 0, .42, 0, Math.PI / 2, 0, 0);
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(.05, .26, .3, '#e8503a', Math.sin(a) * .96, .42, Math.cos(a) * .96, 0, a, 0, .02); }
+    k.cyl(.03, .03, .07, '#f4f1ea', .55, .56, .55, 0, 0, 0, 6);
+    g.cyl(.72, .72, .02, '#5ec8e0', 0, .4, 0, 0, 0, 0, 24);
+    k.ball(.08, '#f6d34a', -.3, .44, .25, 1.3, .8, 1, 8); k.ball(.05, '#f6d34a', -.22, .52, .25, 1, 1, 1, 7); k.cone(.02, .05, '#f08c30', -.17, .52, .25, 0, 0, -Math.PI / 2, 5);
+    const bc = ['#e8503a', '#f4f1ea', '#3d8fd6', '#f6d34a'];
+    for (let i = 0; i < 4; i++) k.put(new THREE.SphereGeometry(.17, 10, 8, i * Math.PI / 2, Math.PI / 2), bc[i], 1.0, .17, -.75);
+    return [[k, matSolid], [g, matWater]];
+  });
+}
+// купель-чан на камнях над костром: приступок с мылом, стиральная доска, пар
+export function kupel() {
+  return make('kupel', () => {
+    const [k, , f, g] = kits(), st = new Kit(0), R = .74, Y = .42, TAU = Math.PI * 2;
+    const STONE = '#a9a49a', STONE2 = '#8f8a80', DARK = '#3a2a1e', CREAM = '#f4ecd8';
+    for (let i = 0; i < 16; i++) { const a = i * TAU / 16; k.ball(.07 + rnd() * .025, rnd() < .5 ? STONE : STONE2, Math.sin(a) * .86, .04, Math.cos(a) * .86, 1, .75, 1, 6); }
+    for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 1.05; k.box(.2, Y, .2, STONE2, Math.sin(a) * .5, Y / 2, Math.cos(a) * .5, 0, a, 0, .05); }
+    for (let i = 0; i < 6; i++) { const a = i * TAU / 6; k.cyl(.05, .05, .62, i % 2 ? DARK : '#4a2f1c', Math.sin(a) * .4, .07, Math.cos(a) * .4, Math.PI / 2, a, 0, 7); }
+    k.cyl(R, R - .04, .08, DARK, 0, Y + .04, 0, 0, 0, 0, 20);
+    for (let i = 0; i < 20; i++) { const a = i * TAU / 20; k.box(.235, .62, .09, i % 2 ? '#b9743c' : '#a8652f', Math.sin(a) * R, Y + .31, Math.cos(a) * R, 0, a, 0, .02); }
+    for (const [y, c, t] of [[.12, '#8d9499', .035], [.36, '#a4503a', .028], [.56, '#8d9499', .035]]) k.torus(R + .05, t, c, 0, Y + y, 0, Math.PI / 2);
+    for (let i = 0; i < 3; i++) k.box(.09, .06, .86, i % 2 ? '#a0703c' : '#8a5d31', .84 + i * .095, .5, .12, 0, 0, 0, .015);
+    for (const z of [-.24, .48]) k.box(.08, .47, .08, DARK, .99, .235, z);
+    k.box(.24, .05, .18, '#a4503a', .9, .56, .22, 0, .2); k.box(.19, .09, .13, '#f4f1ea', .9, .62, .22, 0, .2, 0, .04);
+    for (const x of [-.25, .25]) k.box(.08, .78, .07, '#a8652f', x, 1.2, -.54, -.1, 0, 0);
+    k.box(.5, .2, .06, '#a8652f', 0, 1.49, -.57, -.1, 0, 0); k.box(.42, .4, .03, '#aab6bd', 0, 1.18, -.54, -.1, 0, 0);
+    for (let i = 0; i < 6; i++) k.cyl(.016, .016, .42, '#d7e0e4', 0, 1.02 + i * .065, -.5 - i * .0065, 0, 0, Math.PI / 2, 6);
+    for (const s of [-1, 1]) k.torus(.06, .012, CREAM, s * .07, 1.49, -.525, -.1, 0, s < 0 ? 0 : Math.PI, Math.PI);
+    g.cyl(R - .03, R - .03, .02, '#4aa9c4', 0, Y + .52, 0, 0, 0, 0, 24);
+    for (let i = 0; i < 14; i++) { const a = i * TAU / 14 + .2, r = i % 2 ? .64 : .42, h = .2 + rnd() * .14; f.cone(.065 + rnd() * .025, h, i % 3 ? '#ff7a2a' : '#ffc21f', Math.sin(a) * r, .05 + h / 2, Math.cos(a) * r, 0, 0, 0, 6); }
+    for (let i = 0; i < 6; i++) { const a = i * 2.4; st.ball(.07 + i * .012, '#ffffff', Math.sin(a) * .42, Y + .62 + i * .1, Math.cos(a) * .42, 1, 1, 1, 7); }
+    return [[k, matSolid], [f, matFire], [g, matWater], [st, matSteam]];
+  });
+}
 export function path(kind) {
   return make('path|' + kind, () => {
     const [k] = kits();
@@ -477,6 +565,8 @@ export function itemModel(it, hs, stage) {
     case 'house': { const g = new THREE.Group(), o = house(hs || {}); o.scale.setScalar(1.25); o.position.z = -.18; g.add(o); return g; }
     case 'bed': return bed(it.crop?.k, stage);
     case 'greenhouse': return greenhouse(it.crop?.k, stage);
+    case 'trellis': return trellis(it.crop?.k, stage);
+    case 'wetbed': return wetbed(it.crop?.k, stage);
     case 'apple': case 'cherry': case 'pear': return fruitTree(it.type, stage === 1);
     case 'birch': return birch();
     case 'spruce': return spruce();
@@ -496,6 +586,8 @@ export function itemModel(it, hs, stage) {
     case 'gnome': return gnome();
     case 'swing': return swing();
     case 'pond': return pond();
+    case 'pool': return pool();
+    case 'kupel': return kupel();
     case 'gazebo': return gazebo();
     case 'fountain': return fountain();
     default: return path(it.type);
@@ -532,34 +624,89 @@ export function fence(style) {
         for (let i = 0; i <= m; i++) at(len * i / m, (x, z) => { k.box(.36, .72, .36, '#c7c0b1', x, .36, z, 0, 0, 0, .04); k.box(.44, .08, .44, '#ddd7cb', x, .76, z, 0, 0, 0, .03); });
       }
     }
-    // калитка
-    const gc = style === 'stone' ? '#3c4246' : style === 'white' ? '#f4f1ea' : '#c48b55';
+    // столбы калитки
     for (const s of [-1, 1]) {
       k.box(.18, 1.0, .18, style === 'stone' ? '#c7c0b1' : style === 'hedge' ? '#c48b55' : post, s * (gate + .02), .5, hd, 0, 0, 0, .03);
       k.ball(.08, style === 'stone' ? '#ddd7cb' : '#e8d3a8', s * (gate + .02), 1.05, hd, 1, 1, 1, 7);
-      k.box(gate - .06, .07, .05, gc, s * gate / 2, .22, hd, 0, 0, 0, .01); k.box(gate - .06, .07, .05, gc, s * gate / 2, .6, hd, 0, 0, 0, .01);
-      for (let i = 0; i < 3; i++) k.box(.06, .62, .04, gc, s * (.1 + i * .17), .4, hd, 0, 0, 0, .01);
     }
     return [[k, matSolid], [w, matWind]];
   });
 }
 
+// створки калитки на петлях: {root, leaves:[левая, правая]}; поворот створки 0 — закрыта, ~1.4 — открыта внутрь
+export const GATE_HALF = .6;
+export function gate(style) {
+  const root = new THREE.Group(), hd = PD / 2 - .1, g = GATE_HALF;
+  const gc = style === 'stone' ? '#3c4246' : style === 'white' ? '#f4f1ea' : '#c48b55';
+  const leaves = [-1, 1].map(s => {
+    const piv = new THREE.Group(); piv.position.set(s * g, 0, hd); root.add(piv);
+    const leaf = make('gleaf|' + style, () => {
+      const [k] = kits();
+      k.box(g - .06, .07, .05, gc, g / 2, .22, 0, 0, 0, 0, .01); k.box(g - .06, .07, .05, gc, g / 2, .6, 0, 0, 0, 0, .01);
+      for (let i = 0; i < 3; i++) k.box(.06, .62, .04, gc, .16 + i * .17, .4, 0, 0, 0, 0, .01);
+      k.box(.04, .66, .05, gc, .08, .41, 0, 0, 0, 0, .01);
+      k.ball(.03, '#d8b04a', g - .1, .42, .04, 1, 1, 1, 5);
+      return [[k, matSolid]];
+    });
+    if (s > 0) leaf.rotation.y = Math.PI;
+    piv.add(leaf); return piv;
+  });
+  return { root, leaves };
+}
+
 // ---------- люди и машины ----------
+// человек: c — цвета и надетое (см. wearLook): shirtK, pantsK, bootsK, head, neck, back, belt, gloves
 export function person(c) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  body.add(make(`pb|${c.shirt}|${c.hair}|${c.skin}`, () => {
-    const [k] = kits();
-    k.box(.42, .48, .26, c.shirt, 0, .92, 0, 0, 0, 0, .09);
-    k.box(.4, .16, .25, c.pants, 0, .66, 0, 0, 0, 0, .05);
+  const key = JSON.stringify(c);
+  body.add(make('pb|' + key, () => {
+    const [k] = kits(), SH = c.shirt, PN = c.pants;
+    // туловище
+    if (c.shirtK === 'dress') { k.box(.4, .3, .25, SH, 0, 1.0, 0, 0, 0, 0, .09); k.cone(.34, .5, SH, 0, .7, 0, 0, Math.PI / 4, 0, 8); for (let i = 0; i < 10; i++) k.ball(.025, '#fff6f0', (i % 3 - 1) * .12, .62 + Math.floor(i / 3) * .12, .2 + (i % 2) * .02, 1, 1, .4, 5); }
+    else k.box(.42, .48, .26, SH, 0, .92, 0, 0, 0, 0, .09);
+    if (c.shirtK === 'check') for (let i = 0; i < 4; i++) { k.box(.43, .035, .27, sh(SH, .7), 0, .76 + i * .11, 0); k.box(.035, .49, .27, sh(SH, .7), -.15 + i * .1, .92, 0); }
+    if (c.shirtK === 'knit') { k.box(.44, .07, .28, sh(SH, .8), 0, .7, 0, 0, 0, 0, .03); k.box(.2, .07, .28, sh(SH, .8), 0, 1.15, 0, 0, 0, 0, .03); for (let i = 0; i < 3; i++) k.box(.44, .02, .27, '#f4efe2', 0, .86 + i * .07, 0); }
+    if (c.shirtK !== 'dress') k.box(.4, .16, .25, PN, 0, .66, 0, 0, 0, 0, .05);
+    if (c.pantsK === 'overalls' && c.shirtK !== 'dress') { k.box(.3, .28, .265, PN, 0, .85, 0, 0, 0, 0, .04); for (const s of [-1, 1]) { k.box(.05, .36, .27, PN, s * .12, 1.0, 0); k.ball(.025, '#e2c25a', s * .12, 1.0, .14, 1, 1, 1, 5); } }
+    // голова
     k.ball(.21, c.skin, 0, 1.38, 0, 1, 1, 1, 12);
-    k.ball(.225, c.hair, 0, 1.45, -.04, 1, .82, 1, 12);
+    if (c.head !== 'kerchief' && c.head !== 'ushanka') k.ball(.225, c.hair, 0, 1.45, -.04, 1, .82, 1, 12);
     for (const s of [-1, 1]) k.ball(.028, '#2a2420', s * .075, 1.39, .19, 1, 1, 1, 5);
     k.ball(.03, sh(c.skin, .88), 0, 1.33, .21, 1, 1, 1, 5);
+    const HC = c.headC;
+    if (c.head === 'cap') { k.ball(.23, HC, 0, 1.5, -.01, 1, .62, 1, 12); k.box(.24, .03, .18, HC, 0, 1.5, .2, -.15, 0, 0, .02); k.ball(.03, '#fff', 0, 1.64, 0, 1, 1, 1, 5); }
+    if (c.head === 'panama') { k.ball(.23, HC, 0, 1.52, 0, 1, .6, 1, 12); k.cyl(.33, .36, .04, HC, 0, 1.52, 0, .08, 0, 0, 16); }
+    if (c.head === 'straw') { k.cyl(.19, .22, .18, HC, 0, 1.62, 0, 0, 0, 0, 14); k.cyl(.45, .45, .03, HC, 0, 1.53, 0, 0, 0, 0, 18); k.cyl(.225, .225, .05, '#c0453a', 0, 1.57, 0, 0, 0, 0, 14); }
+    if (c.head === 'kerchief') { k.ball(.235, HC, 0, 1.45, -.02, 1, .85, 1.02, 12); k.cone(.09, .14, HC, 0, 1.28, -.2, 2.6, 0, 0, 5); for (let i = 0; i < 5; i++) k.ball(.02, '#fff', -.12 + i * .06, 1.55, .12, 1, 1, .5, 4); }
+    if (c.head === 'ushanka') { k.ball(.25, HC, 0, 1.47, -.01, 1, .78, 1, 12); k.box(.42, .1, .1, sh(HC, 1.2), 0, 1.58, .18, 0, 0, 0, .04); for (const s of [-1, 1]) k.box(.08, .22, .18, sh(HC, 1.2), s * .23, 1.32, 0, 0, 0, s * .1, .04); }
+    // шея
+    if (c.neck === 'scarf') { k.torus(.15, .05, c.neckC, 0, 1.17, 0, Math.PI / 2); k.box(.1, .26, .05, c.neckC, .08, 1.02, .15, .1, 0, .1, .02); }
+    if (c.neck === 'beads') for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI - Math.PI / 2; k.ball(.032, i % 2 ? c.neckC : '#f4e9c0', Math.sin(a) * .15, 1.12 - Math.cos(a) * .07, .13 + Math.cos(a) * .02, 1, 1, 1, 5); }
+    // за спиной
+    const BC = c.backC;
+    if (c.back === 'backpack') { k.box(.34, .4, .16, BC, 0, .95, -.2, 0, 0, 0, .06); k.box(.26, .14, .05, sh(BC, .8), 0, .86, -.29, 0, 0, 0, .03); for (const s of [-1, 1]) k.box(.05, .42, .03, sh(BC, .7), s * .13, .97, .135); }
+    if (c.back === 'basket') { k.cyl(.2, .16, .46, BC, 0, 1.0, -.25, 0, 0, 0, 10); k.cyl(.205, .205, .04, sh(BC, .7), 0, 1.22, -.25, 0, 0, 0, 10); k.ball(.08, '#e8503a', -.06, 1.26, -.26); k.ball(.07, '#7cb342', .07, 1.27, -.22); for (const s of [-1, 1]) k.box(.04, .42, .03, sh(BC, .6), s * .13, .97, .135); }
+    if (c.back === 'cape') { k.box(.5, .66, .05, BC, 0, .82, -.17, .08, 0, 0, .03); k.box(.46, .08, .3, BC, 0, 1.16, 0, 0, 0, 0, .04); k.ball(.2, BC, 0, 1.3, -.16, 1, .8, .6, 10); }
+    // пояс
+    const LC = c.beltC;
+    if (c.belt === 'belt' || c.belt === 'tools') { k.box(.43, .06, .27, LC, 0, .72, 0, 0, 0, 0, .02); k.box(.07, .06, .02, '#d9b24a', 0, .72, .14); }
+    if (c.belt === 'tools') { k.box(.1, .14, .07, sh(LC, .8), .17, .65, .1, 0, 0, 0, .02); k.cyl(.012, .012, .14, '#c4c8cc', .15, .76, .12, 0, 0, 0, 5); k.box(.06, .04, .03, '#d04a3a', .2, .8, .12); k.box(.09, .12, .07, sh(LC, .8), -.17, .65, .1, 0, 0, 0, .02); }
+    if (c.belt === 'apron') { k.box(.36, .46, .02, LC, 0, .7, .14, 0, 0, 0, .01); k.box(.2, .1, .025, sh(LC, .85), 0, .63, .155, 0, 0, 0, .01); k.box(.44, .04, .27, sh(LC, .85), 0, .86, 0); }
     return [[k, matSolid]];
   }));
   const limb = (key, fn, x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); p.add(make(key, fn)); body.add(p); return p; };
-  const legs = [-1, 1].map(s => limb('pl|' + c.pants, () => { const [k] = kits(); k.box(.15, .52, .17, c.pants, 0, -.26, 0, 0, 0, 0, .05); k.box(.16, .1, .25, '#3a2c24', 0, -.55, .03, 0, 0, 0, .04); return [[k, matSolid]]; }, s * .1, .62));
-  const arms = [-1, 1].map(s => limb('pa|' + c.shirt + c.skin, () => { const [k] = kits(); k.box(.12, .42, .14, c.shirt, 0, -.19, 0, 0, 0, 0, .05); k.ball(.07, c.skin, 0, -.45, 0, 1, 1, 1, 7); return [[k, matSolid]]; }, s * .28, 1.12));
+  const tall = c.bootsK === 'tall', shorts = c.pantsK === 'shorts' || c.shirtK === 'dress', BT = c.boots || '#3a2c24';
+  const legs = [-1, 1].map(s => limb(`pl|${c.pants}|${BT}|${tall}|${shorts}|${c.skin}`, () => {
+    const [k] = kits();
+    if (shorts) { if (c.shirtK !== 'dress') k.box(.155, .2, .175, c.pants, 0, -.1, 0, 0, 0, 0, .05); k.box(.12, shorts && c.shirtK === 'dress' ? .52 : .34, .13, c.skin, 0, shorts && c.shirtK === 'dress' ? -.26 : -.36, 0, 0, 0, 0, .04); }
+    else k.box(.15, .52, .17, c.pants, 0, -.26, 0, 0, 0, 0, .05);
+    if (tall) k.box(.17, .3, .2, BT, 0, -.44, .01, 0, 0, 0, .05);
+    k.box(.16, .1, .25, BT, 0, -.55, .03, 0, 0, 0, .04);
+    if (c.bootsK === '' && BT === '#f2f2ee') k.box(.165, .03, .255, '#d0453a', 0, -.58, .03);
+    return [[k, matSolid]];
+  }, s * .1, .62));
+  const HN = c.gloves || c.skin, sleeve = c.shirtK === 'dress' ? c.skin : c.shirt;
+  const arms = [-1, 1].map(s => limb('pa|' + sleeve + HN, () => { const [k] = kits(); k.box(.12, .42, .14, sleeve, 0, -.19, 0, 0, 0, 0, .05); k.ball(c.gloves ? .08 : .07, HN, 0, -.45, 0, 1, 1, 1, 7); return [[k, matSolid]]; }, s * .28, 1.12));
   root.scale.setScalar(.82);
   return { root, body, legs, arms };
 }

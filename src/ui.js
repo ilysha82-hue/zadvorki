@@ -1,6 +1,6 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset } from './state.js';
-import { ITEMS, CROPS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
+import { WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
 let A, cur = null, cat = 'garden';
@@ -16,27 +16,33 @@ export function init(api) {
     <div class="chip lvl" id="lvl"><b id="lv"></b><div class="xb"><div id="xb"></div></div><small id="xt"></small></div>
     <div class="sp"></div>
     <button id="mine" title="Показать мои участки">🏠 Мой участок</button>
-    <button id="bbtn">🔨 Обустроить</button>
     <button id="gfx" title="Качество графики">⚙</button>
     <button id="hlp" title="Как играть">?</button>
   </div>
   <div id="goal"></div>
+  <nav id="dock"><button id="bbtn" title="Стройка (B)"><span class="emo">🔨</span>Стройка</button><button id="hbtn" title="Персонаж (C)"><span class="emo">🧑‍🌾</span>Персонаж</button></nav>
+  <div id="seedbar" class="hide"><span id="st"></span><button id="sdone">Готово</button></div>
   <div id="panel" class="hide"></div>
-  <div id="catalog" class="hide"><div class="tabs"></div><div class="cards"></div></div>
+  <div id="catalog" class="hide"><button id="cdone" class="cdone">✓ Готово</button><div class="tabs"></div><div class="cards"></div></div>
   <div id="placebar" class="hide"><span id="pt"></span><button id="prot">⟳ Повернуть</button><button id="pcancel">Отмена</button></div>
   <div id="toasts"></div>
   <div id="floaters"></div>
   <div id="keys">Клик по земле — идти · перетаскивание, WASD — камера · колесо — ближе/дальше · ПКМ или Q/E — поворот</div>
   <dialog id="help"><h2>Задворки</h2>
     <p>Улица Садовая: двенадцать участков, на некоторых уже живут соседи. Обустраивайте свой двор, растите урожай и покупайте соседние участки.</p>
-    <p><b>Урожай.</b> Нажмите на пустую грядку и выберите семена. Когда над грядкой или деревом появится значок — нажмите, и вы пойдёте собирать. Можно нажать на несколько подряд — дела встанут в очередь.</p>
-    <p><b>Обустроить.</b> Кнопка сверху открывает каталог: дом, грядки, сад, курятник, уют, дорожки. В этом режиме нажатие на свой предмет позволяет переставить, повернуть (R) или продать его.</p>
+    <p><b>Урожай.</b> Нажмите на пустую грядку и выберите семена. Выбранные семена остаются «в руке»: нажимайте на все пустые грядки подряд, а «Готово» или Esc убирают их. Когда над грядкой или деревом появится значок — нажмите или просто проведите по нему мышью, и вы пойдёте собирать.</p>
+    <p><b>Персонаж.</b> Кнопка внизу открывает куклу: шляпы, рубахи, штаны, обувь, шарфы, рюкзаки — покупаются за монеты и сразу видны на герое. Можно нажать на несколько подряд — дела встанут в очередь.</p>
+    <p><b>Стройка.</b> Кнопка внизу открывает каталог: дом, грядки, сад, курятник, уют, дорожки. В этом режиме нажатие на свой предмет позволяет переставить, повернуть (R) или продать его.</p>
     <p><b>Уют</b> — клумбы, скамейки, пруд, беседка — прибавляет к доходу всего участка до +${UYUT_CAP}%. Колодец ускоряет рост вокруг, пугало и улей прибавляют урожай.</p>
     <p><b>Соседи.</b> Зайдите к соседу и соберите поспевшее — получите ${Math.round(HELP_SHARE * 100)}% выручки и опыт, до ${HELPS_PER_DAY} раз в день у каждого.</p>
     <p>Прогресс сохраняется в этом браузере; растения растут и без вас.</p>
     <div class="row"><button id="hclose">Играть</button><button id="hreset" class="ghost">Начать заново</button></div>
   </dialog>`);
   $('#bbtn').onclick = () => A.setBuild(!A.build());
+  $('#cdone').onclick = () => A.setBuild(false);
+  $('#hbtn').onclick = () => cur && cur.kind === 'hero' ? close() : open('hero');
+  $('#sdone').onclick = () => A.setSeed(null);
+  addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => toast('Графика: ' + A.nextQuality());
   $('#hlp').onclick = () => $('#help').showModal();
@@ -81,7 +87,8 @@ export function refresh() {
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
   $('#goal').innerHTML = g ? `<small>Цель</small> ${g.text} <b>+${g.reward} 🪙</b>` : '<small>Цели</small> Все цели выполнены — улица ваша!';
-  $('#bbtn').classList.toggle('on', A.build());
+  $('#bbtn').classList.toggle('on', A.build()); document.body.classList.toggle('building', A.build());
+  $('#hbtn').classList.toggle('on', cur?.kind === 'hero');
   if (A.build()) renderCatalog();
   if (cur) render();
 }
@@ -99,20 +106,25 @@ function renderCatalog() {
       <div class="cs">${d.w}×${d.d}${d.uyut ? ` · уют +${d.uyut}` : d.prod ? ` · ${d.prod.icon} ${d.prod.coins}` : ''}</div></div>`;
   }).join('');
 }
+export function seedBar(c) {
+  $('#seedbar').classList.toggle('hide', !c);
+  if (c) $('#st').innerHTML = `<b>${CROPS[c].icon} ${CROPS[c].name}</b> в руке — нажимайте на пустые грядки`;
+}
 export function placeBar(text) { $('#placebar').classList.toggle('hide', !text); if (text) $('#pt').innerHTML = text; }
 
 // ---------- окна ----------
-export function open(kind, pi, id) { cur = { kind, pi, id }; render(); }
-export function close() { cur = null; $('#panel').classList.add('hide'); }
+export function open(kind, pi, id) { cur = { kind, pi, id }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function close() { cur = null; $('#panel').classList.add('hide'); $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed')) render(); }
+export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
 
 const ownerName = pi => isMine(pi) ? 'Ваш участок' : neighbor(pi) ? neighbor(pi).name : 'Продаётся';
 function render() {
   const { kind, pi, id } = cur, p = S.plots[pi], it = id != null ? item(pi, id) : null;
   if (id != null && !it) return close();
   let h = '<button class="x" data-a="close">✕</button>';
-  if (kind === 'plot') {
+  if (kind === 'hero') h += heroPanel();
+  else if (kind === 'plot') {
     const n = neighbor(pi);
     h += `<h2>Участок № ${pi + 1}</h2><div class="ab">${ownerName(pi)}${n ? ` · помочь сегодня: ${helpsLeft(n.id)} из ${HELPS_PER_DAY}` : ''}</div>`;
     if (p.owner) h += `<div class="stats"><div>🌷 Уют <b>${uyut(pi)}</b></div><div>📈 Доход <b>+${Math.round(plotBonus(pi) * 100)}%</b></div><div>📦 Предметов <b>${p.items.length}</b></div></div>`;
@@ -133,8 +145,8 @@ function render() {
     if (nx) h += `<h3>Расширить: ${nx.name}</h3><div class="ab">Доход участка +${nx.bonus * 100}%</div><button data-a="upgrade" ${level().lvl < nx.lvl || S.coins < nx.price ? 'disabled' : ''}>${level().lvl < nx.lvl ? `🔒 с ${nx.lvl} уровня` : 'Расширить за ' + coin(nx.price)}</button>`;
   } else if (kind === 'seed') {
     const L = level().lvl;
-    h += `<h2>${def(it).name}: что посадить?</h2><div class="ab">Семена оплачиваются сразу, урожай — когда поспеет.</div><div class="list">`;
-    for (const [k, c] of Object.entries(CROPS)) {
+    h += `<h2>${def(it).name}: что посадить?</h2><div class="ab">${BED_KINDS[def(it).bed]} культуры. Семена оплачиваются сразу, урожай — когда поспеет.</div><div class="list">`;
+    for (const [k, c] of Object.entries(CROPS).filter(([, c]) => cropBed(c) === def(it).bed)) {
       const lock = L < c.lvl, val = harvestValue(pi, { ...it, crop: { k } });
       h += `<div class="line ${lock ? 'lock' : ''}"><span class="li">${c.icon}</span><div><b>${c.name}</b><div class="ab">${fmt(c.time * (def(it).speed || 1))} · выручка ${coin(val.coins)} · ⭐${c.xp}</div></div>
         ${lock ? `<span class="ab">🔒 ${c.lvl} ур.</span>` : `<button data-a="plant" data-v="${k}" ${S.coins < c.seed ? 'disabled' : ''}>${coin(c.seed)}</button>`}</div>`;
@@ -156,6 +168,11 @@ function render() {
       } else if (mine) h += `<div class="state">Грядка пустая</div><button data-a="seed">Посадить…</button>`;
     } else if (d.uyut) h += `<div class="state">Уют +${d.uyut}</div>`;
     if (d.type === 'shed' || it.type === 'shed') h += mine ? `<button data-a="all">🧺 Собрать всё поспевшее</button>` : '';
+  } else if (kind === 'seat') {
+    const d = def(it), si = A.seatInfo(pi, id);
+    h += `<h2>${d.icon} ${d.name}</h2><div class="ab">${ownerName(pi)} · занято ${si.used} из ${si.cap}</div><p class="ab">${d.desc}</p>
+      <div class="row"><button data-a="sit" data-v="bathe" ${si.used >= si.cap && !si.me ? 'disabled' : ''}>💦 ${it.type === 'kupel' ? 'Сесть в купель' : 'Плескаться'}</button>
+      <button data-a="sit" data-v="lie" ${si.used >= si.cap && !si.me ? 'disabled' : ''}>🛌 Лечь на воду</button></div>`;
   } else if (kind === 'bitem') {
     const d = def(it);
     h += `<h2>${d.icon} ${d.name}</h2><p class="ab">${d.desc}</p><div class="row"><button data-a="move">✥ Переставить</button><button data-a="rotate">⟳ Повернуть</button>
@@ -168,17 +185,74 @@ function onPanel(e) {
   const { pi, id } = cur, a = b.dataset.a, v = b.dataset.v;
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); };
   if (a === 'close') return close();
-  if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Обустроить»'); A.setBuild(true); } return err(r); }
+  if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }
   if (a === 'fence') return err(act.fence(pi, v));
   if (a === 'placehouse') { close(); return A.startPlace('house'); }
   if (a === 'paint') return err(act.paint(pi, b.dataset.k, v));
   if (a === 'upgrade') { const r = act.upgradeHouse(pi); if (!r) toast('🏠 Дом расширен!', 'big'); return err(r); }
   if (a === 'seed') return open('seed', pi, id);
-  if (a === 'plant') { close(); return A.plant(pi, id, v); }
+  if (a === 'plant') { close(); A.setSeed(v); return A.plant(pi, id, v); }
+  if (a === 'slot') { wslot = v; return render(); }
+  if (a === 'wear') { const r = act.wear(v); if (!r) toast(`${WEAR[v].icon} Надето: ${WEAR[v].name}`); return err(r); }
+  if (a === 'unwear') return err(act.unwear(v));
   if (a === 'harvest') { close(); return A.harvest(pi, id); }
+  if (a === 'sit') return A.sit(pi, id, v);
   if (a === 'all') { close(); return A.harvestAll(pi); }
   if (a === 'move') { close(); return A.startMove(pi, id); }
   if (a === 'rotate') return err(A.rotateItem(pi, id));
   if (a === 'house') return open('house', pi, id);
   if (a === 'sell') { const r = act.sell(pi, id); if (!r) { toast('Продано'); close(); } return err(r); }
+}
+
+// ---------- персонаж: кукла и гардероб ----------
+let wslot = 'body';
+const LEFT = ['head', 'body', 'hands', 'legs'], RIGHT = ['neck', 'back', 'belt', 'feet'];
+// силуэт героя, раскрашенный тем, что надето
+function figure() {
+  const L = wearLook(S.wear), sk = L.skin, sh = L.shirt, pn = L.pants, bt = L.boots, hn = L.gloves || sk, dress = L.shirtK === 'dress', shorts = L.pantsK === 'shorts' || dress;
+  const hat = {
+    cap: `<path d="M44 14q16-14 32 0v6H44z" fill="${L.headC}"/><path d="M60 16h26q2 6-6 6H60z" fill="${L.headC}"/>`,
+    panama: `<path d="M44 16q16-16 32 0v4H44z" fill="${L.headC}"/><ellipse cx="60" cy="20" rx="26" ry="5" fill="${L.headC}"/>`,
+    straw: `<path d="M46 4h28l2 16H44z" fill="${L.headC}"/><rect x="44" y="14" width="32" height="5" fill="#c0453a"/><ellipse cx="60" cy="20" rx="36" ry="5" fill="${L.headC}"/>`,
+    kerchief: `<path d="M42 22q0-22 18-22t18 22l-4 4H46z" fill="${L.headC}"/><path d="M52 34l8 14 8-14z" fill="${L.headC}"/>`,
+    ushanka: `<path d="M42 20q0-20 18-20t18 20z" fill="${L.headC}"/><rect x="40" y="14" width="40" height="8" rx="4" fill="#8a6a50"/><rect x="38" y="20" width="8" height="18" rx="3" fill="#8a6a50"/><rect x="74" y="20" width="8" height="18" rx="3" fill="#8a6a50"/>`,
+  }[L.head] || `<path d="M45 20q2-18 15-18t15 18q-6-6-15-6t-15 6z" fill="${L.hair}"/>`;
+  const back = { backpack: `<rect x="28" y="50" width="64" height="62" rx="12" fill="${L.backC}"/>`, basket: `<rect x="26" y="44" width="68" height="64" rx="8" fill="${L.backC}"/><circle cx="46" cy="44" r="9" fill="#e8503a"/><circle cx="72" cy="44" r="8" fill="#7cb342"/>`, cape: `<path d="M34 46h52l14 92H20z" fill="${L.backC}"/>` }[L.back] || '';
+  const neck = { scarf: `<path d="M44 44q16 8 32 0v8q-16 8-32 0z" fill="${L.neckC}"/><rect x="62" y="48" width="9" height="28" rx="3" fill="${L.neckC}"/>`, beads: `<path d="M46 48q14 18 28 0" fill="none" stroke="${L.neckC}" stroke-width="5" stroke-dasharray="3 3"/>` }[L.neck] || '';
+  const belt = { belt: `<rect x="37" y="118" width="46" height="8" fill="${L.beltC}"/><rect x="56" y="117" width="9" height="10" fill="#d9b24a"/>`, tools: `<rect x="37" y="118" width="46" height="8" fill="${L.beltC}"/><rect x="30" y="122" width="12" height="18" rx="2" fill="${L.beltC}"/><rect x="78" y="122" width="12" height="18" rx="2" fill="${L.beltC}"/>`, apron: `<path d="M40 100h40l4 52H36z" fill="${L.beltC}"/><rect x="48" y="120" width="24" height="12" rx="2" fill="#00000018"/>` }[L.belt] || '';
+  const overalls = L.pantsK === 'overalls' && !dress ? `<path d="M44 84h32v40H44z" fill="${pn}"/><path d="M44 52l4 34M76 52l-4 34" stroke="${pn}" stroke-width="7"/>` : '';
+  const legL = shorts ? `<path d="M48 136v20" stroke="${dress ? sk : pn}" stroke-width="21"/><path d="M48 156l-1 60" stroke="${sk}" stroke-width="15"/>` : `<path d="M48 136l-2 44v38" stroke="${pn}" stroke-width="21"/>`;
+  const legR = shorts ? `<path d="M72 136v20" stroke="${dress ? sk : pn}" stroke-width="21"/><path d="M72 156l1 60" stroke="${sk}" stroke-width="15"/>` : `<path d="M72 136l2 44v38" stroke="${pn}" stroke-width="21"/>`;
+  const boots = L.bootsK === 'tall' ? `<path d="M36 190h22v38H30q0-12 6-14zM62 190h22v24q6 2 6 14H62z" fill="${bt}"/>` : `<path d="M34 214h22v14H30q0-12 4-14zM64 214h22q4 2 4 14H64z" fill="${bt}"/>`;
+  return `<svg viewBox="0 0 120 240" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round" fill="none">
+    ${back}
+    <path d="M33 56l-8 40-5 32M87 56l8 40 5 32" stroke="${dress ? sk : sh}" stroke-width="13"/>
+    <circle cx="19" cy="134" r="${L.gloves ? 9 : 7}" fill="${hn}"/><circle cx="101" cy="134" r="${L.gloves ? 9 : 7}" fill="${hn}"/>
+    ${legL}${legR}
+    ${dress ? `<path d="M38 50h44l14 100H24z" fill="${sh}"/>` : `<path d="M37 124h46l2 20H35z" fill="${pn}"/><path d="M36 46q24-7 48 0q9 3 9 13l-6 34q-3 18-4 38H37q-1-20-4-38l-6-34q0-10 9-13z" fill="${sh}"/>`}
+    ${L.shirtK === 'check' ? `<path d="M30 70h60M30 90h60M32 110h56M48 46v84M72 46v84" stroke="#0003" stroke-width="4"/>` : ''}
+    ${L.shirtK === 'knit' ? `<path d="M30 78h60M30 86h60M30 94h60" stroke="#fff8" stroke-width="3"/>` : ''}
+    ${overalls}${belt}${boots}
+    <path d="M52 34h16v14H52z" fill="${sk}"/><ellipse cx="60" cy="24" rx="14" ry="17" fill="${sk}"/>
+    <circle cx="55" cy="25" r="2" fill="#2a2420"/><circle cx="65" cy="25" r="2" fill="#2a2420"/><path d="M56 32q4 3 8 0" stroke="#a0604a" stroke-width="1.6"/>
+    ${hat}${neck}
+  </g></svg>`;
+}
+function wslotCell(s) {
+  const w = WEAR[S.wear[s]];
+  return `<button class="slot ${w ? 'f' : ''} ${wslot === s ? 'on' : ''}" data-a="slot" data-v="${s}" title="${SLOTS[s]}${w ? ': ' + w.name : ' — пусто'}">
+    <span class="si ${w ? '' : 'empty'}">${w ? w.icon : SLOT_EMPTY[s]}</span>${w ? `<i style="background:${w.c}"></i>` : ''}</button>`;
+}
+function heroPanel() {
+  const L = level().lvl, cur = S.wear[wslot];
+  let h = `<h2>🧑‍🌾 Персонаж</h2><div class="ab">Кукла и одежда. Нажмите на ячейку, чтобы выбрать, что надеть.</div>
+    <div class="doll"><div class="col">${LEFT.map(wslotCell).join('')}</div><div class="fig">${figure()}</div><div class="col">${RIGHT.map(wslotCell).join('')}</div></div>
+    <h3>${SLOTS[wslot]}</h3><div class="list">`;
+  if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>Снять</b><div class="ab">Оставить ячейку пустой</div></div><button data-a="unwear" data-v="${wslot}">Снять</button></div>`;
+  for (const [k, w] of Object.entries(WEAR).filter(([, w]) => w.slot === wslot)) {
+    const own = S.owned.includes(k), on = cur === k, lock = !own && L < w.lvl;
+    h += `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}"><span class="li">${w.icon}</span><div><b>${w.name}</b><div class="ab"><span class="dot" style="background:${w.c}"></span>${own ? 'есть в шкафу' : 'в лавке'}</div></div>
+      ${on ? '<span class="ab okk">надето</span>' : lock ? `<span class="ab">🔒 ${w.lvl} ур.</span>` : own ? `<button data-a="wear" data-v="${k}">Надеть</button>` : `<button data-a="wear" data-v="${k}" ${S.coins < w.price ? 'disabled' : ''}>${coin(w.price)}</button>`}</div>`;
+  }
+  return h + '</div>';
 }
