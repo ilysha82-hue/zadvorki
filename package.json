@@ -1,0 +1,1 @@
+{"name":"zadvorki","private":true,"version":"1.0.0","type":"module","scripts":{"dev":"vite --host 127.0.0.1 --configLoader native","build":"vite build --configLoader native"},"dependencies":{"three":"^0.180.0","vite":"^7.1.0"}}
