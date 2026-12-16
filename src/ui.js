@@ -1,8 +1,9 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { itemIcon, cropIcon, img } from './icons.js';
 import { t, LANG, setLang } from './i18n.js';
+import { ME, logout } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
-import { S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
+import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -54,7 +55,7 @@ export function init(api) {
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
-  $('#hreset').onclick = () => { if (confirm(t('Стереть прогресс и начать сначала?'))) reset(); };
+  if (net.on) $('#hreset').remove(); else $('#hreset').onclick = () => { if (confirm(t('Стереть прогресс и начать сначала?'))) reset(); };
   $('#pcancel').onclick = () => A.cancelPlace();
   $('#prot').onclick = () => A.rotatePlace();
   $('#panel').addEventListener('click', onPanel);
@@ -141,7 +142,7 @@ function render() {
   if (id != null && !it) return close();
   let h = '<button class="x" data-a="close">✕</button>';
   if (kind === 'hero') h += heroPanel();
-  else if (kind === 'settings') h += `<h2>⚙ ${t('Настройки')}</h2><h3>${t('Язык')}</h3><div class="opts"><button data-a="lang" data-v="ru" class="${LANG === 'ru' ? 'on' : ''}">Русский</button><button data-a="lang" data-v="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
+  else if (kind === 'settings') h += `<h2>⚙ ${t('Настройки')}</h2>${net.on ? `<div class="acct"><div class="ab">${t('Вы вошли как')} <b>${ME.login}</b></div><button data-a="logout" class="ghost">${t('Выйти')}</button></div>` : ''}<h3>${t('Язык')}</h3><div class="opts"><button data-a="lang" data-v="ru" class="${LANG === 'ru' ? 'on' : ''}">Русский</button><button data-a="lang" data-v="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
       <h3>${t('Графика')}</h3><div class="opts">${A.qualities().map(([k, n]) => `<button data-a="gfx" data-v="${k}" class="${A.quality() === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
   else if (kind === 'logs') h += `<h2>🪵 ${t('Брёвна')}</h2><div class="ab">${t('Рубите деревья в лесу вокруг посёлка: нажмите на дерево — герой пойдёт и срубит, с дерева 1–4 бревна. Пень отрастает за 10 минут.')}</div>
       <div class="state">${t('На складе: {}', S.logs)}</div><div class="row"><button data-a="selllogs" data-v="10" ${S.logs < 10 ? 'disabled' : ''}>${t('Продать 10')} · +${coin(10 * LOG_PRICE)}</button><button data-a="selllogs" data-v="all" ${!S.logs ? 'disabled' : ''}>${t('Продать все')} · +${coin(S.logs * LOG_PRICE)}</button></div>`;
@@ -208,6 +209,7 @@ function onPanel(e) {
   const { pi, id } = cur, a = b.dataset.a, v = b.dataset.v;
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); }; // toast переводит сам
   if (a === 'close') return close();
+  if (a === 'logout') return logout();
   if (a === 'lang') return v !== LANG && setLang(v);
   if (a === 'gfx') { A.setQuality(v); return render(); }
   if (a === 'selllogs') { const n = v === 'all' ? S.logs : +v, r = act.sellLogs(n); if (!r) toast(t('Продано брёвен: {}', n) + ` · +${coin(n * LOG_PRICE)}`); return err(r); }

@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR } from './data.js';
+import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -7,12 +7,17 @@ import { t } from './i18n.js';
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
 export const bus = new EventTarget();
 export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
-const now = () => Date.now();
+// net.on — сетевая игра: состояние приходит с сервера, сохранять в браузер не нужно; skew — поправка часов к серверным
+export const net = { on: false, skew: 0 };
+export const now = () => Date.now() + net.skew;
+export const TREES = 520; // деревьев в лесу вокруг посёлка (world.js)
+const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+const int = (...a) => a.every(Number.isInteger);
 const today = () => new Date().toISOString().slice(0, 10);
 
-const emptyPlot = () => ({ owner: null, fence: 'picket', house: null, items: [] });
+export const emptyPlot = () => ({ owner: null, fence: 'picket', house: null, items: [] });
 // расставить предметы списка на участок (стартовые раскладки)
-function fillPlot(s, p, list, npc) {
+export function fillPlot(s, p, list, npc) {
   list.forEach(([type, x, z, r = 0, crop]) => {
     const it = { id: s.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return;
@@ -29,17 +34,22 @@ function settle(s, n) {
   fillPlot(s, p, n.items, true);
 }
 // посёлок растёт: новые участки дописываются в конец, на них въезжают новые соседи
-function grow(s) {
+export function grow(s) {
   while (s.plots.length < PLOTS.length) s.plots.push(emptyPlot());
   for (const n of NEIGHBORS) settle(s, n);
   return s;
 }
+// новый игрок: деньги, одежда и стартовый двор на участке pi
+export const newPlayer = () => ({ v: 3, coins: 600, xp: 0, goal: 0, st: {}, helps: {}, logs: 0, wear: { ...START_WEAR }, owned: Object.values(START_WEAR) });
+export function starterPlot(s, pi, owner) {
+  const p = s.plots[pi];
+  Object.assign(p, { owner, fence: 'picket', closed: false, house: { ...START_HOUSE }, items: [] });
+  fillPlot(s, p, START_ITEMS, false);
+  p.items.find(it => it.type === 'bed').crop = { k: 'carrot', t: now() - 50000 };
+}
 function fresh() {
-  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, wear: { ...START_WEAR }, owned: Object.keys(START_WEAR).map(k => START_WEAR[k]), plots: PLOTS.map(emptyPlot) };
-  const me = s.plots[MY_PLOT];
-  Object.assign(me, { owner: 'me', house: { ...START_HOUSE } });
-  fillPlot(s, me, START_ITEMS, false);
-  me.items.find(it => it.type === 'bed').crop = { k: 'carrot', t: now() - 50000 };
+  const s = { ...newPlayer(), nid: 1, chop: {}, plots: PLOTS.map(emptyPlot) };
+  starterPlot(s, MY_PLOT, 'me');
   return grow(s);
 }
 function load() {
@@ -50,11 +60,15 @@ function load() {
   return null;
 }
 export let S = load() || fresh();
+// сервер подставляет состояние игрока перед проверкой действия
+export function useState(s) { S = s; }
+// пришло с сервера: заменить содержимое, не меняя сам объект
+export function applyServer(st) { for (const k of Object.keys(S)) if (!(k in st)) delete S[k]; Object.assign(S, st); }
 if (!S.wear) { S.wear = { ...START_WEAR }; S.owned = Object.values(START_WEAR); }
 S.logs ??= 0; S.chop ??= {}; // брёвна и срубленные деревья (номер → когда)
 export const REGROW = 10 * 60 * 1000, LOG_PRICE = 12;
 let saveT = 0;
-export function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
+export function save() { if (net.on) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
 export function reset() { localStorage.removeItem(KEY); S = fresh(); location.reload(); }
 
 // ---------- справки ----------
@@ -62,7 +76,7 @@ export const def = it => ITEMS[it.type];
 export const plot = i => S.plots[i];
 export const item = (i, id) => S.plots[i]?.items.find(it => it.id === id);
 export const isMine = i => S.plots[i]?.owner === 'me';
-export const neighbor = i => NEIGHBORS.find(n => n.id === S.plots[i]?.owner);
+export const neighbor = i => { const o = S.plots[i]?.owner; return NEIGHBORS.find(n => n.id === o) || (o && o !== 'me' ? { id: o, name: S.names?.[o] || 'Сосед', player: true } : undefined); };
 export const level = () => levelOf(S.xp);
 export const myPlots = () => S.plots.map((p, i) => i).filter(isMine);
 export const nextPlotPrice = () => plotPrice(myPlots().length);
@@ -135,18 +149,20 @@ const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
 export const act = {
   // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
   chop(i) {
+    if (!int(i) || i < 0 || i >= TREES) return 'Нельзя';
     if (S.chop[i]) return 'Здесь уже пень';
     const n = 1 + Math.floor(Math.random() * 4);
     S.chop[i] = now(); S.logs += n; S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
     emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3 };
   },
   sellLogs(n = S.logs) {
-    n = Math.min(n, S.logs); if (n <= 0) return 'Нет брёвен';
+    n = Math.min(Math.floor(+n) || 0, S.logs); if (n <= 0) return 'Нет брёвен';
     S.logs -= n; gain(n * LOG_PRICE, 0); emit('change'); save(); return null;
   },
   // гардероб: купить и надеть, надеть своё, снять
   wear(id) {
-    const w = WEAR[id]; if (!w) return 'Нет такой вещи';
+    if (!own(WEAR, id)) return 'Нет такой вещи';
+    const w = WEAR[id];
     if (!S.owned.includes(id)) {
       if (level().lvl < w.lvl) return t('Откроется на {} уровне', w.lvl);
       if (S.coins < w.price) return 'Не хватает монет';
@@ -155,10 +171,12 @@ export const act = {
     S.wear[w.slot] = id; emit('wear'); emit('change'); save(); return null;
   },
   unwear(slot) {
+    if (!own(SLOTS, slot)) return 'Нельзя';
     if (MUST_WEAR.has(slot)) return 'Без этого никак';
     delete S.wear[slot]; emit('wear'); emit('change'); save(); return null;
   },
   place(i, type, x, z, r) {
+    if (!own(ITEMS, type) || !int(i, x, z, r) || r < 0 || r > 3) return 'Нельзя';
     const d = ITEMS[type], p = S.plots[i];
     if (!isMine(i)) return 'Это не ваш участок';
     if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
@@ -174,8 +192,9 @@ export const act = {
     return done();
   },
   move(i0, id, i1, x, z, r) {
+    if (!int(i0, id, i1, x, z, r) || r < 0 || r > 3) return 'Нельзя';
     const it = item(i0, id);
-    if (!it || !isMine(i1)) return 'Сюда нельзя';
+    if (!it || !isMine(i0) || !isMine(i1)) return 'Сюда нельзя';
     const p1 = S.plots[i1], d = def(it);
     if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return t('{} там уже есть', t(d.name));
     if (!canPlace(p1.items, { ...it, x, z, r }, it.id)) return 'Здесь не помещается';
@@ -187,6 +206,7 @@ export const act = {
     return done();
   },
   sell(i, id) {
+    if (!int(i, id)) return 'Нельзя';
     const p = S.plots[i], it = item(i, id);
     if (!it || !isMine(i)) return 'Нельзя';
     if (it.type === 'house') return 'Дом продать нельзя — его можно переставить';
@@ -195,6 +215,7 @@ export const act = {
     return done();
   },
   plant(i, id, k) {
+    if (!own(CROPS, k)) return 'Нельзя';
     const it = item(i, id), c = CROPS[k];
     if (!it || !isMine(i) || !def(it).bed) return 'Нельзя';
     if (it.crop) return 'Грядка уже засеяна';
@@ -206,10 +227,12 @@ export const act = {
   },
   // сбор у себя или помощь соседу; возвращает {coins, xp, icon} или строку-ошибку
   harvest(i, id) {
+    if (!int(i, id)) return 'Нельзя';
     const it = item(i, id);
     if (!it || !ready(i, it)) return 'Ещё не поспело';
     const v = harvestValue(i, it), owner = S.plots[i].owner;
     if (owner !== 'me') {
+      if (S.plots[i].closed) return '🔒 Калитка закрыта — сосед не ждёт гостей';
       if (helpsLeft(owner) <= 0) return 'Сегодня вы уже помогли этому соседу';
       const h = S.helps[owner]?.day === today() ? S.helps[owner] : (S.helps[owner] = { day: today(), n: 0 });
       h.n++; v.coins = Math.round(v.coins * HELP_SHARE); v.xp = Math.ceil(v.xp / 2) + 2; bump('help');
@@ -220,31 +243,35 @@ export const act = {
     return v;
   },
   buyPlot(i) {
+    if (!int(i) || !S.plots[i]) return 'Нельзя';
     if (S.plots[i].owner) return 'Участок занят';
     const price = nextPlotPrice();
     if (S.coins < price) return 'Не хватает монет';
-    S.coins -= price; Object.assign(S.plots[i], { owner: 'me', house: null, items: [] });
+    S.coins -= price; Object.assign(S.plots[i], { owner: 'me', house: null, items: [], closed: false });
     gain(0, 20); return done();
   },
   fence(i, style) {
+    if (!own(FENCES, style)) return 'Нельзя';
     const p = S.plots[i], f = FENCES[style];
     if (!isMine(i) || p.fence === style) return null;
     if (S.coins < f.price) return 'Не хватает монет';
     S.coins -= f.price; p.fence = style; return done();
   },
   paint(i, key, val) {
-    const h = S.plots[i].house;
+    const h = S.plots[i]?.house, ok = { roof: ROOF_TYPES.map(r => r[0]), roofColor: ROOF_COLORS, wall: WALL_COLORS, door: DOOR_COLORS, shutters: SHUTTER_COLORS };
+    if (!own(ok, key) || !ok[key].includes(val)) return 'Нельзя';
     if (!h || !isMine(i) || h[key] === val) return null;
     if (S.coins < PAINT_COST) return 'Не хватает монет';
     S.coins -= PAINT_COST; h[key] = val; bump('paint'); return done();
   },
   toggleGate(i) {
-    if (!isMine(i)) return 'Это калитка соседа';
+    if (!int(i) || !isMine(i)) return 'Это калитка соседа';
     S.plots[i].closed = !S.plots[i].closed; save(); emit('gate', i); emit('change');
     return null;
   },
   upgradeHouse(i) {
-    const h = S.plots[i].house, L = HOUSE_LEVELS[h?.level || 1];
+    const h = S.plots[i]?.house, L = HOUSE_LEVELS[h?.level || 1];
+    if (!isMine(i)) return 'Это не ваш участок';
     if (!h || !L) return 'Дом уже самый большой';
     if (level().lvl < L.lvl) return t('Расширение — с {} уровня', L.lvl);
     if (S.coins < L.price) return 'Не хватает монет';
@@ -262,7 +289,7 @@ export function regrow() {
 export function npcTick() {
   let changed = false;
   S.plots.forEach((p, i) => {
-    const n = neighbor(i); if (!n) return;
+    const n = neighbor(i); if (!n || n.player) return;
     for (const it of p.items) {
       const d = def(it), T = growTime(i, it) * 1000;
       if (d.bed && !it.crop) { it.crop = { k: fresh_crop(n), t: now() }; changed = true; }
@@ -274,7 +301,7 @@ export function npcTick() {
     }
   });
   // соседи иногда закрывают калитку и потом открывают
-  S.plots.forEach((p, i) => { if (!neighbor(i)) return; const r = Math.random(); if (!p.closed && r < .02 || p.closed && r < .2) { p.closed = !p.closed; changed = true; emit('gate', i); } });
+  S.plots.forEach((p, i) => { if (!neighbor(i) || neighbor(i).player) return; const r = Math.random(); if (!p.closed && r < .02 || p.closed && r < .2) { p.closed = !p.closed; changed = true; emit('gate', i); } });
   if (changed) { save(); emit('change'); }
 }
 export const gateClosedFor = i => !!S.plots[i]?.closed && !isMine(i);

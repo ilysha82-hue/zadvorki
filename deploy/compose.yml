@@ -1,0 +1,12 @@
+# /opt/stacks/zadvorki/compose.yml — сервер игры zadvorki (/api). Исходники в ./app, база в ./data
+name: zadvorki
+services:
+  server:
+    build: ./app
+    image: zadvorki-server:latest
+    container_name: zadvorki-server
+    restart: unless-stopped
+    volumes:
+      - ./data:/data
+    ports:
+      - "127.0.0.1:4650:8080"

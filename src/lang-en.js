@@ -107,4 +107,15 @@ export default {
   // соседи
   'Баба Валя': 'Granny Valya', 'Пётр Иванович': 'Pyotr Ivanovich', 'Семья Соколовых': 'The Sokolovs', 'Лиза': 'Liza', 'Дед Миша': 'Grandpa Misha',
   'Тётя Зина': 'Aunt Zina', 'Дядя Коля': 'Uncle Kolya', 'Лена и Миша': 'Lena & Misha', 'Фёдор': 'Fyodor', 'Оля': 'Olya',
+  // вход и сеть
+  'Вход': 'Log in', 'Регистрация': 'Sign up', 'Логин': 'Login', 'Почта': 'Email', 'Пароль': 'Password', 'Пароль ещё раз': 'Repeat password',
+  'необязательно — чтобы восстановить доступ': 'optional — to recover access', 'Войти': 'Log in', 'Зарегистрироваться': 'Sign up',
+  'Вход по логину или почте.': 'Log in with your login or email.', 'Вам дадут свой участок на общей улице, где живут другие игроки.': 'You get your own plot on a shared street with other players.',
+  'Пароли не совпадают': 'Passwords do not match', 'Вы вошли как': 'Logged in as', 'Выйти': 'Log out', 'Сосед': 'Neighbour',
+  'Нет связи с сервером': 'No connection to the server', 'Сервер недоступен': 'Server unavailable', 'Войдите в игру': 'Please log in',
+  'Логин: от 3 до 20 букв или цифр': 'Login: 3 to 20 letters or digits', 'Пароль: не короче 6 знаков': 'Password: at least 6 characters',
+  'Почта указана неверно': 'Invalid email', 'Такой логин уже занят': 'This login is taken', 'Эта почта уже привязана к другому игроку': 'This email belongs to another player',
+  'Слишком много регистраций, попробуйте завтра': 'Too many sign-ups, try tomorrow', 'На улице нет свободных участков': 'No free plots left on the street',
+  'Слишком много попыток, подождите 10 минут': 'Too many attempts, wait 10 minutes', 'Неверный логин или пароль': 'Wrong login or password',
+  'Слишком быстро': 'Too fast', 'Слишком большой запрос': 'Request too large', 'Нет такого адреса': 'Not found',
 };

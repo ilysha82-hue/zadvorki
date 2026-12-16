@@ -11,7 +11,8 @@ import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet } from './layout.js';
-import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow } from './state.js';
+import { S, bus, act, def, item, isMine, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
+import * as NET from './net.js';
 import * as UI from './ui.js';
 import { t as tr } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
@@ -34,7 +35,7 @@ sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalB
 scene.add(sun, sun.target, new THREE.HemisphereLight('#dcefff', '#a8b07a', 1.25));
 const SUN = new THREE.Vector3(-24, 36, -8);
 const cam = new THREE.PerspectiveCamera(30, 1, 1, 400);
-const home = PLOTS[MY_PLOT];
+const HOME = myPlots()[0] ?? MY_PLOT, home = PLOTS[HOME]; // свой участок: в сетевой игре его выдаёт сервер
 // камера как в «Зелёном Городе»: наклон постоянный, можно приближать и вращать, далеко не отъехать
 const PITCH = .92, ZMIN = 12, ZMAX = 52;
 const view = { tx: home.x, tz: home.z + 1.5, dist: 38, yaw: 0, pitch: PITCH }, cur = { ...view };
@@ -216,7 +217,7 @@ function holdAxe() { hero.arms[1].add(axe); axe.position.set(0, -.45, 0); axe.ro
 holdAxe();
 bus.addEventListener('wear', () => { dressHero(); holdAxe(); });
 scene.add(hero.root);
-{ const c = cellPos(GATE.x, GATE.z - 2), w = toWorld(MY_PLOT, c.x, c.z); hero.root.position.set(w.x, 0, w.z); hero.root.rotation.y = home.f > 0 ? 0 : Math.PI; }
+{ const c = cellPos(GATE.x, GATE.z - 2), w = toWorld(HOME, c.x, c.z); hero.root.position.set(w.x, 0, w.z); hero.root.rotation.y = home.f > 0 ? 0 : Math.PI; }
 const H = { p: hero, path: [], job: null, queue: [], work: 0, walk: 0, speed: 1, seat: null };
 let T = 0, mapT = 0;
 const npcs = NEIGHBORS.map(n => {
@@ -700,6 +701,36 @@ UI.init({
     list.forEach(it => queueJob({ kind: 'harvest', pi, id: it.id })); UI.toast(tr('В очереди: {}', list.length));
   },
 });
+// ---------- сетевая игра: что пришло с сервера и другие игроки ----------
+let seenChop = new Set(Object.keys(S.chop).map(Number)), seenGate = S.plots.map(p => !!p.closed), seenWear = JSON.stringify(S.wear);
+bus.addEventListener('synced', () => {
+  const now = new Set(Object.keys(S.chop).map(Number));
+  for (const i of now) if (!seenChop.has(i)) forest.setChopped(i, true);
+  for (const i of seenChop) if (!now.has(i)) forest.setChopped(i, false);
+  seenChop = now;
+  S.plots.forEach((p, i) => { if (!!p.closed !== seenGate[i] && p.closed) onGateClosed(i); seenGate[i] = !!p.closed; });
+  const w = JSON.stringify(S.wear); if (w !== seenWear) { seenWear = w; dressHero(); holdAxe(); }
+});
+bus.addEventListener('neterror', e => UI.toast(e.detail, 'bad'));
+const others = new Map(); // id → {p, path, walk, speed, wear, tag}
+NET.trackHero(() => ({ x: +hero.root.position.x.toFixed(2), z: +hero.root.position.z.toFixed(2) }));
+bus.addEventListener('players', () => {
+  const live = new Set();
+  for (const pl of NET.players) {
+    live.add(pl.id);
+    let o = others.get(pl.id); const wk = JSON.stringify(pl.wear);
+    if (o && o.wk !== wk) { scene.remove(o.p.root); overlay.remove(o.tag); others.delete(pl.id); o = null; }
+    if (!o) {
+      const p = M.person(wearLook(pl.wear || {})); p.root.position.set(pl.x, 0, pl.z); scene.add(p.root);
+      const tg = label(pl.name, '#5a3a8a'); tg.position.y = 2.3; p.root.add(tg);
+      o = { p, path: [], walk: 0, speed: 1, wk, tag: tg }; others.set(pl.id, o);
+    }
+    const P = o.p.root.position, to = { x: pl.x, z: pl.z };
+    if (Math.hypot(P.x - to.x, P.z - to.z) > 25) { P.set(to.x, 0, to.z); o.path = []; }
+    else if (Math.hypot(P.x - to.x, P.z - to.z) > .3) { const pi = plotAt(to.x, to.z); o.path = pi >= 0 ? route(P, pi, atCell(cellAt(pi, to.x, to.z))) : route(P, -1, null, null, to); if (!o.path?.length) o.path = [to]; }
+  }
+  for (const [id, o] of others) if (!live.has(id)) { scene.remove(o.p.root); others.delete(id); }
+});
 bus.addEventListener('change', () => { syncAll(); views.forEach((v, i) => v.grid.visible = build && isMine(i)); });
 checkGoals();
 syncAll();
@@ -709,7 +740,7 @@ const clock = new THREE.Clock();
 let acc1 = 0, acc4 = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t; clampView();
-  if ((mapT -= dt) < 0) { mapT = .15; if (Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
+  if ((mapT -= dt) < 0) { mapT = .15; if (!net.on && Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t;
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);
@@ -718,7 +749,8 @@ function frame() {
   animHens(dt, t); animBubbles(t);
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); }
-  if ((acc4 += dt) > 4) { acc4 = 0; npcTick(); }
+  if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
+  others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); });
   UI.updateFloaters(dt, project);
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
