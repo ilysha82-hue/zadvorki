@@ -118,4 +118,6 @@ export default {
   'Слишком много регистраций, попробуйте завтра': 'Too many sign-ups, try tomorrow', 'На улице нет свободных участков': 'No free plots left on the street',
   'Слишком много попыток, подождите 10 минут': 'Too many attempts, wait 10 minutes', 'Неверный логин или пароль': 'Wrong login or password',
   'Слишком быстро': 'Too fast', 'Слишком большой запрос': 'Request too large', 'Нет такого адреса': 'Not found',
+  'Имя персонажа': 'Character name', 'Сохранить': 'Save', 'Имя сохранено: {}': 'Name saved: {}', 'Имя: от 2 до 20 букв или цифр': 'Name: 2 to 20 letters or digits',
+  'Имя видят другие игроки над вашим героем и на табличке участка.': 'Other players see the name above your hero and on your plot sign.',
 };

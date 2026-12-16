@@ -50,6 +50,7 @@ export function init(api) {
   $('#cdone').onclick = () => A.setBuild(false);
   $('#hbtn').onclick = () => cur && cur.kind === 'hero' ? close() : open('hero');
   $('#sdone').onclick = () => A.setSeed(null);
+  $('#panel').addEventListener('keydown', e => { if (e.target.id === 'hname' && e.key === 'Enter') $('#panel [data-a=rename]').click(); });
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
@@ -202,7 +203,10 @@ function render() {
     h += `<h2>${d.icon} ${t(d.name)}</h2><p class="ab">${t(d.desc)}</p><div class="row"><button data-a="move">✥ ${t('Переставить')}</button><button data-a="rotate">⟳ ${t('Повернуть')}</button>
       ${it.type === 'house' ? `<button data-a="house">🎨 ${t('Покрасить')}</button>` : `<button data-a="sell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button>`}</div>`;
   }
+  // поле имени не должно сбрасываться, пока его печатают
+  const ae = document.activeElement, typing = ae?.id === 'hname' ? { v: ae.value, s: ae.selectionStart } : null;
   const el = $('#panel'); el.innerHTML = h; el.classList.remove('hide');
+  if (typing && $('#hname')) { const n = $('#hname'); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
 }
 function onPanel(e) {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
@@ -210,6 +214,7 @@ function onPanel(e) {
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); }; // toast переводит сам
   if (a === 'close') return close();
   if (a === 'logout') return logout();
+  if (a === 'rename') { const r = act.rename($('#hname').value); if (!r) toast(t('Имя сохранено: {}', S.name)); return err(r); }
   if (a === 'lang') return v !== LANG && setLang(v);
   if (a === 'gfx') { A.setQuality(v); return render(); }
   if (a === 'selllogs') { const n = v === 'all' ? S.logs : +v, r = act.sellLogs(n); if (!r) toast(t('Продано брёвен: {}', n) + ` · +${coin(n * LOG_PRICE)}`); return err(r); }
@@ -278,7 +283,9 @@ function wslotCell(s) {
 }
 function heroPanel() {
   const L = level().lvl, cur = S.wear[wslot];
-  let h = `<h2>🧑‍🌾 ${t('Персонаж')}</h2><div class="ab">${t('Кукла и одежда. Нажмите на ячейку, чтобы выбрать, что надеть.')}</div>
+  let h = `<h2>🧑‍🌾 ${t('Персонаж')}</h2>
+    <div class="hname"><input id="hname" maxlength="20" placeholder="${t('Имя персонажа')}" value="${S.name || ME.login || ''}"><button data-a="rename">${t('Сохранить')}</button></div>
+    <div class="ab">${net.on ? t('Имя видят другие игроки над вашим героем и на табличке участка.') + ' ' : ''}${t('Кукла и одежда. Нажмите на ячейку, чтобы выбрать, что надеть.')}</div>
     <div class="doll"><div class="col">${LEFT.map(wslotCell).join('')}</div><div class="fig">${figure()}</div><div class="col">${RIGHT.map(wslotCell).join('')}</div></div>
     <h3>${t(SLOTS[wslot])}</h3><div class="list">`;
   if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>${t('Снять')}</b><div class="ab">${t('Оставить ячейку пустой')}</div></div><button data-a="unwear" data-v="${wslot}">${t('Снять')}</button></div>`;

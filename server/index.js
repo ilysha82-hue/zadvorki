@@ -52,7 +52,8 @@ St.grow(W); // новые участки и соседи-жители, если 
 W.chop ??= {}; W.ver = 1;
 const users = new Map(); // id → { id, login, data, x, z, seen, last: {} }
 for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, data: JSON.parse(r.data), x: null, z: null, seen: 0, last: {} });
-const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id, u.login]));
+const nameOf = u => u.data.name || u.login;
+const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id, nameOf(u)]));
 
 let worldDirty = false; const userDirty = new Set();
 function flush() {
@@ -89,9 +90,9 @@ setInterval(() => {
 }, 4000);
 
 // ---------- действия ----------
-const ACTS = new Set(['chop', 'sellLogs', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse']);
+const ACTS = new Set(['chop', 'sellLogs', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { chop: 1800, harvest: 250, plant: 250, buyPlot: 1000 };
+const GAP = { chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
   const t = Date.now();
@@ -173,7 +174,7 @@ http.createServer(async (req, res) => {
   if (p === '/api/tick') { // где я стою; кто ещё на улице; изменилась ли улица
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 200 && Math.abs(b.z) < 200) { u.x = b.x; u.z = b.z; }
     const t = Date.now();
-    const others = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3).map(o => ({ id: o.id, name: o.login, x: o.x, z: o.z, wear: o.data.wear }));
+    const others = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3).map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear }));
     return send(res, 200, { now: t, me: me(u), players: others, ...(b.ver === W.ver ? {} : { world: publicWorld() }) });
   }
   send(res, 404, { error: 'Нет такого адреса' });

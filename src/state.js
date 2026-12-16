@@ -170,6 +170,14 @@ export const act = {
     }
     S.wear[w.slot] = id; emit('wear'); emit('change'); save(); return null;
   },
+  // имя персонажа: его видят другие игроки над героем и на табличке участка
+  rename(n) {
+    if (typeof n !== 'string') return 'Нельзя';
+    n = n.trim().replace(/\s+/g, ' ');
+    if (!/^[\p{L}\d _.-]{2,20}$/u.test(n)) return 'Имя: от 2 до 20 букв или цифр';
+    if (n === S.name) return null;
+    S.name = n; emit('change'); save(); return null;
+  },
   unwear(slot) {
     if (!own(SLOTS, slot)) return 'Нельзя';
     if (MUST_WEAR.has(slot)) return 'Без этого никак';

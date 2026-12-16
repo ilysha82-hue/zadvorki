@@ -134,7 +134,7 @@ function syncPlot(i) {
     v.g.add(v.fence, v.gate.root); v.fenceKey = style;
   }
   v.lawn.material.color.set(P.owner === 'me' ? LAWN.me : P.owner ? LAWN.npc : LAWN.none);
-  const sk = P.owner || 'sale' + myPlots().length;
+  const sk = P.owner ? P.owner + (neighbor(i)?.name || '') : 'sale' + myPlots().length;
   if (v.signKey !== sk) {
     if (v.sign) { v.g.remove(v.sign); overlay.remove(v.sign); }
     if (!P.owner) { v.sign = saleSign(nextPlotPrice()); v.sign.position.set(-2.6, 0, PD / 2 - .55); }
@@ -718,7 +718,7 @@ bus.addEventListener('players', () => {
   const live = new Set();
   for (const pl of NET.players) {
     live.add(pl.id);
-    let o = others.get(pl.id); const wk = JSON.stringify(pl.wear);
+    let o = others.get(pl.id); const wk = JSON.stringify(pl.wear) + pl.name;
     if (o && o.wk !== wk) { scene.remove(o.p.root); overlay.remove(o.tag); others.delete(pl.id); o = null; }
     if (!o) {
       const p = M.person(wearLook(pl.wear || {})); p.root.position.set(pl.x, 0, pl.z); scene.add(p.root);
