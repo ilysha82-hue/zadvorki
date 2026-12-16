@@ -1,0 +1,225 @@
+// Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
+import { ITEMS, CROPS, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE } from './data.js';
+import { PLOTS, canPlace, itemPos } from './layout.js';
+
+export const KEY = 'zadvorki-v3';
+export const bus = new EventTarget();
+export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
+const now = () => Date.now();
+const today = () => new Date().toISOString().slice(0, 10);
+
+function fresh() {
+  const s = { v: 3, coins: 600, xp: 0, nid: 1, goal: 0, st: {}, helps: {}, plots: PLOTS.map(() => ({ owner: null, fence: 'picket', house: null, items: [] })) };
+  const fill = (p, list, npc) => list.forEach(([type, x, z, r = 0, crop]) => {
+    const it = { id: s.nid++, type, x, z, r };
+    if (!canPlace(p.items, it)) return;
+    const def = ITEMS[type];
+    if (def.prod) it.t = now() - (npc ? Math.random() * def.prod.time * 1000 * 1.3 : def.prod.time * 600);
+    if (def.bed && crop) it.crop = { k: crop, t: now() - Math.random() * CROPS[crop].time * 1000 * 1.2 };
+    p.items.push(it);
+  });
+  const me = s.plots[MY_PLOT];
+  Object.assign(me, { owner: 'me', house: { ...START_HOUSE } });
+  fill(me, START_ITEMS, false);
+  me.items.find(it => it.type === 'bed').crop = { k: 'carrot', t: now() - 50000 };
+  for (const n of NEIGHBORS) {
+    const p = s.plots[n.plot];
+    Object.assign(p, { owner: n.id, fence: n.fence, house: { ...n.house } });
+    fill(p, n.items, true);
+  }
+  return s;
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.v === 3 && Array.isArray(s.plots) && s.plots.length === PLOTS.length && Number.isFinite(s.coins)) return s;
+  } catch { }
+  return null;
+}
+export let S = load() || fresh();
+let saveT = 0;
+export function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
+export function reset() { localStorage.removeItem(KEY); S = fresh(); location.reload(); }
+
+// ---------- справки ----------
+export const def = it => ITEMS[it.type];
+export const plot = i => S.plots[i];
+export const item = (i, id) => S.plots[i]?.items.find(it => it.id === id);
+export const isMine = i => S.plots[i]?.owner === 'me';
+export const neighbor = i => NEIGHBORS.find(n => n.id === S.plots[i]?.owner);
+export const level = () => levelOf(S.xp);
+export const myPlots = () => S.plots.map((p, i) => i).filter(isMine);
+export const nextPlotPrice = () => plotPrice(myPlots().length);
+const dist = (a, b) => { const p = itemPos(a), q = itemPos(b); return Math.hypot(p.x - q.x, p.z - q.z); };
+const near = (i, it, key) => S.plots[i].items.filter(o => o !== it && def(o).boost?.[key] && dist(o, it) <= def(o).boost.r + .01);
+
+export function uyut(i) { return S.plots[i].items.reduce((a, it) => a + (def(it).uyut || 0), 0); }
+export function plotBonus(i) {
+  const p = S.plots[i];
+  return Math.min(UYUT_CAP, uyut(i)) / 100 + (HOUSE_LEVELS[(p.house?.level || 1) - 1]?.bonus || 0) + (p.items.some(it => def(it).bonus) ? .1 : 0);
+}
+export function speedOf(i, it) { let f = def(it).speed || 1; if (near(i, it, 'speed').length) f *= .7; return f; }
+export function growTime(i, it) { // секунды
+  const d = def(it);
+  if (d.bed) return it.crop ? CROPS[it.crop.k].time * speedOf(i, it) : 0;
+  if (d.prod) return d.prod.time * speedOf(i, it);
+  return 0;
+}
+export function progress(i, it) {
+  const d = def(it), T = growTime(i, it) * 1000;
+  if (d.bed) return it.crop ? Math.min(1, (now() - it.crop.t) / T) : -1;
+  if (d.prod) return Math.min(1, (now() - it.t) / T);
+  return -1;
+}
+export const ready = (i, it) => progress(i, it) >= 1;
+export const timeLeft = (i, it) => Math.max(0, growTime(i, it) * (1 - Math.max(0, progress(i, it))));
+export function harvestValue(i, it) {
+  const d = def(it);
+  let base, xp, icon;
+  if (d.bed) { const c = CROPS[it.crop.k]; base = c.sell; xp = c.xp; icon = c.icon; } else { base = d.prod.coins; xp = d.prod.xp; icon = d.prod.icon; }
+  let m = 1 + plotBonus(i);
+  if (d.bed && near(i, it, 'crop').length) m *= 1.2;
+  if (d.tree && near(i, it, 'tree').length) m *= 1.2;
+  return { coins: Math.round(base * m), xp, icon };
+}
+export function helpsLeft(owner) { const h = S.helps[owner]; return h && h.day === today() ? HELPS_PER_DAY - h.n : HELPS_PER_DAY; }
+
+// ---------- опыт и цели ----------
+function gain(coins, xp) {
+  const before = level().lvl;
+  S.coins += coins; S.xp += xp;
+  const after = level().lvl;
+  if (after > before) { const bonus = 50 * after; S.coins += bonus; emit('level', { lvl: after, bonus }); }
+}
+const count = type => S.plots.filter((p, i) => isMine(i)).reduce((a, p) => a + p.items.filter(it => it.type === type).length, 0);
+const st = k => S.st[k] || 0;
+export const GOALS = [
+  { text: 'Соберите морковь с грядки', done: () => st('harvest') >= 1, reward: 40 },
+  { text: 'Посадите что-нибудь на пустую грядку', done: () => st('plant') >= 1, reward: 40 },
+  { text: 'Поставьте ещё одну грядку', done: () => count('bed') >= 3, reward: 60 },
+  { text: 'Посадите клумбу или куст для уюта', done: () => st('place_decor') >= 1, reward: 40 },
+  { text: 'Помогите соседу собрать урожай', done: () => st('help') >= 1, reward: 80 },
+  { text: 'Перекрасьте свой дом', done: () => st('paint') >= 1, reward: 50 },
+  { text: 'Соберите урожай 15 раз', done: () => st('harvest') >= 15, reward: 120 },
+  { text: 'Постройте курятник', done: () => count('coop') >= 1, reward: 150 },
+  { text: 'Наберите 20 уюта на участке', done: () => myPlots().some(i => uyut(i) >= 20), reward: 150 },
+  { text: 'Купите второй участок', done: () => myPlots().length >= 2, reward: 300 },
+  { text: 'Расширьте дом до мансарды', done: () => S.plots.some((p, i) => isMine(i) && p.house?.level >= 2), reward: 400 },
+  { text: 'Поставьте теплицу', done: () => count('greenhouse') >= 1, reward: 500 },
+];
+export const goal = () => GOALS[S.goal];
+export function checkGoals() {
+  let g;
+  while ((g = GOALS[S.goal]) && g.done()) { S.goal++; gain(g.reward, 10); emit('goal', g); }
+}
+function done(msg) { checkGoals(); save(); emit('change'); return msg || null; }
+const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
+
+// ---------- действия (возвращают текст ошибки или null) ----------
+export const act = {
+  place(i, type, x, z, r) {
+    const d = ITEMS[type], p = S.plots[i];
+    if (!isMine(i)) return 'Это не ваш участок';
+    if (level().lvl < d.lvl) return `Откроется на ${d.lvl} уровне`;
+    if (d.unique && p.items.some(it => it.type === type)) return `${d.name} на участке уже есть`;
+    if (S.coins < d.price) return 'Не хватает монет';
+    const it = { id: S.nid++, type, x, z, r };
+    if (!canPlace(p.items, it)) return 'Здесь не помещается';
+    if (d.prod) it.t = now();
+    if (type === 'house') p.house = p.house || { ...START_HOUSE };
+    S.coins -= d.price; p.items.push(it);
+    gain(0, Math.max(1, Math.round(d.price / 40)));
+    if (d.cat === 'decor') bump('place_decor');
+    return done();
+  },
+  move(i0, id, i1, x, z, r) {
+    const it = item(i0, id);
+    if (!it || !isMine(i1)) return 'Сюда нельзя';
+    const p1 = S.plots[i1], d = def(it);
+    if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return `${d.name} там уже есть`;
+    if (!canPlace(p1.items, { ...it, x, z, r }, it.id)) return 'Здесь не помещается';
+    if (i0 !== i1) {
+      S.plots[i0].items.splice(S.plots[i0].items.indexOf(it), 1); p1.items.push(it);
+      if (it.type === 'house') { p1.house = S.plots[i0].house; S.plots[i0].house = null; }
+    }
+    Object.assign(it, { x, z, r });
+    return done();
+  },
+  sell(i, id) {
+    const p = S.plots[i], it = item(i, id);
+    if (!it || !isMine(i)) return 'Нельзя';
+    if (it.type === 'house') return 'Дом продать нельзя — его можно переставить';
+    p.items.splice(p.items.indexOf(it), 1);
+    S.coins += Math.floor(def(it).price / 2);
+    return done();
+  },
+  plant(i, id, k) {
+    const it = item(i, id), c = CROPS[k];
+    if (!it || !isMine(i) || !def(it).bed) return 'Нельзя';
+    if (it.crop) return 'Грядка уже засеяна';
+    if (level().lvl < c.lvl) return `${c.name} — с ${c.lvl} уровня`;
+    if (S.coins < c.seed) return 'Не хватает монет на семена';
+    S.coins -= c.seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
+    return done();
+  },
+  // сбор у себя или помощь соседу; возвращает {coins, xp, icon} или строку-ошибку
+  harvest(i, id) {
+    const it = item(i, id);
+    if (!it || !ready(i, it)) return 'Ещё не поспело';
+    const v = harvestValue(i, it), owner = S.plots[i].owner;
+    if (owner !== 'me') {
+      if (helpsLeft(owner) <= 0) return 'Сегодня вы уже помогли этому соседу';
+      const h = S.helps[owner]?.day === today() ? S.helps[owner] : (S.helps[owner] = { day: today(), n: 0 });
+      h.n++; v.coins = Math.round(v.coins * HELP_SHARE); v.xp = Math.ceil(v.xp / 2) + 2; bump('help');
+    } else bump('harvest');
+    // сосед сразу пересаживает ту же культуру
+    if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else it.t = now();
+    gain(v.coins, v.xp); done();
+    return v;
+  },
+  buyPlot(i) {
+    if (S.plots[i].owner) return 'Участок занят';
+    const price = nextPlotPrice();
+    if (S.coins < price) return 'Не хватает монет';
+    S.coins -= price; Object.assign(S.plots[i], { owner: 'me', house: null, items: [] });
+    gain(0, 20); return done();
+  },
+  fence(i, style) {
+    const p = S.plots[i], f = FENCES[style];
+    if (!isMine(i) || p.fence === style) return null;
+    if (S.coins < f.price) return 'Не хватает монет';
+    S.coins -= f.price; p.fence = style; return done();
+  },
+  paint(i, key, val) {
+    const h = S.plots[i].house;
+    if (!h || !isMine(i) || h[key] === val) return null;
+    if (S.coins < PAINT_COST) return 'Не хватает монет';
+    S.coins -= PAINT_COST; h[key] = val; bump('paint'); return done();
+  },
+  upgradeHouse(i) {
+    const h = S.plots[i].house, L = HOUSE_LEVELS[h?.level || 1];
+    if (!h || !L) return 'Дом уже самый большой';
+    if (level().lvl < L.lvl) return `Расширение — с ${L.lvl} уровня`;
+    if (S.coins < L.price) return 'Не хватает монет';
+    S.coins -= L.price; h.level = (h.level || 1) + 1; gain(0, 40); return done();
+  },
+};
+const fresh_crop = n => { const ks = n.items.filter(e => e[4]).map(e => e[4]); return ks[Math.floor(Math.random() * ks.length)] || 'carrot'; };
+
+// Соседи сами собирают то, что давно поспело, и сразу пересаживают.
+export function npcTick() {
+  let changed = false;
+  S.plots.forEach((p, i) => {
+    const n = neighbor(i); if (!n) return;
+    for (const it of p.items) {
+      const d = def(it), T = growTime(i, it) * 1000;
+      if (d.bed && !it.crop) { it.crop = { k: fresh_crop(n), t: now() }; changed = true; }
+      const t0 = d.bed ? it.crop?.t : it.t;
+      if (T && t0 != null && now() - t0 > T * 2.2 && Math.random() < .25) {
+        if (d.bed) it.crop = { k: fresh_crop(n), t: now() }; else it.t = now();
+        changed = true;
+      }
+    }
+  });
+  if (changed) { save(); emit('change'); }
+}

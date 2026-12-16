@@ -1,2 +1,2 @@
 import { defineConfig } from 'vite';
-export default defineConfig({ optimizeDeps: { noDiscovery: true, exclude: ['three'] }, build: { rollupOptions: { output: { manualChunks: { three: ['three'] } } } } });
+export default defineConfig({ base: './', build: { chunkSizeWarningLimit: 1200 } });
