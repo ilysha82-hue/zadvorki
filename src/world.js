@@ -36,16 +36,14 @@ export function buildWorld(scene) {
     for (const s of [-1, 1]) {
       flat(400, 1.4, '#d9d3c6', 0, z + s * (w / 2 + .7), .05, walk);
       k.box(400, .12, .14, '#e8e4da', 0, .06, z + s * (w / 2 + .02), 0, 0, 0, .02); // бордюр
-      for (let x = -150; x < 150; x += 14.5) k.box(.5, .02, .28, '#4a4c50', x + 3, .035, z + s * (w / 2 - .25), 0, 0, 0, 0); // решётки ливнёвки
     }
     for (let x = -150; x < 150; x += 3.2) k.box(1.5, .012, .1, '#f2efe4', x, .03, z, 0, 0, 0, 0);
-    for (let x = -140; x < 150; x += 21) k.cyl(.32, .32, .02, '#55585c', x, .035, z - .6, 0, 0, 0, 14);
   }
   // проход между участками и поперечные улицы
   const alley = tex(noise(30, 1500), [1, 6]);
   flat(2.6, 16, '#d9d3c6', 0, -8, .04, alley); flat(2.6, 16, '#d9d3c6', 0, 14, .04, alley);
   for (const [z] of ROADS) for (let dz = -1.3; dz <= 1.31; dz += .65) k.box(2.4, .012, .34, '#f2efe4', 0, .03, z + dz, 0, 0, 0, 0); // зебра
-  for (const x of [-41, 41]) { flat(4, 60, '#6a6d72', x, 3, .021, tex(noise(70, 9000), [1, 15])); for (const s of [-1, 1]) flat(1.2, 60, '#d9d3c6', x + s * 2.6, 3, .045); }
+  for (const x of [-41, 41]) { flat(4, 44, '#6a6d72', x, 3, .021, tex(noise(70, 9000), [1, 11])); for (const s of [-1, 1]) for (const [z0, z1] of [[-16.7, .7], [5.3, 22.7]]) flat(1.2, z1 - z0, '#d9d3c6', x + s * 2.6, (z0 + z1) / 2, .045); } // тротуары не заходят на проезжую часть
   // фонари вдоль улиц
   for (const [z] of ROADS) for (const x of [-39.4, -26.6, -13.8, 13.8, 26.6, 39.4]) { const lz = z + (z === 3 ? -2.6 : 2.6); k.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, lz, 0, 0, 0, 7); k.box(.5, .06, .1, '#3a3d40', x + .2, 2.38, lz, 0, 0, 0, .01); k.box(.26, .08, .16, '#fff1c4', x + .4, 2.32, lz, 0, 0, 0, .02); }
   const st = k.mesh(); st.castShadow = false; scene.add(st);
@@ -70,9 +68,11 @@ export function buildWorld(scene) {
       for (let i = 0; i < 3; i++) leaves.blob(.3, '#4f8f37', x + (s > 0 ? 0 : 4.2) - 1.4 + i * 1.4 + rnd() * .2, .3, zf - s * 1.1);
     }
   }
+  // не на асфальте и тротуарах: r — запас на крону
+  const offRoad = (x, z, r = 0) => ROADS.every(([rz, w]) => Math.abs(z - rz) > w / 2 + 1.4 + r) && !(Math.abs(Math.abs(x) - 41) < 3.2 + r && z > -19 - r && z < 25 + r);
   // деревья вдоль поперечных улиц и в конце
-  for (const x of [-45, 45]) for (let z = -16; z <= 22; z += 4.5) { const tx = x + (x > 0 ? 1 : -1) * rnd() * 2; yard.cyl(.13, .18, 1.3, '#8a5f3a', tx, .65, z, 0, 0, 0, 7); leaves.blob(1.05, rnd() > .5 ? '#5f9e33' : '#78b03c', tx, 2.0, z); leaves.blob(.7, '#86bf4a', tx + .5, 2.4, z + .2); }
-  for (const x of [-38.5, 38.5]) for (let z = -14; z <= 21; z += 3.5) leaves.blob(.45 + rnd() * .2, '#4f8f37', x + (x > 0 ? .3 : -.3), .4, z);
+  for (const x of [-45, 45]) for (let z = -16; z <= 22; z += 4.5) { const tx = x + (x > 0 ? 1 : -1) * (.8 + rnd() * 2); if (!offRoad(tx, z, 1.6)) continue; yard.cyl(.13, .18, 1.3, '#8a5f3a', tx, .65, z, 0, 0, 0, 7); leaves.blob(1.05, rnd() > .5 ? '#5f9e33' : '#78b03c', tx, 2.0, z); leaves.blob(.7, '#86bf4a', tx + .5, 2.4, z + .2); }
+  for (const x of [-38.5, 38.5]) for (let z = -14; z <= 21; z += 3.5) if (offRoad(x, z, .7)) leaves.blob(.45 + rnd() * .2, '#4f8f37', x + (x > 0 ? .3 : -.3), .4, z);
   scene.add(yard.mesh(), leaves.mesh(matWind));
 
   // кочки травы
@@ -80,7 +80,7 @@ export function buildWorld(scene) {
   const im = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ color: '#79ad4a', roughness: .9 }), 2500);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   let n = 0;
-  const free = (x, z) => !(z > -21 && z < 28 && Math.abs(x) < 43) && !(Math.abs(z + 19) < 3 || Math.abs(z - 25) < 3);
+  const free = (x, z) => !(z > -21 && z < 28 && Math.abs(x) < 43) && offRoad(x, z, .3);
   while (n < 2500) {
     const x = (Math.random() - .5) * 180, z = -60 + Math.random() * 120;
     if (!free(x, z)) continue;
