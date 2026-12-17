@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC } from './data.js';
+import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -40,7 +40,7 @@ export function grow(s) {
   return s;
 }
 // новый игрок: деньги, одежда и стартовый двор на участке pi
-export const newPlayer = () => ({ v: 3, coins: 600, xp: 0, goal: 0, st: {}, helps: {}, logs: 0, wear: { ...START_WEAR }, owned: Object.values(START_WEAR) });
+export const newPlayer = () => ({ v: 3, coins: 600, xp: 0, goal: 0, st: {}, helps: {}, bag: {}, store: {}, wear: { ...START_WEAR }, owned: Object.values(START_WEAR) });
 export function starterPlot(s, pi, owner) {
   const p = s.plots[pi];
   Object.assign(p, { owner, fence: 'picket', closed: false, house: { ...START_HOUSE }, items: [] });
@@ -65,7 +65,9 @@ export function useState(s) { S = s; }
 // пришло с сервера: заменить содержимое, не меняя сам объект
 export function applyServer(st) { for (const k of Object.keys(S)) if (!(k in st)) delete S[k]; Object.assign(S, st); }
 if (!S.wear) { S.wear = { ...START_WEAR }; S.owned = Object.values(START_WEAR); }
-S.logs ??= 0; S.chop ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
+// рюкзак и склад дома; старые брёвна (S.logs) переезжают в рюкзак
+export function fixPlayer(s) { s.bag ??= {}; s.store ??= {}; if (s.logs) s.bag.logs = (s.bag.logs || 0) + s.logs; delete s.logs; return s; }
+fixPlayer(S); S.chop ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
 export const REGROW = 10 * 60 * 1000, LOG_PRICE = 12;
 let saveT = 0;
 export function save() { if (net.on) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
@@ -115,6 +117,15 @@ export function harvestValue(i, it) {
   if (d.tree && near(i, it, 'tree').length) m *= 1.2;
   return { coins: Math.round(base * m), xp, icon };
 }
+// склад дома: урожай своих грядок, деревьев и животных — key → { n, c } (штук и их цена в монетах)
+export const bagCount = () => Object.values(S.bag).reduce((a, n) => a + n, 0);
+export const storeTotal = () => Object.values(S.store).reduce((a, g) => a + g.c, 0);
+export function goodsInfo(k) {
+  if (RES[k]) return { name: RES[k].name, icon: RES[k].icon };
+  if (CROPS[k]) return { name: CROPS[k].name, icon: CROPS[k].icon };
+  const d = ITEMS[k]; return { name: PRODUCE[k] || d?.name || k, icon: d?.prod?.icon || d?.icon || '📦' };
+}
+const toStore = (k, n, c) => { const g = S.store[k] || (S.store[k] = { n: 0, c: 0 }); g.n += n; g.c += c; };
 export function helpsLeft(owner) { const h = S.helps[owner]; return h && h.day === today() ? HELPS_PER_DAY - h.n : HELPS_PER_DAY; }
 
 // ---------- опыт и цели ----------
@@ -154,13 +165,29 @@ export const act = {
   chop(i) {
     if (!int(i) || i < 0 || i >= TREES) return 'Нельзя';
     if (S.chop[i]) return 'Здесь уже пень';
-    const n = 1 + Math.floor(Math.random() * 4);
-    S.chop[i] = now(); S.logs += n; S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
+    const room = BAG_CAP - bagCount(); if (room <= 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
+    const n = Math.min(room, 1 + Math.floor(Math.random() * 4));
+    S.chop[i] = now(); S.bag.logs = (S.bag.logs || 0) + n; S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
     emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3 };
   },
-  sellLogs(n = S.logs) {
-    n = Math.min(Math.floor(+n) || 0, S.logs); if (n <= 0) return 'Нет брёвен';
-    S.logs -= n; gain(n * LOG_PRICE, 0); emit('change'); save(); return null;
+  // продать из рюкзака n штук ресурса k
+  sellBag(k, n) {
+    if (!own(RES, k) || !S.bag[k]) return 'Нечего продать';
+    n = Math.min(Math.floor(+n) || 0, S.bag[k]); if (n <= 0) return 'Нечего продать';
+    S.bag[k] -= n; if (!S.bag[k]) delete S.bag[k]; gain(n * RES[k].price, 0); emit('change'); save(); return null;
+  },
+  // выложить всё из рюкзака на склад дома
+  unload() {
+    if (!bagCount()) return 'Рюкзак пуст';
+    for (const [k, n] of Object.entries(S.bag)) toStore(k, n, n * RES[k].price);
+    S.bag = {}; emit('change'); save(); return null;
+  },
+  // продать со склада дома одно ('k') или всё ('all'); возвращает { coins }
+  sellStore(k) {
+    const keys = k === 'all' ? Object.keys(S.store) : own(S.store, k) ? [k] : [];
+    if (!keys.length) return 'Нечего продать';
+    let c = 0; for (const key of keys) { c += S.store[key].c; delete S.store[key]; }
+    gain(c, 0); emit('change'); save(); return { coins: c };
   },
   // гардероб: купить и надеть, надеть своё, снять
   wear(id) {
@@ -249,9 +276,12 @@ export const act = {
       const h = S.helps[owner]?.day === today() ? S.helps[owner] : (S.helps[owner] = { day: today(), n: 0 });
       h.n++; v.coins = Math.round(v.coins * HELP_SHARE); v.xp = Math.ceil(v.xp / 2) + 2; bump('help');
     } else bump('harvest');
+    const key = def(it).bed ? it.crop.k : it.type;
     // сосед сразу пересаживает ту же культуру
     if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else it.t = now();
-    gain(v.coins, v.xp); done();
+    if (owner === 'me') { toStore(key, 1, v.coins); gain(0, v.xp); v.store = true; } // свой урожай — на склад дома
+    else gain(v.coins, v.xp);
+    done();
     return v;
   },
   buyPlot(i) {

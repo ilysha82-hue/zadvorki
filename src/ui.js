@@ -3,8 +3,8 @@ import { itemIcon, cropIcon, img } from './icons.js';
 import { t, LANG, setLang } from './i18n.js';
 import { ME, logout } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
-import { PUBLIC, DECOR_CATS } from './data.js';
-import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
+import { PUBLIC, DECOR_CATS, BAG_CAP, RES } from './data.js';
+import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -20,7 +20,7 @@ export function init(api) {
   <div id="top">
     <div class="brand"><span class="logo">🏡</span><div><div class="sn">${t('Задворки')}</div><div class="sub">${t('улица Садовая')}</div></div></div>
     <div class="chip money" id="money"></div>
-    <button class="chip logs" id="logs" title="${t('Брёвна: нажмите, чтобы продать')}"></button>
+    <button class="chip logs" id="logs" title="${t('Рюкзак')}"></button>
     <div class="chip lvl" id="lvl"><b id="lv"></b><div class="xb"><div id="xb"></div></div><small id="xt"></small></div>
     <div class="sp"></div>
     <button id="mine" title="${t('Показать мои участки')}">🏠 ${t('Мой участок')}</button>
@@ -42,6 +42,7 @@ export function init(api) {
     <p><b>${t('Урожай.')}</b> ${t('Нажмите на пустую грядку и выберите семена. Выбранные семена остаются «в руке»: нажимайте на все пустые грядки подряд, а «Готово» или Esc убирают их. Когда над грядкой или деревом появится значок — нажмите или просто проведите по нему мышью, и вы пойдёте собирать. Можно нажать на несколько подряд — дела встанут в очередь.')}</p>
     <p><b>${t('Персонаж.')}</b> ${t('Кнопка внизу открывает куклу: шляпы, рубахи, штаны, обувь, шарфы, рюкзаки — покупаются за монеты и сразу видны на герое.')}</p>
     <p><b>${t('Стройка.')}</b> ${t('Кнопка внизу открывает каталог: дом, грядки, курятник, уют, дорожки. «Сад» — плодовые и лесные деревья, кусты и цветы. В этом режиме нажатие на свой предмет позволяет переставить, повернуть (R) или продать его.')}</p>
+    <p><b>${t('Дом и рюкзак.')}</b> ${t('Свой урожай попадает на склад дома: нажмите на дом, вкладка «Инвентарь» — там его можно продать. Брёвна герой несёт в рюкзаке (🎒 вверху), его можно продать или выложить в дом.')}</p>
     <p><b>${t('Лес.')}</b> ${t('Нажмите на дерево в лесу вокруг посёлка — герой срубит его: 1–4 бревна. Пень отрастает за 10 минут.')}</p>
     <p><b>${t('Уют')}</b> ${t('— клумбы, скамейки, пруд, беседка — прибавляет к доходу всего участка до +{}%. Колодец ускоряет рост вокруг, пугало и улей прибавляют урожай.', UYUT_CAP)}</p>
     <p><b>${t('Соседи.')}</b> ${t('Зайдите к соседу и соберите поспевшее — получите {}% выручки и опыт, до {} раз в день у каждого.', Math.round(HELP_SHARE * 100), HELPS_PER_DAY)}</p>
@@ -64,7 +65,7 @@ export function init(api) {
   $('#pcancel').onclick = () => A.cancelPlace();
   $('#prot').onclick = () => A.rotatePlace();
   $('#panel').addEventListener('click', onPanel);
-  $('#logs').onclick = () => cur && cur.kind === 'logs' ? close() : open('logs');
+  $('#logs').onclick = () => cur && cur.kind === 'bag' ? close() : open('bag');
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); $('#mapt').textContent = c ? '+' : '−'; localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0') { $('#map').classList.add('mini'); $('#mapt').textContent = '+'; }
   $('#mapb').addEventListener('click', e => { const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
@@ -104,7 +105,7 @@ export function updateFloaters(dt, project) {
 
 export function refresh() {
   $('#money').innerHTML = coin(S.coins);
-  $('#logs').innerHTML = `🪵 ${S.logs}`;
+  const bn = bagCount(); $('#logs').innerHTML = `🎒 ${bn}<small>/${BAG_CAP}</small>`; $('#logs').classList.toggle('full', bn >= BAG_CAP);
   const L = level();
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
@@ -157,9 +158,10 @@ export function placeBar(text) { $('#placebar').classList.toggle('hide', !text);
 
 // ---------- окна ----------
 let ftry = null; // {pi, style} — примеряемая ограда
+let htab = 'inv'; // вкладка окна дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } }
-export function open(kind, pi, id, ex) { if (ftry && (kind !== 'plot' || pi !== ftry.pi)) dropTry(); cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
-export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#hbtn').classList.remove('on'); }
+export function open(kind, pi, id, ex) { if (ftry && (kind !== 'plot' || pi !== ftry.pi)) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
 
@@ -173,8 +175,14 @@ function render() {
   if (kind === 'hero') h += heroPanel();
   else if (kind === 'settings') h += `<h2>⚙ ${t('Настройки')}</h2>${net.on ? `<div class="acct"><div class="ab">${t('Вы вошли как')} <b>${ME.login}</b></div><button data-a="logout" class="ghost">${t('Выйти')}</button></div>` : ''}<h3>${t('Язык')}</h3><div class="opts"><button data-a="lang" data-v="ru" class="${LANG === 'ru' ? 'on' : ''}">Русский</button><button data-a="lang" data-v="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
       <h3>${t('Графика')}</h3><div class="opts">${A.qualities().map(([k, n]) => `<button data-a="gfx" data-v="${k}" class="${A.quality() === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
-  else if (kind === 'logs') h += `<h2>🪵 ${t('Брёвна')}</h2><div class="ab">${t('Рубите деревья в лесу вокруг посёлка: нажмите на дерево — герой пойдёт и срубит, с дерева 1–4 бревна. Пень отрастает за 10 минут.')}</div>
-      <div class="state">${t('На складе: {}', S.logs)}</div><div class="row"><button data-a="selllogs" data-v="10" ${S.logs < 10 ? 'disabled' : ''}>${t('Продать 10')} · +${coin(10 * LOG_PRICE)}</button><button data-a="selllogs" data-v="all" ${!S.logs ? 'disabled' : ''}>${t('Продать все')} · +${coin(S.logs * LOG_PRICE)}</button></div>`;
+  else if (kind === 'bag') {
+    const bn = bagCount(), list = Object.entries(S.bag).filter(([, n]) => n > 0);
+    h += `<h2>🎒 ${t('Рюкзак')}</h2><div class="ab">${t('Сюда герой складывает добытое: брёвна из леса, а потом камни и руду. Вмещает {} штук.', BAG_CAP)}</div>
+      <div class="pb bagbar"><div style="width:${bn / BAG_CAP * 100}%"></div></div><div class="ab">${t('Занято {} из {}', bn, BAG_CAP)}</div>
+      <div class="inv">${Array.from({ length: 10 }, (_, k) => { const e = list[k]; return e ? `<div class="cell f" title="${t(RES[e[0]].name)}"><span>${RES[e[0]].icon}</span><b>${e[1]}</b></div>` : '<div class="cell"></div>'; }).join('')}</div>`;
+    for (const [k, n] of list) h += `<div class="line"><span class="li">${RES[k].icon}</span><div><b>${t(RES[k].name)}</b><div class="ab">${n} × ${coin(RES[k].price)}</div></div><button data-a="sellbag" data-v="${k}">${t('Продать')} · +${coin(n * RES[k].price)}</button></div>`;
+    h += `<p class="ab">${t('Рубите деревья в лесу вокруг посёлка: с дерева 1–4 бревна, пень отрастает за 10 минут. Можно продать сразу или выложить в дом — нажмите на свой дом.')}</p>`;
+  }
   else if (kind === 'decor') {
     const d = S.decor[ex], D = ITEMS[d.type];
     h += `<h2>${D.icon} ${t(D.name)}</h2><div class="ab">${t('Предмет на улице — виден всем игрокам.')}</div>
@@ -206,8 +214,18 @@ function render() {
       if (p.items.some(o => o.type === 'shed')) h += `<div class="row"><button data-a="all">🧺 ${t('Собрать всё поспевшее')}</button></div>`;
     } else if (n) h += `<p class="ab">${t('Заходите в гости: если у соседа что-то поспело, соберите — получите {}% выручки.', Math.round(HELP_SHARE * 100))}</p>`;
   } else if (kind === 'house') {
-    const hs = p.house, L = hs.level || 1, nx = HOUSE_LEVELS[L];
-    h += `<h2>${t(HOUSE_LEVELS[L - 1].name)}</h2><div class="ab">${t('Покраска — {} 🪙 · доход участка {}', PAINT_COST, HOUSE_LEVELS[L - 1].bonus ? '+' + HOUSE_LEVELS[L - 1].bonus * 100 + '%' : t('без надбавки'))}</div>`;
+    const hs = p.house, L = hs.level || 1, nx = HOUSE_LEVELS[L], town = isTown(pi), tab = town ? 'look' : htab;
+    h += `<h2>${t(HOUSE_LEVELS[L - 1].name)}</h2>`;
+    if (!town) h += `<div class="ptabs"><button data-a="htab" data-v="inv" class="${tab === 'inv' ? 'on' : ''}">📦 ${t('Инвентарь')}</button><button data-a="htab" data-v="look" class="${tab === 'look' ? 'on' : ''}">🎨 ${t('Внешний вид')}</button></div>`;
+    if (tab === 'inv') {
+      const list = Object.entries(S.store).filter(([, g]) => g.n > 0), total = storeTotal(), bn = bagCount();
+      h += `<div class="ab">${t('Сюда попадает урожай с ваших грядок, деревьев и животных. Продавайте, когда удобно.')}</div>`;
+      h += `<div class="inv big">${Array.from({ length: Math.max(15, Math.ceil(list.length / 5) * 5) }, (_, k) => { const e = list[k]; if (!e) return '<div class="cell"></div>'; const g = goodsInfo(e[0]); return `<div class="cell f" title="${t(g.name)} · ${e[1].c} 🪙"><span>${g.icon}</span><b>${e[1].n}</b></div>`; }).join('')}</div>`;
+      for (const [k, g] of list) { const gi = goodsInfo(k); h += `<div class="line"><span class="li">${gi.icon}</span><div><b>${t(gi.name)}</b><div class="ab">${t('{} шт.', g.n)}</div></div><button data-a="sellstore" data-v="${k}">${t('Продать')} · +${coin(g.c)}</button></div>`; }
+      h += `<div class="row">${list.length ? `<button data-a="sellstore" data-v="all" class="ok">${t('Продать всё')} · +${coin(total)}</button>` : `<div class="ab">${t('Пока пусто — соберите урожай.')}</div>`}${bn ? `<button data-a="unload">🎒 ${t('Выложить из рюкзака')} · ${bn}</button>` : ''}</div>`;
+      return show(h);
+    }
+    h += `<div class="ab">${t('Покраска — {} 🪙 · доход участка {}', PAINT_COST, HOUSE_LEVELS[L - 1].bonus ? '+' + HOUSE_LEVELS[L - 1].bonus * 100 + '%' : t('без надбавки'))}</div>`;
     h += `<h3>${t('Крыша')}</h3><div class="opts">${ROOF_TYPES.map(([k, n]) => `<button data-a="paint" data-k="roof" data-v="${k}" class="${hs.roof === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
     for (const [k, n, list] of [['roofColor', 'Цвет крыши', ROOF_COLORS], ['wall', 'Стены', WALL_COLORS], ['door', 'Дверь', DOOR_COLORS], ['shutters', 'Ставни', SHUTTER_COLORS]])
       h += `<h3>${t(n)}</h3><div class="sw">${list.map(c => `<button data-a="paint" data-k="${k}" data-v="${c}" style="background:${c}" class="${hs[k] === c ? 'on' : ''}"></button>`).join('')}</div>`;
@@ -230,7 +248,7 @@ function render() {
         const v = harvestValue(pi, it), help = !mine;
         h += `<div class="state okk">${t('Поспело: {}', what)}</div>`;
         h += help ? `<button data-a="harvest" ${helpsLeft(S.plots[pi].owner) <= 0 ? 'disabled' : ''}>${t('Помочь соседу')} · +${coin(Math.round(v.coins * HELP_SHARE))}</button>`
-          : `<button data-a="harvest">${t('Собрать')} · +${coin(v.coins)}</button>`;
+          : `<button data-a="harvest">${t('Собрать в дом')} · ${v.icon} ≈ ${coin(v.coins)}</button>`;
       } else if (pr >= 0) {
         h += `<div class="state">${t('{}: поспеет через {}', what, fmt(timeLeft(pi, it)))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
         if (mine) h += `<div class="ab">${t('Выручка:')} ${coin(harvestValue(pi, it).coins)}</div>`;
@@ -247,9 +265,12 @@ function render() {
     h += `<h2>${d.icon} ${t(d.name)}</h2><p class="ab">${t(d.desc)}</p><div class="row"><button data-a="move">✥ ${t('Переставить')}</button><button data-a="rotate">⟳ ${t('Повернуть')}</button>
       ${it.type === 'house' ? `<button data-a="house">🎨 ${t('Покрасить')}</button>` : `<button data-a="sell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button>`}</div>`;
   }
+  show(h);
+}
+function show(h) {
   // поле имени не должно сбрасываться, пока его печатают
   const ae = document.activeElement, typing = ae?.id === 'hname' || ae?.id === 'pname' ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
-  const el = $('#panel'); el.innerHTML = h; el.classList.remove('hide');
+  const el = $('#panel'); el.classList.remove('hide'); if (el.dataset.h === h) return; el.innerHTML = h; el.dataset.h = h;
   if (typing && $('#' + typing.id)) { const n = $('#' + typing.id); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
 }
 function onPanel(e) {
@@ -269,7 +290,10 @@ function onPanel(e) {
   if (a === 'rename') { const r = act.rename($('#hname').value); if (!r) toast(t('Имя сохранено: {}', S.name)); return err(r); }
   if (a === 'lang') return v !== LANG && setLang(v);
   if (a === 'gfx') { A.setQuality(v); return render(); }
-  if (a === 'selllogs') { const n = v === 'all' ? S.logs : +v, r = act.sellLogs(n); if (!r) toast(t('Продано брёвен: {}', n) + ` · +${coin(n * LOG_PRICE)}`); return err(r); }
+  if (a === 'sellbag') { const n = S.bag[v], r = act.sellBag(v, n); if (!r) toast(t('Продано: {} × {}', RES[v].icon, n) + ` · +${coin(n * RES[v].price)}`); return err(r); }
+  if (a === 'unload') { const n = bagCount(), r = act.unload(); if (!r) toast(t('Выложено в дом: {}', n)); return err(r); }
+  if (a === 'sellstore') { const r = act.sellStore(v); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
+  if (a === 'htab') { htab = v; return render(); }
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }
   if (a === 'fence') { // сначала примерка, платим по OK
     if (v === S.plots[pi].fence) { dropTry(); return render(); }
@@ -297,36 +321,63 @@ function onPanel(e) {
 // ---------- персонаж: кукла и гардероб ----------
 let wslot = 'body';
 const LEFT = ['head', 'body', 'hands', 'legs'], RIGHT = ['neck', 'back', 'belt', 'feet'];
-// силуэт героя, раскрашенный тем, что надето
+// кукла героя: мягкий «чиби»-рисунок, раскрашенный тем, что надето
+// part — фигура с контуром и объёмом (свет слева, тень справа)
+const OUT = 'rgba(70,45,30,.45)';
+const part = (d, c, w = 2.2) => `<path d="${d}" fill="${c}" stroke="${OUT}" stroke-width="${w}"/><path d="${d}" fill="url(#shade)"/>`;
+const limb = (d, c, w) => `<path d="${d}" stroke="${OUT}" stroke-width="${w + 4}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
 function figure() {
   const L = wearLook(S.wear), sk = L.skin, sh = L.shirt, pn = L.pants, bt = L.boots, hn = L.gloves || sk, dress = L.shirtK === 'dress', shorts = L.pantsK === 'shorts' || dress;
   const hat = {
-    cap: `<path d="M44 14q16-14 32 0v6H44z" fill="${L.headC}"/><path d="M60 16h26q2 6-6 6H60z" fill="${L.headC}"/>`,
-    panama: `<path d="M44 16q16-16 32 0v4H44z" fill="${L.headC}"/><ellipse cx="60" cy="20" rx="26" ry="5" fill="${L.headC}"/>`,
-    straw: `<path d="M46 4h28l2 16H44z" fill="${L.headC}"/><rect x="44" y="14" width="32" height="5" fill="#c0453a"/><ellipse cx="60" cy="20" rx="36" ry="5" fill="${L.headC}"/>`,
-    kerchief: `<path d="M42 22q0-22 18-22t18 22l-4 4H46z" fill="${L.headC}"/><path d="M52 34l8 14 8-14z" fill="${L.headC}"/>`,
-    ushanka: `<path d="M42 20q0-20 18-20t18 20z" fill="${L.headC}"/><rect x="40" y="14" width="40" height="8" rx="4" fill="#8a6a50"/><rect x="38" y="20" width="8" height="18" rx="3" fill="#8a6a50"/><rect x="74" y="20" width="8" height="18" rx="3" fill="#8a6a50"/>`,
-  }[L.head] || `<path d="M45 20q2-18 15-18t15 18q-6-6-15-6t-15 6z" fill="${L.hair}"/>`;
-  const back = { backpack: `<rect x="28" y="50" width="64" height="62" rx="12" fill="${L.backC}"/>`, basket: `<rect x="26" y="44" width="68" height="64" rx="8" fill="${L.backC}"/><circle cx="46" cy="44" r="9" fill="#e8503a"/><circle cx="72" cy="44" r="8" fill="#7cb342"/>`, cape: `<path d="M34 46h52l14 92H20z" fill="${L.backC}"/>` }[L.back] || '';
-  const neck = { scarf: `<path d="M44 44q16 8 32 0v8q-16 8-32 0z" fill="${L.neckC}"/><rect x="62" y="48" width="9" height="28" rx="3" fill="${L.neckC}"/>`, beads: `<path d="M46 48q14 18 28 0" fill="none" stroke="${L.neckC}" stroke-width="5" stroke-dasharray="3 3"/>` }[L.neck] || '';
-  const belt = { belt: `<rect x="37" y="118" width="46" height="8" fill="${L.beltC}"/><rect x="56" y="117" width="9" height="10" fill="#d9b24a"/>`, tools: `<rect x="37" y="118" width="46" height="8" fill="${L.beltC}"/><rect x="30" y="122" width="12" height="18" rx="2" fill="${L.beltC}"/><rect x="78" y="122" width="12" height="18" rx="2" fill="${L.beltC}"/>`, apron: `<path d="M40 100h40l4 52H36z" fill="${L.beltC}"/><rect x="48" y="120" width="24" height="12" rx="2" fill="#00000018"/>` }[L.belt] || '';
-  const overalls = L.pantsK === 'overalls' && !dress ? `<path d="M44 84h32v40H44z" fill="${pn}"/><path d="M44 52l4 34M76 52l-4 34" stroke="${pn}" stroke-width="7"/>` : '';
-  const legL = shorts ? `<path d="M48 136v20" stroke="${dress ? sk : pn}" stroke-width="21"/><path d="M48 156l-1 60" stroke="${sk}" stroke-width="15"/>` : `<path d="M48 136l-2 44v38" stroke="${pn}" stroke-width="21"/>`;
-  const legR = shorts ? `<path d="M72 136v20" stroke="${dress ? sk : pn}" stroke-width="21"/><path d="M72 156l1 60" stroke="${sk}" stroke-width="15"/>` : `<path d="M72 136l2 44v38" stroke="${pn}" stroke-width="21"/>`;
-  const boots = L.bootsK === 'tall' ? `<path d="M36 190h22v38H30q0-12 6-14zM62 190h22v24q6 2 6 14H62z" fill="${bt}"/>` : `<path d="M34 214h22v14H30q0-12 4-14zM64 214h22q4 2 4 14H64z" fill="${bt}"/>`;
-  return `<svg viewBox="0 0 120 240" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round" fill="none">
-    ${back}
-    <path d="M33 56l-8 40-5 32M87 56l8 40 5 32" stroke="${dress ? sk : sh}" stroke-width="13"/>
-    <circle cx="19" cy="134" r="${L.gloves ? 9 : 7}" fill="${hn}"/><circle cx="101" cy="134" r="${L.gloves ? 9 : 7}" fill="${hn}"/>
-    ${legL}${legR}
-    ${dress ? `<path d="M38 50h44l14 100H24z" fill="${sh}"/>` : `<path d="M37 124h46l2 20H35z" fill="${pn}"/><path d="M36 46q24-7 48 0q9 3 9 13l-6 34q-3 18-4 38H37q-1-20-4-38l-6-34q0-10 9-13z" fill="${sh}"/>`}
-    ${L.shirtK === 'check' ? `<path d="M30 70h60M30 90h60M32 110h56M48 46v84M72 46v84" stroke="#0003" stroke-width="4"/>` : ''}
-    ${L.shirtK === 'knit' ? `<path d="M30 78h60M30 86h60M30 94h60" stroke="#fff8" stroke-width="3"/>` : ''}
-    ${overalls}${belt}${boots}
-    <path d="M52 34h16v14H52z" fill="${sk}"/><ellipse cx="60" cy="24" rx="14" ry="17" fill="${sk}"/>
-    <circle cx="55" cy="25" r="2" fill="#2a2420"/><circle cx="65" cy="25" r="2" fill="#2a2420"/><path d="M56 32q4 3 8 0" stroke="#a0604a" stroke-width="1.6"/>
+    cap: part('M44 54q0-38 36-38t36 38z', L.headC) + part('M84 50h42q4 9-8 11H84z', L.headC) + '<circle cx="80" cy="17" r="4" fill="#fff8"/>',
+    panama: part('M80 54m-46 0a46 10 0 1 0 92 0a46 10 0 1 0-92 0', L.headC) + part('M50 52q2-34 30-34t30 34z', L.headC),
+    straw: part('M80 54m-56 0a56 11 0 1 0 112 0a56 11 0 1 0-112 0', L.headC) + part('M54 50l4-32h44l4 32z', L.headC) + '<path d="M55 42h50v7H55z" fill="#c0453a"/>' + '<path d="M60 26h40M58 34h44" stroke="#0002" stroke-width="2"/>',
+    kerchief: part('M42 68q-2-50 38-50t38 50q-8-16-38-18t-38 18z', L.headC) + part('M70 92l10 16 10-16z', L.headC) + '<circle cx="66" cy="34" r="3" fill="#fff9"/><circle cx="92" cy="30" r="3" fill="#fff9"/><circle cx="80" cy="44" r="3" fill="#fff9"/>',
+    ushanka: part('M36 62h20v34q-10 4-20-2z', '#8a6a50') + part('M104 62h20v32q-10 6-20 2z', '#8a6a50') + part('M42 54q0-40 38-40t38 40z', L.headC) + part('M38 46h84v16q-42 6-84 0z', '#8a6a50'),
+  }[L.head] || part('M44 62q-4-46 36-46t36 46q-4-18-18-20q-6 8-18 7q-12-2-18-8q-14 4-18 21z', L.hair) + part('M44 62q-2 14 4 24l4-24z', L.hair, 1.5) + part('M116 62q2 14-4 24l-4-24z', L.hair, 1.5);
+  const back = {
+    backpack: part('M40 108q0-10 10-10h60q10 0 10 10v62q0 10-10 10H50q-10 0-10-10z', L.backC),
+    basket: part('M36 100h88l-8 70q-1 8-9 8H53q-8 0-9-8z', L.backC) + '<path d="M40 118h80M42 136h76M44 154h72" stroke="#0002" stroke-width="3"/><circle cx="62" cy="98" r="10" fill="#e8503a" stroke="' + OUT + '" stroke-width="2"/><circle cx="92" cy="96" r="9" fill="#7cb342" stroke="' + OUT + '" stroke-width="2"/>',
+    cape: part('M56 100h48l26 116q-50 10-100 0z', L.backC),
+  }[L.back] || '';
+  const neck = {
+    scarf: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 30h-12z', L.neckC) + '<path d="M90 128h11" stroke="#0003" stroke-width="2"/>',
+    beads: `<path d="M62 102q18 24 36 0" fill="none" stroke="${L.neckC}" stroke-width="6" stroke-linecap="round" stroke-dasharray=".1 8"/>`,
+  }[L.neck] || '';
+  const belt = {
+    belt: `<path d="M52 150h56v9H52z" fill="${L.beltC}" stroke="${OUT}" stroke-width="1.5"/><rect x="74" y="148" width="12" height="13" rx="2" fill="#e2bd55" stroke="${OUT}" stroke-width="1.5"/>`,
+    tools: `<path d="M52 150h56v9H52z" fill="${L.beltC}"/>` + part('M44 154h14v20q0 4-4 4h-6q-4 0-4-4z', L.beltC, 1.5) + part('M102 154h14v20q0 4-4 4h-6q-4 0-4-4z', L.beltC, 1.5),
+    apron: part('M58 118h44l6 62q-28 6-56 0z', L.beltC) + '<path d="M66 150h28v12H66z" fill="#0001"/>',
+  }[L.belt] || '';
+  const overalls = L.pantsK === 'overalls' && !dress ? part('M62 120h36v38H62z', pn, 1.5) + `<path d="M62 120l-6-18M98 120l6-18" stroke="${pn}" stroke-width="6" stroke-linecap="round"/><circle cx="66" cy="124" r="2.5" fill="#e2bd55"/><circle cx="94" cy="124" r="2.5" fill="#e2bd55"/>` : '';
+  const legs = shorts
+    ? (dress ? '' : part('M54 152h24l-1 34H55zM82 152h24l-1 34H83z', pn)) + limb('M66 182v32', sk, 15) + limb('M94 182v32', sk, 15)
+    : part('M54 152h25l-2 66H56zM81 152h25l-2 66H83z', pn) + '<path d="M80 160v20" stroke="#0002" stroke-width="2"/>';
+  const boots = L.bootsK === 'tall'
+    ? part('M54 190h24v32q0 6-6 6H50q-6 0-5-6q1-6 9-8z', bt) + part('M82 190h24v24q8 2 9 8q1 6-5 6H88q-6 0-6-6z', bt)
+    : part('M54 210h24v12q0 6-6 6H50q-7 0-6-6q1-8 10-12z', bt) + part('M82 210h24q9 4 10 12q1 6-6 6H88q-6 0-6-6z', bt);
+  const torso = dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
+  const pattern = L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
+  const sleeve = dress ? sk : sh;
+  return `<svg viewBox="0 0 160 240" aria-hidden="true">
+    <defs><linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#3a2010" stop-opacity=".2"/></linearGradient>
+      <radialGradient id="glow" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient></defs>
+    <ellipse cx="80" cy="118" rx="76" ry="112" fill="url(#glow)"/>
+    <ellipse cx="80" cy="230" rx="46" ry="7" fill="#3a2a1e" opacity=".16"/>
+    ${back}${legs}${boots}
+    ${limb('M56 112q-14 18-16 46', sleeve, 15)}${limb('M104 112q14 18 16 46', sleeve, 15)}
+    <circle cx="40" cy="164" r="${L.gloves ? 9 : 8}" fill="${hn}" stroke="${OUT}" stroke-width="2"/><circle cx="120" cy="164" r="${L.gloves ? 9 : 8}" fill="${hn}" stroke="${OUT}" stroke-width="2"/>
+    ${torso}${pattern}${overalls}${belt}
+    ${part('M71 88h18v16H71z', sk, 1.5)}
+    <circle cx="44" cy="66" r="8" fill="${sk}" stroke="${OUT}" stroke-width="2"/><circle cx="116" cy="66" r="8" fill="${sk}" stroke="${OUT}" stroke-width="2"/>
+    ${part('M80 26c22 0 36 16 36 38s-14 32-36 32-36-10-36-32 14-38 36-38z', sk)}
+    <ellipse cx="62" cy="76" rx="7" ry="4.5" fill="#ff7b6b" opacity=".35"/><ellipse cx="98" cy="76" rx="7" ry="4.5" fill="#ff7b6b" opacity=".35"/>
+    <ellipse cx="68" cy="65" rx="4.6" ry="6" fill="#2a2420"/><ellipse cx="92" cy="65" rx="4.6" ry="6" fill="#2a2420"/>
+    <circle cx="69.8" cy="62.6" r="1.8" fill="#fff"/><circle cx="93.8" cy="62.6" r="1.8" fill="#fff"/>
+    <path d="M62 54q6-4 11-1M87 53q5-3 11 1" stroke="${L.hair}" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+    <path d="M73 79q7 6 14 0" stroke="#8a4a3a" stroke-width="2.6" stroke-linecap="round" fill="none"/>
     ${hat}${neck}
-  </g></svg>`;
+  </svg>`;
 }
 function wslotCell(s) {
   const w = WEAR[S.wear[s]];

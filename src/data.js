@@ -27,6 +27,11 @@ export const CATS = [
 ];
 // редактор карты: что можно ставить на улице и какие бывают общественные участки
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
+// рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
+export const BAG_CAP = 30;
+export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 } };
+// что дают плодовые деревья и животные (для склада дома)
+export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата' };
 export const PUBLIC = { park: { name: 'Парк', icon: '🌳' }, square: { name: 'Сквер', icon: '⛲' }, garden: { name: 'Общий сад', icon: '🍎' } };
 export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 

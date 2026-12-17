@@ -234,7 +234,6 @@ function syncBubbles() {
       if (moving && moving.pi === i && moving.id === it.id) continue;
       const pr = progress(i, it); let icon = null, ring, small = false;
       if (pr >= 1 && (mine || canHelp)) { icon = d.bed ? CROPS[it.crop.k].icon : d.prod.icon; ring = mine ? '#5ea65a' : '#4a8ad0'; }
-      else if (mine && d.bed && pr < 0) { icon = '🌱'; ring = '#e0a33a'; small = true; }
       if (!icon) continue;
       const key = i + ':' + it.id; seen.add(key);
       let b = bubbles.get(key);
@@ -400,14 +399,14 @@ function finishJob() {
   if (j.kind === 'chop') {
     const t = forest.trees[j.tree], r = act.chop(j.tree);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater({ x: t.x, y: 2.2, z: t.z }, `🪵 +${r.n} <small>+${r.xp} ⭐</small>`, 'plant'); return;
+    UI.floater({ x: t.x, y: 2.2, z: t.z }, `🪵 +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant'); return;
   }
   const it = item(j.pi, j.id); if (!it) return;
   const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
   if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater(wp, `${r.icon} +${r.coins} 🪙 <small>+${r.xp} ⭐</small>`, isMine(j.pi) ? '' : 'help');
+    UI.floater(wp, r.store ? `${r.icon} +1 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${r.coins} 🪙 <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
   } else if (j.kind === 'sit') {
     if (!sitDown(H, j.pi, j.id, j.pose)) UI.toast('Все места заняты', 'bad');
   } else if (j.kind === 'plant') {

@@ -60,7 +60,7 @@ for (const e of W.extra) addPlot(e); // участки из редактора �
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
 W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; });
 const users = new Map(); // id → { id, login, admin, data, x, z, seen, last: {} }
-for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: JSON.parse(r.data), x: null, z: null, seen: 0, last: {} });
+for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: St.fixPlayer(JSON.parse(r.data)), x: null, z: null, seen: 0, last: {} });
 const nameOf = u => u.data.name || u.login;
 const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id, nameOf(u)]));
 
@@ -146,7 +146,7 @@ function sync(u, b) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['chop', 'sellLogs', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
+const ACTS = new Set(['chop', 'sellBag', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 // какие аргументы — номера участков

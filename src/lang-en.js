@@ -137,4 +137,14 @@ export default {
   'Только для админа': 'Admins only', 'Этот участок занят игроком': 'This plot belongs to a player', 'Нет такой правки': 'Unknown edit', 'Нет такого предмета': 'No such object',
   'Здесь участок не поместится': 'A plot won’t fit here', 'Здесь ставить нельзя: дорога или участок': 'Can’t place here: road or plot', 'Мешает другой предмет': 'Another object is in the way',
   'Слишком много предметов на улице': 'Too many objects on the street', 'Нечего убирать': 'Nothing to remove',
+  // рюкзак и склад дома
+  'Рюкзак': 'Backpack', 'Сюда герой складывает добытое: брёвна из леса, а потом камни и руду. Вмещает {} штук.': 'Your hero keeps gathered things here: logs from the forest, and later stone and ore. Holds {} items.',
+  'Занято {} из {}': '{} of {} used', 'Продать': 'Sell', 'Брёвна': 'Logs', 'Инвентарь': 'Inventory', 'Внешний вид': 'Appearance',
+  'Рубите деревья в лесу вокруг посёлка: с дерева 1–4 бревна, пень отрастает за 10 минут. Можно продать сразу или выложить в дом — нажмите на свой дом.': 'Chop trees in the forest around the village: 1–4 logs per tree, the stump regrows in 10 minutes. Sell them right away or store them at home — click your house.',
+  'Сюда попадает урожай с ваших грядок, деревьев и животных. Продавайте, когда удобно.': 'The harvest from your beds, trees and animals goes here. Sell whenever you like.',
+  '{} шт.': '{} pcs', 'Продать всё': 'Sell all', 'Пока пусто — соберите урожай.': 'Empty for now — go harvest.', 'Выложить из рюкзака': 'Unload backpack',
+  'Продано: {} × {}': 'Sold: {} × {}', 'Выложено в дом: {}': 'Stored at home: {}', 'Продано': 'Sold', 'Собрать в дом': 'Harvest to house',
+  'Нечего продать': 'Nothing to sell', 'Рюкзак пуст': 'Backpack is empty', 'Рюкзак полон — продайте брёвна или выложите их дома': 'Backpack is full — sell the logs or store them at home',
+  'Смородина': 'Currants', 'Яблоки': 'Apples', 'Вишня': 'Cherries', 'Груши': 'Pears', 'Яйца': 'Eggs', 'Мёд': 'Honey', 'Крольчата': 'Bunnies',
+  'Дом и рюкзак.': 'House and backpack.', 'Свой урожай попадает на склад дома: нажмите на дом, вкладка «Инвентарь» — там его можно продать. Брёвна герой несёт в рюкзаке (🎒 вверху), его можно продать или выложить в дом.': 'Your harvest goes to the house storage: click your house, “Inventory” tab — sell it there. Your hero carries logs in the backpack (🎒 at the top); sell them or store them at home.',
 };
