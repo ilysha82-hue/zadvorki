@@ -9,8 +9,8 @@ export function t(s, ...a) {
 export function setLang(l) { localStorage.setItem('zadvorki-lang', l); location.reload(); }
 document.documentElement.lang = LANG;
 
-// деньги: золотые и серебряные, 1 золотой = 100 серебряных; в игре всё считается в серебряных
-export const SILVER = 100;
+// деньги: золотые и серебряные, 1 золотой = 1000 серебряных; в игре всё считается в серебряных
+export const SILVER = 1000; // золото — крупные деньги: участки, дом, фонтан
 const grp = n => n.toLocaleString(LANG === 'en' ? 'en-US' : 'ru-RU');
 export function money(n) {
   n = Math.round(n); const neg = n < 0; n = Math.abs(n);
