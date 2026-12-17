@@ -91,7 +91,7 @@ export const ITEMS = {
   coop:       { name: 'Курятник', cat: 'animals', price: 400, lvl: 2, w: 2, d: 2, icon: '🐔', prod: { time: 360, coins: 60, xp: 7, icon: '🥚' }, h: 2, desc: 'Куры несут яйца каждые 6 минут.' },
   hive:       { name: 'Улей', cat: 'animals', price: 300, lvl: 4, w: 1, d: 1, icon: '🐝', prod: { time: 900, coins: 96, xp: 11, icon: '🍯' }, boost: { r: 5, tree: 1.2 }, h: 1.5, desc: 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.' },
   sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 3, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
-  winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 3, d: 3, icon: '🍷', unique: true, prod: { time: 1800, coins: 320, xp: 26, icon: '🍷' }, h: 3.2, desc: 'Делает вино раз в 30 минут.' },
+  winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 3, d: 3, icon: '🍷', unique: true, prod: { time: 1800, coins: 1100, xp: 30, icon: '🍷', need: { k: 'grape', n: 2 } }, h: 3.2, desc: 'Из 2 гроздей винограда делает вино за 30 минут.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
 
   flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },

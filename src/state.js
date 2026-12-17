@@ -125,7 +125,7 @@ export function growTime(i, it) { // секунды
 export function progress(i, it) {
   const d = def(it), T = growTime(i, it) * 1000;
   if (d.bed) return it.crop ? Math.min(1, (now() - it.crop.t) / T) : -1;
-  if (d.prod) return Math.min(1, (now() - it.t) / T);
+  if (d.prod) return d.prod.need && !it.load ? -1 : Math.min(1, (now() - it.t) / T); // винодельня без винограда стоит
   return -1;
 }
 export const ready = (i, it) => progress(i, it) >= 1;
@@ -197,6 +197,21 @@ export const act = {
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+  },
+  // загрузить сырьё в постройку (винодельня ← виноград): берём со склада дома, потом из рюкзака
+  load(i, id) {
+    if (!int(i, id)) return 'Нельзя';
+    const it = item(i, id), need = it && def(it).prod?.need;
+    if (!need || S.plots[i].owner !== 'me') return 'Нельзя';
+    if (it.load) return 'Уже загружено';
+    const have = a => a.reduce((s, x) => s + (x && x.k === need.k ? x.n : 0), 0);
+    if (have(S.store) + have(S.bag) < need.n) return t('Нужно {} × {}', need.n, t(CROPS[need.k]?.name || need.k));
+    let left = need.n;
+    for (const a of [S.store, S.bag]) for (let j = 0; j < a.length && left; j++) {
+      const x = a[j]; if (!x || x.k !== need.k) continue;
+      const take = Math.min(left, x.n); x.c -= Math.round(x.c * take / x.n); x.n -= take; left -= take; if (!x.n) a[j] = null;
+    }
+    it.load = 1; it.t = now(); emit('change'); save(); return null;
   },
   // купить в магазине n штук товара k — в рюкзак
   buy(k, n) {
@@ -343,7 +358,7 @@ export const act = {
     } else bump('harvest');
 
     // сосед сразу пересаживает ту же культуру
-    if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else it.t = now();
+    if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else { it.t = now(); if (def(it).prod.need) it.load = 0; } // винодельню — загрузить снова
     if (owner === 'me') { addTo(S.store, key, 1, v.coins); gain(0, v.xp); v.store = true; } // свой урожай — на склад дома
     else gain(v.coins, v.xp);
     done();
@@ -405,7 +420,7 @@ export function npcTick() {
       if (d.bed && !it.crop) { it.crop = { k: fresh_crop(n), t: now() }; changed = true; }
       const t0 = d.bed ? it.crop?.t : it.t;
       if (T && t0 != null && now() - t0 > T * 2.2 && Math.random() < .25) {
-        if (d.bed) it.crop = { k: fresh_crop(n), t: now() }; else it.t = now();
+        if (d.bed) it.crop = { k: fresh_crop(n), t: now() }; else { it.t = now(); it.load = 1; }
         changed = true;
       }
     }

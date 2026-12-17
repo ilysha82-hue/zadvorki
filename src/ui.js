@@ -309,6 +309,9 @@ function render() {
       } else if (pr >= 0) {
         h += `<div class="state">${t('{}: поспеет через {}', what, fmt(timeLeft(pi, it)))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
         if (mine) h += `<div class="ab">${t('Выручка:')} ${coin(harvestValue(pi, it).coins)}</div>`;
+      } else if (mine && d.prod?.need) { // винодельня ждёт сырья
+        const nd = d.prod.need, c = CROPS[nd.k], have = [...S.store, ...S.bag].reduce((s, x) => s + (x && x.k === nd.k ? x.n : 0), 0);
+        h += `<div class="state">${t('Нужно {} × {}', nd.n, c.icon + ' ' + t(c.name))} · ${t('есть {}', have)}</div><button data-a="load" ${have < nd.n ? 'disabled' : ''}>${c.icon} ${t('Загрузить')} ${nd.n} → ${d.prod.icon} ≈ ${coin(harvestValue(pi, it).coins)}</button>`;
       } else if (mine) h += `<div class="state">${t('Грядка пустая')}</div><button data-a="seed">${t('Посадить…')}</button>`;
     } else if (d.uyut) h += `<div class="state">${t('Уют')} +${d.uyut}</div>`;
     if (d.type === 'shed' || it.type === 'shed') h += mine ? `<button data-a="all">🧺 ${t('Собрать всё поспевшее')}</button>` : '';
@@ -354,6 +357,7 @@ function onPanel(e) {
   if (a === 'unload') { const n = bagCount(), r = act.unload(); if (!r) toast(t('Выложено в дом: {}', n)); return err(r); }
   if (a === 'sellstore') { const r = act.sellStore(); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
   if (a === 'htab') { htab = v; return render(); }
+  if (a === 'load') return err(act.load(pi, id));
   if (a === 'stab') { stab = v; isel = null; return render(); }
   if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
   if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }

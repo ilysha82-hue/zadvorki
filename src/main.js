@@ -240,6 +240,7 @@ function syncBubbles() {
       if (moving && moving.pi === i && moving.id === it.id) continue;
       const pr = progress(i, it); let icon = null, ring, small = false;
       if (pr >= 1 && (mine || canHelp)) { icon = d.bed ? CROPS[it.crop.k].icon : d.prod.icon; ring = mine ? '#5ea65a' : '#4a8ad0'; }
+      else if (mine && pr < 0 && d.prod?.need) { icon = CROPS[d.prod.need.k].icon; ring = '#d49a2a'; small = true; } // винодельня ждёт винограда
       if (!icon) continue;
       const key = i + ':' + it.id; seen.add(key);
       let b = bubbles.get(key);
