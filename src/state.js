@@ -13,6 +13,7 @@ export const now = () => Date.now() + net.skew;
 export const TREES = 520; // деревьев в лесу вокруг посёлка (world.js)
 // дубы за поперечными улицами — номера в общем списке зелени world.js; их тоже можно рубить (кусты — нет)
 export const TOWN_OAKS = [588, 619];
+export const chopsFor = i => 1 + ((Math.imul(i + 1, 2654435761) >>> 0) % 3); // подходов до падения дерева
 export const choppable = i => Number.isInteger(i) && ((i >= 0 && i < TREES) || (i >= TOWN_OAKS[0] && i < TOWN_OAKS[1]));
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const int = (...a) => a.every(Number.isInteger);
@@ -43,7 +44,7 @@ export function grow(s) {
   return s;
 }
 // новый игрок: деньги, одежда и стартовый двор на участке pi
-export const newPlayer = () => ({ v: 3, coins: 600, xp: 0, goal: 0, st: {}, helps: {}, bag: Array(BAG_SLOTS).fill(null), store: Array(STORE_SLOTS).fill(null), wear: { ...START_WEAR }, owned: Object.values(START_WEAR) });
+export const newPlayer = () => ({ v: 3, coins: 600, xp: 0, goal: 0, st: {}, helps: {}, hits: {}, bag: Array(BAG_SLOTS).fill(null), store: Array(STORE_SLOTS).fill(null), wear: { ...START_WEAR }, owned: Object.values(START_WEAR) });
 export function starterPlot(s, pi, owner) {
   const p = s.plots[pi];
   Object.assign(p, { owner, fence: 'picket', closed: false, house: { ...START_HOUSE }, items: [] });
@@ -79,7 +80,7 @@ export function fixPlayer(s) {
   };
   const price = k => RES[k]?.price || 0;
   if (s.logs) { if (Array.isArray(s.bag)) s.bag = Object.fromEntries(s.bag.filter(Boolean).map(x => [x.k, x.n])); s.bag = { ...(s.bag || {}) }; s.bag.logs = (s.bag.logs || 0) + s.logs; }
-  delete s.logs;
+  delete s.logs; s.hits ??= {};
   s.bag = slots(s.bag, BAG_SLOTS, price); s.store = slots(s.store, STORE_SLOTS, price);
   return s;
 }
@@ -183,11 +184,14 @@ export const act = {
   // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
   chop(i) {
     if (!choppable(i)) return 'Нельзя';
+    S.hits ??= {};
     if (S.chop[i]) return 'Здесь уже пень';
     const room = BAG_CAP - bagCount(); if (room <= 0 || slotFor(S.bag, 'logs') < 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
-    const n = Math.min(room, 1 + Math.floor(Math.random() * 4));
-    S.chop[i] = now(); addTo(S.bag, 'logs', n, n * RES.logs.price); S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
-    emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3 };
+    // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
+    const n = Math.min(room, 1 + Math.floor(Math.random() * 3)), hits = (S.hits[i] || 0) + 1, felled = hits >= chopsFor(i);
+    if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
+    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
+    if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
   },
   // продать стопку из ячейки: box — 'bag' или 'store'
   sellSlot(b, i) {

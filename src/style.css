@@ -244,3 +244,10 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 #panel .rk.me { border-color: var(--ok); background: #f1fbe9; }
 #panel > .rk.me { margin-top: 8px; }
 @media (max-width: 760px) { #top #topb { padding: 3px 7px; font-size: 15px; flex: 0 0 auto; } }
+
+/* ---------- значки очереди дел над целями ---------- */
+.qm { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 2px; padding: 2px 7px 2px 5px; font-size: 18px; line-height: 1; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 12px; box-shadow: 0 3px 8px rgba(0, 0, 0, .2); }
+.qm::after { content: ''; position: absolute; left: 50%; bottom: -7px; margin-left: -5px; border: 5px solid transparent; border-top-color: var(--line); border-bottom: 0; }
+.qm b { font-size: 12px; color: var(--soft); }
+.qm.now { border-color: var(--ok); animation: qpulse 1s ease-in-out infinite; }
+@keyframes qpulse { 50% { transform-origin: center; filter: brightness(1.08); } }

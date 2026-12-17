@@ -13,6 +13,7 @@ import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLI
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
+import * as NAV from './nav.js';
 import * as UI from './ui.js';
 import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
@@ -389,22 +390,55 @@ const same = (j, k) => k.tree != null ? j.tree === k.tree : j.pi === k.pi && j.i
 const queued = k => (H.job && same(H.job, k)) || H.queue.some(j => same(j, k));
 // к дереву: по тротуарам до ближайшей точки, дальше напрямик; встаём в шаге от ствола
 function treeSpot(t) { const P = hero.root.position, d = Math.hypot(P.x - t.x, P.z - t.z) || 1; return { x: t.x + (P.x - t.x) / d * .9, z: t.z + (P.z - t.z) / d * .9 }; }
+// ---------- свободная ходьба героя (nav.js): что мешает пройти ----------
+const NO_BLOCK = new Set(['flowers', 'roses']), THIN = new Set(['lantern', 'scarecrow', 'gnome']);
+function obstacle(type, r, x, z, out) {
+  const d = ITEMS[type]; if (!d || d.path || NO_BLOCK.has(type)) return;
+  const [w, dd] = fp(type, r);
+  if (d.tree || type === 'birch' || type === 'spruce') return out.circles.push([x, z, .35]); // только ствол
+  if (type === 'bush' || type === 'berrybush') return out.circles.push([x, z, .3]);
+  if (THIN.has(type)) return out.circles.push([x, z, .2]);
+  const k = d.bed ? .35 : .12; // грядки и шпалеры ужаты — между соседними проход
+  out.rects.push([x - w / 2 + k, z - dd / 2 + k, x + w / 2 - k, z + dd / 2 - k]);
+}
+function navBuild(ignore) {
+  const out = { plots: [], rects: [], circles: [] }, P0 = hero.root.position, here = plotAt(P0.x, P0.z);
+  PLOTS.forEach((P, i) => {
+    const p = S.plots[i]; if (P.off || !p) return;
+    out.plots.push({ i, gateOpen: here === i || !(p.closed && !isMine(i)) });
+    for (const it of p.items || []) { if (ignore && ignore.pi === i && ignore.id === it.id) continue; if (moving && moving.pi === i && moving.id === it.id) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z); obstacle(it.type, it.r, w.x, w.z, out); }
+  });
+  for (const d of Object.values(S.decor || {})) obstacle(d.type, d.r, d.x, d.z, out);
+  for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
+  NAV.build(out);
+}
+// путь героя: к точке или к предмету (встать вплотную) или к дереву
+function heroPath(goal, hint, ignore) { navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+function itemGoal(pi, it) {
+  const c = itemPos(it), w = toWorld(pi, c.x, c.z), [fw, fd] = fp(it.type, it.r);
+  return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
+}
 function beginJob(j) {
   if (j.tree != null) {
     const t = forest.trees[j.tree]; if (!t || t.chopped) return;
-    const fp0 = plotAt(hero.root.position.x, hero.root.position.z), to = treeSpot(t);
-    H.job = j; H.path = route(hero.root.position, -1, null, null, to); return;
+    const path = heroPath((x, z) => Math.hypot(x - t.x, z - t.z) <= 1.3, t);
+    if (!path) return UI.toast('Не подойти — путь загорожен', 'bad');
+    H.job = j; H.path = path; return;
   }
   const it = item(j.pi, j.id); if (!it) return;
   if (blockedFor(hero.root.position, j.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
-  H.job = j; H.path = route(hero.root.position, j.pi, nearItem(it), it.id);
+  const g = itemGoal(j.pi, it), path = heroPath(g.ok, g.hint, j.kind === 'sit' ? null : null);
+  if (!path) return UI.toast('Не подойти — путь загорожен', 'bad');
+  H.job = j; H.path = path;
 }
 function finishJob() {
   const j = H.job; H.job = null;
   if (j.kind === 'chop') {
     const t = forest.trees[j.tree], r = act.chop(j.tree);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater({ x: t.x, y: 2.2, z: t.z }, `🪵 +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant'); return;
+    UI.floater({ x: t.x, y: 2.2, z: t.z }, `🪵 +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant');
+    if (!r.felled) H.queue.unshift(j); // дерево ещё стоит — следующий подход
+    return;
   }
   const it = item(j.pi, j.id); if (!it) return;
   const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
@@ -790,12 +824,9 @@ function onClick(e) {
     if (build && editable(pi)) return UI.open('plot', pi);
     if (!isMine(pi)) UI.open('plot', pi); else UI.close();
     if (blockedFor(hero.root.position, pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
-    walkTo(route(hero.root.position, pi, atCell(clampC(cellAt(pi, g.x, g.z)))));
-    return;
-  }
-  UI.close();
-  if (!onStreet(g.x, g.z)) return; // по газонам между заборами не ходим
-  walkTo(route(hero.root.position, -1, null, null, g));
+  } else UI.close();
+  // ходим куда угодно по земле: в обход заборов, реки и построек
+  const path = heroPath(g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
 }
 function walkTo(path) { standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; }
 function plantJob(pi, id, crop) { queueJob({ kind: 'plant', pi, id, crop }); }
@@ -836,7 +867,7 @@ el.addEventListener('pointermove', e => {
   }
   if (PL) { if (!PL.at) updateGhost(groundHit()); setHover(null); return; }
   if (EDIT || editMove) { editGhost(groundHit()); setHover(null); return; }
-  const hp = pickAt(); setHover(hp);
+  const hp = pickAt(); setHover(hp); el.style.cursor = hp ? 'pointer' : ''; // палец над тем, что можно нажать
   if (!build && !H.seat && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
 });
 el.addEventListener('pointerup', e => {
@@ -935,6 +966,24 @@ checkGoals();
 viewBounds(); chunksTick();
 syncAll();
 
+// значки над тем, что стоит в очереди дел героя: 🪓 рубить, 🧺 собрать, 🌱 посадить; номер — порядок
+const marks = new Map(), MARK = { chop: '🪓', harvest: '🧺', plant: '🌱' };
+function queueMarks() {
+  const seen = new Set();
+  [H.job, ...H.queue].forEach((j, n) => {
+    if (!j || !MARK[j.kind]) return;
+    let pos;
+    if (j.tree != null) { const t = forest.trees[j.tree]; if (!t || t.chopped) return; pos = { x: t.x, y: t.kind === 'fir' ? 4.6 : 3.8, z: t.z }; }
+    else { const it = item(j.pi, j.id); if (!it) return; const c = itemPos(it), w = toWorld(j.pi, c.x, c.z); pos = { x: w.x, y: (def(it).h || 1.2) + 1.1, z: w.z }; }
+    const k = j.tree != null ? 't' + j.tree : j.pi + ':' + j.id; seen.add(k);
+    let m = marks.get(k);
+    if (!m) { m = document.createElement('div'); m.className = 'qm'; document.getElementById('floaters').appendChild(m); marks.set(k, m); }
+    const html = `${MARK[j.kind]}<b>${n + (H.job ? 0 : 1) || ''}</b>`; if (m.dataset.h !== html) { m.innerHTML = html; m.dataset.h = html; }
+    m.classList.toggle('now', j === H.job);
+    const p = project(pos.x, pos.y, pos.z); m.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -100%)`;
+  });
+  for (const [k, m] of marks) if (!seen.has(k)) { m.remove(); marks.delete(k); }
+}
 const project = (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(cam); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; };
 const clock = new THREE.Clock();
 let acc1 = 0, acc4 = 0, accC = 0;
@@ -953,9 +1002,9 @@ function frame() {
   if ((accC += dt) > .5) { accC = 0; chunksTick(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); });
-  UI.updateFloaters(dt, project);
+  UI.updateFloaters(dt, project); queueMarks();
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS };
