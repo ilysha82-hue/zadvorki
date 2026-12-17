@@ -61,6 +61,8 @@ W.chop ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
 let furnished = false;
+// v2 раскладок общественных участков (входы со всех сторон): один раз переставить заново
+if ((W.pubv || 1) < 2) { W.plots.forEach(p => { if (p.owner === 'town' && PUBLIC[p.pub?.kind]?.layout) p.items = []; }); W.pubv = 2; }
 W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; else if (p.owner === 'town' && St.furnish(W, i)) { furnished = true; console.log('furnished', i, p.pub?.kind); } }); // пустые общественные — наполнить по виду
 const users = new Map(); // id → { id, login, admin, data, x, z, seen, last: {} }
 for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: St.fixPlayer(JSON.parse(r.data)), x: null, z: null, seen: 0, last: {} });
@@ -160,9 +162,9 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
+const ACTS = new Set(['buy', 'chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+const GAP = { buy: 200, chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 // какие аргументы — номера участков
 const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0] };
 function doAct(u, a, args) {

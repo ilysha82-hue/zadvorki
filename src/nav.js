@@ -30,8 +30,14 @@ export function build(obs) {
   for (const b of [...BRIDGES].sort((a, c) => a - c)) { rect(x, z0, b - 1.15, z1); x = b + 1.15; }
   rect(x, z0, X0 + NX * CELL, z1);
   // заборы: периметр участка полосой в одну клетку, в калитке проём 2 м
-  for (const { i, gateOpen } of obs.plots) {
+  for (const { i, gateOpen, open4 } of obs.plots) {
     const P = PLOTS[i], L = P.x - PW / 2, R = P.x + PW / 2, T = P.z - PD / 2, B = P.z + PD / 2, w = .3;
+    if (open4) { // общественный: проходы посередине всех сторон
+      const g = .9;
+      for (const z of [T, B]) { rect(L - w, z - w, P.x - g, z + w); rect(P.x + g, z - w, R + w, z + w); }
+      for (const x of [L, R]) { rect(x - w, T - w, x + w, P.z - g); rect(x - w, P.z + g, x + w, B + w); }
+      continue;
+    }
     const gz = P.f > 0 ? B : T, other = P.f > 0 ? T : B;
     rect(L - w, other - w, R + w, other + w);
     rect(L - w, T - w, L + w, B + w); rect(R - w, T - w, R + w, B + w);

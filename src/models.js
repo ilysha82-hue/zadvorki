@@ -700,12 +700,16 @@ export function carousel() {
 }
 
 // ---------- ограды ----------
-export function fence(style) {
-  return make('fence|' + style, () => {
+// open4 — общественный участок: проходы посередине всех четырёх сторон
+export function fence(style, open4) {
+  return make('fence|' + style + (open4 ? '|4' : ''), () => {
     const [k, w] = kits();
-    const hw = PW / 2 - .1, hd = PD / 2 - .1, gate = .6;
+    const hw = PW / 2 - .1, hd = PD / 2 - .1, gate = open4 ? .95 : .6;
     // отрезки: [x1, z1, x2, z2]
-    const segs = [[-hw, -hd, hw, -hd], [-hw, -hd, -hw, hd], [hw, -hd, hw, hd], [-hw, hd, -gate, hd], [gate, hd, hw, hd]];
+    const segs = open4
+      ? [[-hw, -hd, -gate, -hd], [gate, -hd, hw, -hd], [-hw, -hd, -hw, -gate], [-hw, gate, -hw, hd], [hw, -hd, hw, -gate], [hw, gate, hw, hd], [-hw, hd, -gate, hd], [gate, hd, hw, hd]]
+      : [[-hw, -hd, hw, -hd], [-hw, -hd, -hw, hd], [hw, -hd, hw, hd], [-hw, hd, -gate, hd], [gate, hd, hw, hd]];
+    const gaps = open4 ? [[0, hd, 1], [0, -hd, 1], [-hw, 0, 0], [hw, 0, 0]] : [[0, hd, 1]]; // центр проёма и ось (1 — вдоль x)
     const wood = style === 'white' ? '#f4f1ea' : '#d9a66c', post = style === 'white' ? '#fbfaf6' : '#c48b55';
     for (const [x1, z1, x2, z2] of segs) {
       const len = Math.hypot(x2 - x1, z2 - z1), cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, along = z1 === z2;
@@ -751,12 +755,14 @@ export function fence(style) {
       }
     }
     // столбы калитки
-    for (const s of [-1, 1]) {
-      if (style === 'iron') { k.box(.34, 1.4, .34, '#a8553a', s * (gate + .1), .7, hd, 0, 0, 0, .02); k.box(.42, .1, .42, '#d8cfc0', s * (gate + .1), 1.43, hd, 0, 0, 0, .02); k.ball(.13, '#d8cfc0', s * (gate + .1), 1.58, hd, 1, 1, 1, 7); continue; }
-      if (style === 'chain' || style === 'shrub') { k.cyl(.09, .1, .8, style === 'chain' ? '#f1ede4' : '#c48b55', s * (gate + .02), .4, hd, 0, 0, 0, 8); k.ball(.1, style === 'chain' ? '#3a4045' : '#e8d3a8', s * (gate + .02), .84, hd, 1, 1, 1, 7); continue; }
-      if (style === 'kids') { k.cyl(.1, .1, 1.3, s < 0 ? '#e0503a' : '#4a8ad0', s * (gate + .02), .65, hd, 0, 0, 0, 10); k.ball(.16, '#f2b632', s * (gate + .02), 1.38, hd, 1, 1, 1, 8); continue; }
-      k.box(.18, 1.0, .18, style === 'stone' ? '#c7c0b1' : style === 'hedge' ? '#c48b55' : post, s * (gate + .02), .5, hd, 0, 0, 0, .03);
-      k.ball(.08, style === 'stone' ? '#ddd7cb' : '#e8d3a8', s * (gate + .02), 1.05, hd, 1, 1, 1, 7);
+    for (const [gx, gz, ax] of gaps) for (const s of [-1, 1]) {
+      const P = (o) => [gx + (ax ? s * (gate + o) : 0), gz + (ax ? 0 : s * (gate + o))]; // столб у края проёма
+      if (style === 'iron') { const [x, z] = P(.1); k.box(.34, 1.4, .34, '#a8553a', x, .7, z, 0, 0, 0, .02); k.box(.42, .1, .42, '#d8cfc0', x, 1.43, z, 0, 0, 0, .02); k.ball(.13, '#d8cfc0', x, 1.58, z, 1, 1, 1, 7); continue; }
+      const [x, z] = P(.02);
+      if (style === 'chain' || style === 'shrub') { k.cyl(.09, .1, .8, style === 'chain' ? '#f1ede4' : '#c48b55', x, .4, z, 0, 0, 0, 8); k.ball(.1, style === 'chain' ? '#3a4045' : '#e8d3a8', x, .84, z, 1, 1, 1, 7); continue; }
+      if (style === 'kids') { k.cyl(.1, .1, 1.3, s < 0 ? '#e0503a' : '#4a8ad0', x, .65, z, 0, 0, 0, 10); k.ball(.16, '#f2b632', x, 1.38, z, 1, 1, 1, 8); continue; }
+      k.box(.18, 1.0, .18, style === 'stone' ? '#c7c0b1' : style === 'hedge' ? '#c48b55' : post, x, .5, z, 0, 0, 0, .03);
+      k.ball(.08, style === 'stone' ? '#ddd7cb' : '#e8d3a8', x, 1.05, z, 1, 1, 1, 7);
     }
     return [[k, matSolid], [w, matWind]];
   });
@@ -764,9 +770,9 @@ export function fence(style) {
 
 // створки калитки на петлях: {root, leaves:[левая, правая]}; поворот створки 0 — закрыта, ~1.4 — открыта внутрь
 export const GATE_HALF = .6;
-export function gate(style) {
+export function gate(style, noLeaves) {
   const root = new THREE.Group(), hd = PD / 2 - .1, g = GATE_HALF;
-  const gc = style === 'stone' || style === 'iron' ? '#2f3438' : style === 'white' ? '#f4f1ea' : '#c48b55', open = ['chain', 'kids', 'shrub'].includes(style); // у сквера, площадки и магазина вход без створок
+  const gc = style === 'stone' || style === 'iron' ? '#2f3438' : style === 'white' ? '#f4f1ea' : '#c48b55', open = noLeaves || ['chain', 'kids', 'shrub'].includes(style); // у сквера, площадки и магазина вход без створок
   const leaves = [-1, 1].map(s => {
     const piv = new THREE.Group(); piv.position.set(s * g, 0, hd); root.add(piv);
     const leaf = make('gleaf|' + style, () => {

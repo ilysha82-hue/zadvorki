@@ -150,11 +150,12 @@ function previewHouse(i, h) { if (h && Object.keys(h).length) houseTry[i] = h; e
 function syncPlot(i) {
   const P = S.plots[i], v = views[i]; if (!v || !P) return;
   const style = fenceTry[i] || (P.owner === 'town' && PUBLIC[P.pub?.kind]?.fence) || P.fence; // у общественных — своя оградка
-  if (v.fenceKey !== style) {
+  const pub = P.owner === 'town', fk = style + (pub ? '|4' : '');
+  if (v.fenceKey !== fk) {
     if (v.fence) v.g.remove(v.fence, v.gate.root);
-    v.fence = M.fence(style); v.gate = M.gate(style); tag(v.gate.root, { gate: i });
+    v.fence = M.fence(style, pub); v.gate = M.gate(style, pub); tag(v.gate.root, { gate: i });
     const a = P.closed ? 0 : 1.35; v.gate.leaves[0].rotation.y = a; v.gate.leaves[1].rotation.y = -a;
-    v.g.add(v.fence, v.gate.root); v.fenceKey = style;
+    v.g.add(v.fence, v.gate.root); v.fenceKey = fk;
   }
   v.lawn.material.color.set(P.owner === 'me' ? LAWN.me : P.owner === 'town' ? LAWN.pub : P.owner ? LAWN.npc : LAWN.none);
   const sk = P.owner ? P.owner + (neighbor(i)?.name || '') : 'sale' + myPlots().length;
@@ -405,7 +406,7 @@ function navBuild(ignore) {
   const out = { plots: [], rects: [], circles: [] }, P0 = hero.root.position, here = plotAt(P0.x, P0.z);
   PLOTS.forEach((P, i) => {
     const p = S.plots[i]; if (P.off || !p) return;
-    out.plots.push({ i, gateOpen: here === i || !(p.closed && !isMine(i)) });
+    out.plots.push({ i, gateOpen: here === i || !(p.closed && !isMine(i)), open4: p.owner === 'town' });
     for (const it of p.items || []) { if (ignore && ignore.pi === i && ignore.id === it.id) continue; if (moving && moving.pi === i && moving.id === it.id) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z); obstacle(it.type, it.r, w.x, w.z, out); }
   });
   for (const d of Object.values(S.decor || {})) obstacle(d.type, d.r, d.x, d.z, out);
@@ -816,6 +817,7 @@ function onClick(e) {
       if (S.lastCrop && e.shiftKey) return plantJob(p.pi, p.id, S.lastCrop);
       return UI.open('seed', p.pi, p.id);
     }
+    if (it.type === 'store') return UI.open('shop', p.pi, p.id); // магазин: покупка и продажа
     return UI.open('item', p.pi, p.id);
   }
   if (!g) return;

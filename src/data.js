@@ -29,28 +29,43 @@ export const CATS = [
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
 export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рюкзаке, ячеек в рюкзаке и на складе дома
-export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 } };
+// матчбокс — своя картинка (эмодзи спичек нет)
+const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
+export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 } };
 // что дают плодовые деревья и животные (для склада дома)
 export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
-const PATH5 = (type, z0) => Array.from({ length: 15 - z0 }, (_, k) => [type, 5, z0 + k]);
+// дорожки от входа к входу: крест через участок (11×15 клеток, входы посередине сторон); skip — клетки, где дорожки нет
+const CROSS = (type, skip = () => false) => {
+  const out = [];
+  for (let z = 0; z < 15; z++) if (!skip(5, z)) out.push([type, 5, z]);
+  for (let x = 0; x < 11; x++) if (x !== 5 && !skip(x, 7)) out.push([type, x, 7]);
+  return out;
+};
+const inBox = (x0, z0, x1, z1) => (x, z) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
 export const PUBLIC = {
   park: { name: 'Парк', icon: '🌳', fence: 'iron', layout: [
-    ['gazebo', 4, 1], ['pond', 0, 2], ['spruce', 9, 0], ['birch', 8, 4], ['birch', 0, 7], ['spruce', 8, 8], ['apple', 1, 11],
-    ['bench', 2, 9], ['bench', 7, 11], ['lantern', 4, 9], ['lantern', 6, 12], ['flowers', 3, 13], ['flowers', 7, 13], ['bush', 0, 14], ['bush', 10, 14], ...PATH5('path_gravel', 4)] },
+    ['gazebo', 1, 2], ['pond', 7, 2], ['spruce', 0, 0], ['spruce', 9, 0], ['birch', 3, 5], ['birch', 7, 9], ['apple', 1, 9],
+    ['bench', 6, 6], ['bench', 3, 8], ['bench', 3, 12], ['bench', 6, 12], ['lantern', 2, 6], ['lantern', 6, 8], ['lantern', 4, 11], ['lantern', 6, 11],
+    ['flowers', 0, 12], ['flowers', 10, 12], ['flowers', 9, 11], ['bush', 0, 14], ['bush', 10, 14], ['bush', 10, 5], ['bush', 0, 5], ...CROSS('path_gravel')] },
   square: { name: 'Сквер', icon: '⛲', fence: 'chain', layout: [
-    ['fountain', 4, 5], ['bench', 1, 5, 1], ['bench', 9, 5, 1], ['bench', 4, 2], ['roses', 3, 8], ['roses', 7, 8], ['roses', 3, 10], ['roses', 7, 10],
-    ['lantern', 2, 12], ['lantern', 8, 12], ['flowers', 0, 0], ['flowers', 10, 0], ['bush', 0, 14], ['bush', 10, 14], ['bush', 0, 9], ['bush', 10, 9], ...PATH5('path_stone', 7)] },
+    ['fountain', 4, 6], ['bench', 1, 4], ['bench', 8, 4], ['bench', 1, 10], ['bench', 8, 10], ['roses', 2, 2], ['roses', 8, 2], ['roses', 2, 12], ['roses', 8, 12],
+    ['lantern', 4, 4], ['lantern', 6, 10], ['flowers', 3, 0], ['flowers', 7, 0], ['flowers', 3, 14], ['flowers', 7, 14],
+    ['bush', 0, 0], ['bush', 10, 0], ['bush', 0, 14], ['bush', 10, 14],
+    ...CROSS('path_stone', inBox(3, 5, 6, 8)), ...[[3, 5], [3, 6], [3, 8], [6, 5], [6, 6], [6, 8], [4, 5], [5, 5], [4, 8], [5, 8], [3, 7], [6, 7]].map(([x, z]) => ['path_stone', x, z])] }, // дорожка вокруг фонтана
   playground: { name: 'Детская площадка', icon: '🛝', fence: 'kids', layout: [
-    ['slide', 1, 1], ['sandbox', 7, 1], ['swing', 1, 6], ['seesaw', 7, 6], ['carousel', 7, 9], ['bench', 1, 11], ['bench', 8, 12],
-    ['lantern', 3, 13], ['flowers', 0, 14], ['flowers', 10, 14], ['bush', 0, 4], ['bush', 10, 4], ...PATH5('path_brick', 10)] },
+    ['slide', 1, 1], ['sandbox', 7, 1], ['swing', 1, 4], ['seesaw', 7, 4], ['carousel', 7, 9], ['bench', 1, 9], ['bench', 1, 12], ['bench', 7, 13],
+    ['lantern', 4, 9], ['lantern', 6, 5], ['flowers', 0, 14], ['flowers', 10, 14], ['bush', 10, 0], ['bush', 0, 0], ...CROSS('path_brick')] },
   garden: { name: 'Общий сад', icon: '🍎', fence: 'white', layout: [
-    ['apple', 1, 1], ['cherry', 4, 1], ['pear', 8, 1], ['apple', 8, 5], ['cherry', 1, 5], ['pear', 4, 6],
-    ['berrybush', 1, 9], ['berrybush', 2, 9], ['berrybush', 8, 9], ['berrybush', 9, 9], ['hive', 0, 13], ['bench', 2, 11], ['bench', 7, 11], ...PATH5('path_gravel', 9)] },
+    ['apple', 0, 0], ['cherry', 2, 1], ['pear', 7, 0], ['apple', 7, 3], ['cherry', 0, 3], ['pear', 3, 4],
+    ['berrybush', 1, 9], ['berrybush', 2, 9], ['berrybush', 8, 9], ['berrybush', 9, 9], ['hive', 0, 13], ['bench', 2, 11], ['bench', 7, 11], ['flowers', 10, 13], ...CROSS('path_gravel')] },
   shop: { name: 'Магазин', icon: '🏪', fence: 'shrub', layout: [
-    ['store', 3, 2], ['bench', 1, 8], ['bench', 8, 8], ['lantern', 3, 8], ['lantern', 7, 8], ['flowers', 1, 3], ['flowers', 9, 3], ['roses', 2, 6], ['roses', 8, 6],
-    ['bush', 0, 0], ['bush', 10, 0], ['bush', 0, 13], ['bush', 10, 13], ...PATH5('path_stone', 6)] },
+    ['store', 3, 2], ['bench', 2, 9], ['bench', 7, 9], ['lantern', 4, 8], ['lantern', 6, 8], ['flowers', 3, 11], ['flowers', 7, 11], ['roses', 2, 12], ['roses', 8, 12],
+    ['bush', 0, 0], ['bush', 10, 0], ['bush', 0, 14], ['bush', 10, 14],
+    ...CROSS('path_stone', inBox(2, 0, 8, 6)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map(x => ['path_stone', x, 0]), ...[1, 2, 3, 4, 5, 6].flatMap(z => [['path_stone', 1, z], ['path_stone', 9, z]])] }, // дорожка вокруг магазина
 };
+// товары магазина: buy — цена за штуку в серебре
+export const SHOP = { matches: { buy: 15 } };
 export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 
 // w×d — клетки; prod — что даёт и как часто; uyut — уют (прибавка к доходу участка, %)

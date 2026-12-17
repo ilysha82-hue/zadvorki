@@ -3,7 +3,7 @@ import { itemIcon, cropIcon, img } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
-import { PUBLIC, DECOR_CATS, BAG_CAP, RES } from './data.js';
+import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
@@ -200,22 +200,22 @@ function topPanel() {
   if (d.place > d.list.length) h += `<div class="rk me"><b>${d.place}</b><span>${S.name || ME.login || ''}</span><em>${ttab === 'lvl' ? '⭐ ' + level().lvl : coin(S.coins)}</em></div>`;
   return h;
 }
-let htab = 'inv', isel = null; // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
+let htab = 'inv', stab = 'buy', isel = null; // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
 // сетка ячеек рюкзака или склада; ячейки можно перетаскивать, нажатие — выбрать
 function invGrid(b) {
   const a = b === 'bag' ? S.bag : S.store;
   return `<div class="inv ${b === 'store' ? 'big' : ''}">${a.map((x, i) => { if (!x) return `<div class="cell" data-b="${b}" data-i="${i}"></div>`; const g = goodsInfo(x.k), on = isel && isel.b === b && isel.i === i; return `<button class="cell f ${on ? 'on' : ''}" data-a="isel" data-b="${b}" data-i="${i}" title="${t(g.name)}"><span>${g.icon}</span><b>${x.n}</b></button>`; }).join('')}</div>`;
 }
 // кнопки для выбранной ячейки: продать, разделить, переложить в дом или в рюкзак
-function invBar(boxes) {
+function invBar(boxes, shop) {
   const x = isel && boxes.includes(isel.b) && (isel.b === 'bag' ? S.bag : S.store)[isel.i];
   if (!x) { isel = null; return ''; }
   const other = isel.b === 'bag' ? 'store' : 'bag';
-  return `<div class="row ibar"><button data-a="isell" class="ok" title="${t('Продать')}">${goodsInfo(x.k).icon} +${coin(x.c)}</button>${x.n > 1 ? `<button data-a="isplit" title="${t('Разделить')}">✂ ½</button>` : ''}<button data-a="imove" title="${other === 'store' ? t('В дом') : t('В рюкзак')}">${other === 'store' ? '🎒 → 🏠' : '🏠 → 🎒'}</button></div>`;
+  return `<div class="row ibar"><button data-a="isell" class="ok" title="${t('Продать')}">${goodsInfo(x.k).icon} +${coin(x.c)}</button>${x.n > 1 ? `<button data-a="isplit" title="${t('Разделить')}">✂ ½</button>` : ''}${shop ? '' : `<button data-a="imove" title="${other === 'store' ? t('В дом') : t('В рюкзак')}">${other === 'store' ? '🎒 → 🏠' : '🏠 → 🎒'}</button>`}</div>`;
 }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
@@ -235,6 +235,11 @@ function render() {
   else if (kind === 'bag') {
     const bn = bagCount();
     h += `<h2>🎒 ${bn}/${BAG_CAP}</h2><div class="pb bagbar"><div style="width:${bn / BAG_CAP * 100}%"></div></div>${invGrid('bag')}${invBar(['bag'])}`;
+  }
+  else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
+    h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
+    if (stab === 'buy') h += `<div class="goods">${Object.entries(SHOP).map(([k, s]) => { const g = goodsInfo(k); return `<div class="good"><span class="gic">${g.icon}</span><b>${t(g.name)}</b><em>${coin(s.buy)}</em><span class="gbt">${[1, 5, 10].map(n => `<button data-a="sbuy" data-v="${k}" data-n="${n}" ${S.coins < s.buy * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div><div class="ab">🎒 ${bagCount()}/${BAG_CAP}</div>`;
+    else { const bn = bagCount(), tot = S.bag.reduce((a, x) => a + (x ? x.c : 0), 0); h += `${invGrid('bag')}${invBar(['bag'], true)}${bn ? `<div class="row"><button data-a="sellbag" class="ok">${t('Продать всё')} · +${coin(tot)}</button></div>` : ''}`; }
   }
   else if (kind === 'decor') {
     const d = S.decor[ex], D = ITEMS[d.type];
@@ -349,6 +354,9 @@ function onPanel(e) {
   if (a === 'unload') { const n = bagCount(), r = act.unload(); if (!r) toast(t('Выложено в дом: {}', n)); return err(r); }
   if (a === 'sellstore') { const r = act.sellStore(); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
   if (a === 'htab') { htab = v; return render(); }
+  if (a === 'stab') { stab = v; isel = null; return render(); }
+  if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
+  if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }
   if (a === 'ttab') { ttab = v; return render(); }
 
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }

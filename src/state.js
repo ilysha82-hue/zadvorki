@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
+import { SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -197,6 +197,15 @@ export const act = {
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+  },
+  // купить в магазине n штук товара k — в рюкзак
+  buy(k, n) {
+    const g = own(SHOP, k) && SHOP[k]; n = Math.floor(+n);
+    if (!g || !(n >= 1 && n <= BAG_CAP)) return 'Нельзя';
+    const cost = g.buy * n;
+    if (S.coins < cost) return 'Не хватает монет';
+    if (bagCount() + n > BAG_CAP || slotFor(S.bag, k) < 0) return 'Рюкзак полон';
+    S.coins -= cost; addTo(S.bag, k, n, n * RES[k].price); emit('change'); save(); return { n, cost };
   },
   // продать стопку из ячейки: box — 'bag' или 'store'
   sellSlot(b, i) {

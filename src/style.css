@@ -251,3 +251,16 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 .qm b { font-size: 12px; color: var(--soft); }
 .qm.now { border-color: var(--ok); animation: qpulse 1s ease-in-out infinite; }
 @keyframes qpulse { 50% { transform-origin: center; filter: brightness(1.08); } }
+
+/* ---------- магазин ---------- */
+.gi { width: 1.25em; height: 1.25em; vertical-align: middle; display: inline-block; }
+.cell .gi { width: 30px; height: 30px; }
+.goods { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 6px; }
+.good { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: #fffaf0; border: 2px solid var(--line); border-radius: 14px; }
+.good .gic { width: 44px; height: 44px; display: grid; place-items: center; font-size: 30px; background: #f3ead6; border-radius: 10px; }
+.good .gic .gi { width: 36px; height: 36px; }
+.good b { flex: 1; font-size: 15px; }
+.good em { font-style: normal; font-weight: 800; }
+.good .gbt { display: flex; gap: 4px; }
+.good .gbt button { min-width: 42px; padding: 6px 8px; }
+.good .gbt button:disabled { opacity: .45; }
