@@ -4,7 +4,7 @@
 import { PLOTS, PW, PD, RIVER, BRIDGES } from './layout.js';
 
 export const CELL = .5;
-const X0 = -170, Z0 = -140, NX = 680, NZ = 580; // покрытие: x −170…170, z −140…150
+let X0 = -170, Z0 = -140; const NX = 680, NZ = 580; // покрытие: x −170…170, z −140…150 (внутри дома — своя область)
 const grid = new Uint8Array(NX * NZ);
 const ix = x => Math.floor((x - X0) / CELL), iz = z => Math.floor((z - Z0) / CELL);
 const cx = i => X0 + (i + .5) * CELL, cz = j => Z0 + (j + .5) * CELL;
@@ -22,8 +22,15 @@ function circle(x, z, r) {
 }
 
 // obs: { plots: [{ i, gateOpen }], rects: [[x0,z0,x1,z1]], circles: [[x,z,r]] }
+// внутри дома: всё закрыто, кроме комнаты [x0, z0, x1, z1]; rects — мебель
+export function buildRoom(b, rects) {
+  X0 = b[0] - 2; Z0 = b[1] - 2; grid.fill(1);
+  const a = ix(b[0] + .3), c = ix(b[2] - .3), d = iz(b[1] + .3), e = iz(b[3]);
+  for (let j = d; j <= e; j++) grid.fill(0, j * NX + a, j * NX + c + 1);
+  for (const r of rects) rect(...r);
+}
 export function build(obs) {
-  grid.fill(0);
+  X0 = -170; Z0 = -140; grid.fill(0);
   // река: от берега до берега, кроме мостиков
   const z0 = RIVER.z0 + .2, z1 = RIVER.z1 - .2;
   let x = X0;

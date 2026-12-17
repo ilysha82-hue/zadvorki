@@ -14,6 +14,7 @@ import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos,
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
+import * as ROOM from './interior.js';
 import * as UI from './ui.js';
 import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
@@ -190,6 +191,7 @@ const syncAll = () => { views.forEach((v, i) => syncPlot(i)); syncDecor(); syncB
 const LOAD_R = 70, KEEP_R = 100; // ближе LOAD_R — подгрузить, дальше KEEP_R — выгрузить
 let near = new Set();
 function chunksTick() {
+  if (IN) return; // дома посёлок не трогаем
   const x = cur.tx, z = cur.tz, keep = new Set(chunksNear(x, z, KEEP_R));
   const next = new Set(chunksNear(x, z, LOAD_R)); for (const c of near) if (keep.has(c)) next.add(c);
   near = next;
@@ -415,7 +417,28 @@ function navBuild(ignore) {
   NAV.build(out);
 }
 // путь героя: к точке или к предмету (встать вплотную) или к дереву
-function heroPath(goal, hint, ignore) { navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+function heroPath(goal, hint, ignore) { if (!IN) navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+// ---------- внутри дома ----------
+let IN = null; // { pi, room, back: {x, z}, view } — пока герой дома
+function enterHouse(pi) {
+  if (IN || !isMine(pi)) return;
+  const p = S.plots[pi], it = p.items.find(x => x.type === 'house'); if (!it) return;
+  standUp(H); H.queue.length = 0; H.job = null; H.path = [];
+  const room = ROOM.buildRoom(p.house?.level || 1, p.house || {});
+  scene.add(room.group);
+  IN = { pi, room, back: { x: hero.root.position.x, z: hero.root.position.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist } };
+  NAV.buildRoom(room.bounds, room.obs);
+  hero.root.position.set(room.door.x, 0, room.door.z); turn(hero.root, Math.PI, 1);
+  view.tx = cur.tx = ROOM.RX; view.tz = cur.tz = ROOM.RZ + .5; view.dist = cur.dist = Math.min(30, room.W * 2.05);
+  UI.close(); UI.inside(true); UI.toast('🏠 ' + tr('Вы дома'));
+}
+function leaveHouse() {
+  if (!IN) return;
+  scene.remove(IN.room.group); IN.room.group.traverse(o => o.geometry?.dispose());
+  hero.root.position.set(IN.back.x, 0, IN.back.z); H.path = []; H.queue.length = 0; H.job = null;
+  Object.assign(view, IN.view); Object.assign(cur, IN.view);
+  IN = null; UI.inside(false); chunksTick();
+}
 function itemGoal(pi, it) {
   const c = itemPos(it), w = toWorld(pi, c.x, c.z), [fw, fd] = fp(it.type, it.r);
   return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
@@ -435,6 +458,7 @@ function beginJob(j) {
 }
 function finishJob() {
   const j = H.job; H.job = null;
+  if (j.kind === 'enter') return enterHouse(j.pi);
   if (j.kind === 'chop') {
     const t = forest.trees[j.tree], r = act.chop(j.tree);
     if (typeof r === 'string') return UI.toast(r, 'bad');
@@ -468,6 +492,7 @@ function heroTick(dt, t) {
     return;
   }
   if (stepWalker(H, dt, 4)) return;
+  if (H.exit) { H.exit = false; return leaveHouse(); } // дошёл до двери изнутри
   if (H.job && H.job.kind === 'chop') {
     const tr = forest.trees[H.job.tree]; if (!tr || tr.chopped) { H.job = null; return; }
     turn(hero.root, Math.atan2(tr.x - hero.root.position.x, tr.z - hero.root.position.z), 1);
@@ -479,7 +504,7 @@ function heroTick(dt, t) {
     // работать можно только вплотную: дошёл до края предмета или нет
     const [fw, fd] = fp(it.type, it.r), P = hero.root.position, gap = Math.hypot(Math.max(0, Math.abs(P.x - w.x) - fw / 2), Math.max(0, Math.abs(P.z - w.z) - fd / 2));
     if (gap > 1.25) { H.job = null; return UI.toast('Не подойти — путь загорожен', 'bad'); }
-    if (H.job.kind === 'sit') return finishJob();
+    if (H.job.kind === 'sit' || H.job.kind === 'enter') return finishJob();
     H.work = .6; return;
   }
   if (H.queue.length) return beginJob(H.queue.shift());
@@ -787,6 +812,13 @@ function onClick(e) {
     return;
   }
   if (editing()) return editClick();
+  if (IN) { // дома: ходим по комнате, к двери — выйти
+    const g = groundHit(); if (!g) return;
+    const d = IN.room.doorOut;
+    if (Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
+    const path = NAV.findPath(hero.root.position, g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
+    return;
+  }
   const p = pickAt(), g = groundHit();
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
@@ -831,7 +863,7 @@ function onClick(e) {
   // ходим куда угодно по земле: в обход заборов, реки и построек
   const path = heroPath(g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
 }
-function walkTo(path) { standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; }
+function walkTo(path) { standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; H.exit = false; }
 function plantJob(pi, id, crop) { queueJob({ kind: 'plant', pi, id, crop }); }
 let SEED = null;
 function setSeed(c) { SEED = c; UI.seedBar(c); }
@@ -884,7 +916,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
 function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
-const clampView = () => { view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
+const clampView = () => { if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(30, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
@@ -922,6 +954,8 @@ UI.init({
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
   edit: editApi,
   sit: goSit, seatInfo, previewFence, previewHouse,
+  enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
+  leave: () => { if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it));
@@ -946,7 +980,7 @@ bus.addEventListener('synced', () => {
 bus.addEventListener('neterror', e => UI.toast(e.detail, 'bad'));
 bus.addEventListener('plan', () => { rebuildWorld(); seenChop = new Set(Object.keys(S.chop).map(Number)); seenGone = new Set(Object.keys(S.gone).map(Number)); viewBounds(); chunksTick(); });
 const others = new Map(); // id → {p, path, walk, speed, wear, tag}
-NET.trackHero(() => ({ x: +hero.root.position.x.toFixed(2), z: +hero.root.position.z.toFixed(2) }));
+NET.trackHero(() => { const P = IN ? IN.back : hero.root.position; return { x: +P.x.toFixed(2), z: +P.z.toFixed(2) }; }); // дома — для других стоим у двери
 bus.addEventListener('players', () => {
   const live = new Set();
   for (const pl of NET.players) {

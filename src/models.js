@@ -611,6 +611,10 @@ export function path(kind) {
     const [k] = kits();
     if (kind === 'path_stone') for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(.44, .06, .44, rnd() > .5 ? '#d6d1c6' : '#c9c3b6', sx * .24, .03, sz * .24, 0, (rnd() - .5) * .08, 0, .04);
     else if (kind === 'path_gravel') { k.box(.98, .04, .98, '#d8c9a3', 0, .02, 0, 0, 0, 0, .02); for (let i = 0; i < 14; i++) k.ball(.04, rnd() > .5 ? '#bfae88' : '#e6dbbd', (rnd() - .5) * .8, .04, (rnd() - .5) * .8, 1.3, .5, 1, 4); }
+    else if (kind === 'path_wood') { for (let i = 0; i < 5; i++) k.box(.96, .07, .18, ['#b8854a', '#a8763f', '#c0905a'][Math.floor(rnd() * 3)], (rnd() - .5) * .04, .04, -.39 + i * .195, 0, (rnd() - .5) * .03, 0, .02); for (const x of [-.4, .4]) for (let i = 0; i < 5; i++) k.box(.03, .02, .03, '#5a4030', x, .08, -.39 + i * .195, 0, 0, 0, 0); }
+    else if (kind === 'path_cobble') { k.box(.98, .03, .98, '#6d6a66', 0, .015, 0, 0, 0, 0, .01); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) k.box(.21, .07, .21, ['#8f8c86', '#7d7a74', '#a19d95'][Math.floor(rnd() * 3)], -.36 + j * .24 + (i % 2) * .06 - .03, .04, -.36 + i * .24, 0, (rnd() - .5) * .2, 0, .05); }
+    else if (kind === 'path_hex') { k.box(.98, .03, .98, '#cfc6b4', 0, .015, 0, 0, 0, 0, .01); for (const [x, z] of [[-.25, -.29], [.25, -.29], [0, 0], [-.5, 0], [.5, 0], [-.25, .29], [.25, .29]]) k.cyl(.17, .17, .07, rnd() > .5 ? '#d9a77a' : '#c99366', x * .96, .04, z * .96 * 1.12, 0, Math.PI / 6, 0, 6); }
+    else if (kind === 'path_steps') { const n = 1 + Math.floor(rnd() * 2); for (let i = 0; i < n + 1; i++) k.cyl(.2 + rnd() * .08, .22 + rnd() * .08, .06, rnd() > .5 ? '#bdb8ae' : '#a9a49a', (rnd() - .5) * .45, .03, -.28 + i * .5 / n + (rnd() - .5) * .1, 0, rnd() * 3, 0, 7); }
     else for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) k.box(.44, .06, .2, rnd() > .5 ? '#b4583e' : '#c56a4a', (j - .5) * .48 + (i % 2) * .12 - .06, .03, -.36 + i * .24, 0, 0, 0, .02);
     return [[k, matSolid]];
   });
@@ -787,6 +791,22 @@ export function fence(style, open4) {
         bx(len, .95, .55, '#4f8f35', .48, .22);
         const n = Math.round(len / .7);
         for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => w.blob(.3, i % 2 ? '#5a9c3c' : '#4a8a32', x, .92, z, 1, .6, 1));
+      } else if (style === 'wattle') { // плетень: колья и переплетённые прутья
+        const n = Math.round(len / .45);
+        for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => { k.cyl(.035, .045, 1.0, '#7a5a3a', x, .5, z, 0, 0, 0, 5); });
+        for (let r = 0; r < 6; r++) { const y = .2 + r * .12; for (let i = 0; i < n; i++) { const o = ((i + r) % 2 ? .035 : -.035); at(len * (i + .5) / n, (x, z) => k.box(along ? len / n + .04 : .05, .05, along ? .05 : len / n + .04, r % 2 ? '#a8824e' : '#946f40', x + (along ? 0 : o), y, z + (along ? o : 0), 0, 0, 0, .02)); } }
+      } else if (style === 'ranch') { // жердевой забор: столбы и три жерди
+        for (const y of [.28, .55, .82]) bx(len, .09, .09, '#b88a56', y, .03);
+        const m = Math.max(1, Math.round(len / 2));
+        for (let i = 0; i <= m; i++) at(len * i / m, (x, z) => k.box(.16, 1.0, .16, '#8a5f38', x, .5, z, 0, 0, 0, .03));
+      } else if (style === 'brick') { // кирпичный низ, столбы с шапками, решётка
+        bx(len, .55, .3, '#b4583e', .27, .02);
+        for (let r = 0; r < 4; r++) for (let i = 0; i < len / .5; i++) at(i * .5 + (r % 2) * .25, (x, z) => k.box(along ? .02 : .32, .01, along ? .32 : .02, '#d8c8b0', x, .1 + r * .14, z, 0, 0, 0, 0));
+        bx(len + .04, .07, .36, '#d8cfc0', .58, .02);
+        const n = Math.round(len / .18); for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => k.box(.025, .55, .025, '#2f3438', x, .88, z, 0, 0, 0, 0));
+        bx(len, .04, .04, '#2f3438', 1.15, .01);
+        const m = Math.max(1, Math.round(len / 2.6));
+        for (let i = 0; i <= m; i++) at(len * i / m, (x, z) => { k.box(.38, 1.3, .38, '#a84f37', x, .65, z, 0, 0, 0, .02); k.box(.46, .09, .46, '#d8cfc0', x, 1.33, z, 0, 0, 0, .02); });
       } else if (style === 'iron') { // кованая ограда парка: прутья с пиками, кирпичные столбы
         const IR = '#2f3438';
         for (const y of [.12, .82]) bx(len, .05, .05, IR, y, .01);
@@ -818,6 +838,7 @@ export function fence(style, open4) {
     // столбы калитки
     for (const [gx, gz, ax] of gaps) for (const s of [-1, 1]) {
       const P = (o) => [gx + (ax ? s * (gate + o) : 0), gz + (ax ? 0 : s * (gate + o))]; // столб у края проёма
+      if (style === 'brick') { const [x, z] = P(.12); k.box(.4, 1.4, .4, '#a84f37', x, .7, z, 0, 0, 0, .02); k.box(.48, .1, .48, '#d8cfc0', x, 1.45, z, 0, 0, 0, .02); continue; }
       if (style === 'iron') { const [x, z] = P(.1); k.box(.34, 1.4, .34, '#a8553a', x, .7, z, 0, 0, 0, .02); k.box(.42, .1, .42, '#d8cfc0', x, 1.43, z, 0, 0, 0, .02); k.ball(.13, '#d8cfc0', x, 1.58, z, 1, 1, 1, 7); continue; }
       const [x, z] = P(.02);
       if (style === 'chain' || style === 'shrub') { k.cyl(.09, .1, .8, style === 'chain' ? '#f1ede4' : '#c48b55', x, .4, z, 0, 0, 0, 8); k.ball(.1, style === 'chain' ? '#3a4045' : '#e8d3a8', x, .84, z, 1, 1, 1, 7); continue; }
@@ -833,7 +854,7 @@ export function fence(style, open4) {
 export const GATE_HALF = .6;
 export function gate(style, noLeaves) {
   const root = new THREE.Group(), hd = PD / 2 - .1, g = GATE_HALF;
-  const gc = style === 'stone' || style === 'iron' ? '#2f3438' : style === 'white' ? '#f4f1ea' : '#c48b55', open = noLeaves || ['chain', 'kids', 'shrub'].includes(style); // у сквера, площадки и магазина вход без створок
+  const gc = style === 'stone' || style === 'iron' || style === 'brick' ? '#2f3438' : style === 'wattle' ? '#946f40' : style === 'ranch' ? '#b88a56' : style === 'white' ? '#f4f1ea' : '#c48b55', open = noLeaves || ['chain', 'kids', 'shrub'].includes(style); // у сквера, площадки и магазина вход без створок
   const leaves = [-1, 1].map(s => {
     const piv = new THREE.Group(); piv.position.set(s * g, 0, hd); root.add(piv);
     const leaf = make('gleaf|' + style, () => {

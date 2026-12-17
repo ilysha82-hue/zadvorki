@@ -115,6 +115,10 @@ export const ITEMS = {
 
   path_stone: { name: 'Плитка', cat: 'paths', price: 6, lvl: 1, w: 1, d: 1, icon: '⬜', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
   path_gravel:{ name: 'Гравий', cat: 'paths', price: 4, lvl: 1, w: 1, d: 1, icon: '🟨', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
+  path_wood:  { name: 'Настил', cat: 'paths', price: 7, lvl: 2, w: 1, d: 1, icon: '🟫', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
+  path_cobble:{ name: 'Брусчатка', cat: 'paths', price: 10, lvl: 4, w: 1, d: 1, icon: '⬛', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
+  path_hex:   { name: 'Шестигранная плитка', cat: 'paths', price: 12, lvl: 5, w: 1, d: 1, icon: '⬡', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
+  path_steps: { name: 'Камни в траве', cat: 'paths', price: 5, lvl: 1, w: 1, d: 1, icon: '🪨', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
   path_brick: { name: 'Кирпич', cat: 'paths', price: 8, lvl: 3, w: 1, d: 1, icon: '🟥', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
 };
 
@@ -123,6 +127,10 @@ export const FENCES = {
   white:  { name: 'Белый заборчик', price: 150 },
   hedge:  { name: 'Живая изгородь', price: 250 },
   stone:  { name: 'Каменная ограда', price: 450 },
+  wattle: { name: 'Плетень', price: 120 },
+  ranch:  { name: 'Жердевой забор', price: 200 },
+  brick:  { name: 'Кирпичный забор', price: 650 },
+  iron:   { name: 'Кованая ограда', price: 900 },
 };
 
 export const ROOF_TYPES = [['gable', 'Двускатная'], ['hip', 'Вальмовая']];

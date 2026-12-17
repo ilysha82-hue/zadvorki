@@ -216,6 +216,13 @@ function invBar(boxes, shop) {
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
 export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+// кнопка «Выйти» поверх экрана, пока герой дома
+export function inside(on) {
+  let b = $('#leave');
+  if (!b) { b = document.createElement('button'); b.id = 'leave'; b.onclick = () => A.leave(); document.body.appendChild(b); }
+  b.textContent = '🚪 ' + t('Выйти'); b.classList.toggle('hide', !on);
+}
+export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
@@ -275,6 +282,7 @@ function render() {
     const real = p.house, hs = htry && htry.pi === pi ? { ...real, ...htry.h } : real, L = real.level || 1, nx = HOUSE_LEVELS[L], town = isTown(pi), tab = town ? 'look' : htab;
     h += `<h2>${t(HOUSE_LEVELS[L - 1].name)}</h2>`;
     if (!town) h += `<div class="ptabs"><button data-a="htab" data-v="inv" class="${tab === 'inv' ? 'on' : ''}">📦 ${t('Инвентарь')}</button><button data-a="htab" data-v="look" class="${tab === 'look' ? 'on' : ''}">🎨 ${t('Внешний вид')}</button></div>`;
+    if (!town && isMine(pi)) h += `<div class="row"><button data-a="enter" class="ok">🚪 ${t('Войти в дом')}</button></div>`;
     if (tab === 'inv') {
       const total = storeTotal(), bn = bagCount();
       h += `<h3>🏠</h3>${invGrid('store')}<h3>🎒 ${bn}/${BAG_CAP}</h3>${invGrid('bag')}${invBar(['bag', 'store'])}`;
@@ -358,6 +366,7 @@ function onPanel(e) {
   if (a === 'sellstore') { const r = act.sellStore(); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
   if (a === 'htab') { htab = v; return render(); }
   if (a === 'load') return err(act.load(pi, id));
+  if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'stab') { stab = v; isel = null; return render(); }
   if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
   if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }
