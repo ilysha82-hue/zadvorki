@@ -16,7 +16,7 @@ globalThis.location = { search: '', reload() { } };
 globalThis.document = { documentElement: {} };
 const St = await import('../src/state.js');
 const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp } = await import('../src/layout.js');
-const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC } = await import('../src/data.js');
+const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, levelOf } = await import('../src/data.js');
 St.net.on = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -143,6 +143,17 @@ function sync(u, b) {
   out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
     .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear }));
   return out;
+}
+
+// ---------- рейтинг: по уровню и по деньгам (пересчёт не чаще раза в 15 секунд) ----------
+let topCache = null, topAt = 0;
+function top(u) {
+  if (!topCache || Date.now() - topAt > 15e3) {
+    const all = [...users.values()].map(o => ({ id: o.id, name: nameOf(o), lvl: levelOf(o.data.xp || 0).lvl, xp: o.data.xp || 0, coins: Math.floor(o.data.coins || 0) }));
+    topCache = { lvl: [...all].sort((a, b) => b.xp - a.xp || a.id - b.id), rich: [...all].sort((a, b) => b.coins - a.coins || a.id - b.id) }; topAt = Date.now();
+  }
+  const cut = list => ({ list: list.slice(0, 50).map(({ id, ...o }) => ({ ...o, me: id === u.id })), place: list.findIndex(o => o.id === u.id) + 1, total: list.length });
+  return { lvl: cut(topCache.lvl), rich: cut(topCache.rich) };
 }
 
 // ---------- действия игрока ----------
@@ -297,6 +308,7 @@ http.createServer(async (req, res) => {
     let r; try { r = admin(u, b); } catch (e) { console.error('admin', b.op, e.message); r = { error: 'Нельзя' }; }
     return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) });
   }
+  if (p === '/api/top') return send(res, 200, top(u));
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && Math.abs(b.z) < 300) { u.x = b.x; u.z = b.z; }
     return send(res, 200, sync(u, b));

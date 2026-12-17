@@ -540,7 +540,8 @@ export function kupel() {
     for (let i = 0; i < 6; i++) k.cyl(.016, .016, .42, '#d7e0e4', 0, 1.02 + i * .065, -.5 - i * .0065, 0, 0, Math.PI / 2, 6);
     for (const s of [-1, 1]) k.torus(.06, .012, CREAM, s * .07, 1.49, -.525, -.1, 0, s < 0 ? 0 : Math.PI, Math.PI);
     g.cyl(R - .03, R - .03, .02, '#4aa9c4', 0, Y + .52, 0, 0, 0, 0, 24);
-    for (let i = 0; i < 14; i++) { const a = i * TAU / 14 + .2, r = i % 2 ? .64 : .42, h = .2 + rnd() * .14; f.cone(.065 + rnd() * .025, h, i % 3 ? '#ff7a2a' : '#ffc21f', Math.sin(a) * r, .05 + h / 2, Math.cos(a) * r, 0, 0, 0, 6); }
+    // под чаном — тлеющие угли; живые языки пламени добавляет flames() и двигает main.js
+    for (let i = 0; i < 12; i++) { const a = i * TAU / 12 + .2, r = i % 2 ? .6 : .38; f.ball(.06 + rnd() * .03, i % 3 ? '#ff5a1e' : '#ffb21f', Math.sin(a) * r, .05, Math.cos(a) * r, 1, .55, 1, 6); }
     for (let i = 0; i < 6; i++) { const a = i * 2.4; st.ball(.07 + i * .012, '#ffffff', Math.sin(a) * .42, Y + .62 + i * .1, Math.cos(a) * .42, 1, 1, 1, 7); }
     return [[k, matSolid], [f, matFire], [g, matWater], [st, matSteam]];
   });
@@ -736,4 +737,27 @@ export function treeKit(k, x, z, kind, s = 1) {
     for (let i = 0; i < 6; i++) { const a = i * 1.1; k.blob((.36 - i * .02) * s, ['#8bb04a', '#9cbf52', '#7da544'][i % 3], Math.cos(a) * .26 * s, (1.15 + i * .18) * s, Math.sin(a) * .26 * s, 1, 1.15, 1); }
   } else { k.cyl(.09 * s, .15 * s, .9 * s, '#7a5232', 0, .45 * s, 0); for (let i = 0; i < 6; i++) { const a = i * 1.05; k.blob((.48 - (i > 4) * .06) * s, ['#4f8f3f', '#5d9d47', '#468338'][i % 3], Math.cos(a) * .36 * s * (i < 5), (1.15 + (i % 2) * .25 + (i > 4) * .42) * s, Math.sin(a) * .36 * s * (i < 5)); } }
   k.off = [0, 0, 0];
+}
+
+// живые языки пламени под купелью: группа конусов, main.js качает их каждый кадр (userData.fl)
+const flameGeo = new THREE.ConeGeometry(1, 1, 7); flameGeo.translate(0, .5, 0);
+const flameMats = ['#ffd23a', '#ff9a26', '#ff6a1a'].map(c => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: .9, depthWrite: false, blending: THREE.AdditiveBlending }));
+const sparkGeo = new THREE.OctahedronGeometry(.025);
+export function flames() {
+  const g = new THREE.Group(), fl = [];
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI * 2 / 16 + (i % 2) * .2, r = i % 2 ? .6 : .4, m = new THREE.Mesh(flameGeo, flameMats[i % 3]);
+    m.position.set(Math.sin(a) * r, .04, Math.cos(a) * r); m.castShadow = false; m.renderOrder = 2;
+    fl.push({ m, ph: i * 1.7, sp: 7 + (i % 5), w: .085 + (i % 3) * .02, h: .3 + (i % 4) * .07 }); g.add(m);
+  }
+  for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(sparkGeo, flameMats[0]); fl.push({ m, ph: i / 8, spark: true, a: i * 2.4, r: .3 + (i % 3) * .15 }); g.add(m); }
+  g.userData.fl = fl; return g;
+}
+export function animFlames(g, t) {
+  for (const f of g.userData.fl) {
+    if (f.spark) { const k = (t * .7 + f.ph) % 1; f.m.position.set(Math.sin(f.a + k * 2) * f.r, .1 + k * .45, Math.cos(f.a + k * 2) * f.r); f.m.scale.setScalar(1 - k); continue; }
+    const s = .65 + .35 * Math.sin(t * f.sp + f.ph) + .15 * Math.sin(t * 17 + f.ph * 3);
+    f.m.scale.set(f.w * (1.1 - s * .25), f.h * s, f.w * (1.1 - s * .25));
+    f.m.rotation.set(Math.sin(t * 5 + f.ph) * .18, 0, Math.cos(t * 6 + f.ph) * .18);
+  }
 }

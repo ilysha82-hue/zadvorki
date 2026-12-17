@@ -20,7 +20,7 @@ export default {
   'Прогресс сохраняется в этом браузере; растения растут и без вас.': 'Progress is saved in this browser; plants keep growing while you are away.',
   'Играть': 'Play', 'Начать заново': 'Start over', 'Стереть прогресс и начать сначала?': 'Erase progress and start over?',
   // события
-  '⭐ Новый уровень {}! Подарок {} 🪙': '⭐ Level {}! Gift: {} 🪙', '✔ Цель выполнена: {} · +{} 🪙': '✔ Goal done: {} · +{} 🪙',
+  '⭐ Новый уровень {}! Подарок {}': '⭐ Level {}! Gift: {}', '✔ Цель выполнена: {} · +{}': '✔ Goal done: {} · +{}',
   'Цель': 'Goal', 'Цели': 'Goals', 'Все цели выполнены — улица ваша!': 'All goals done — the street is yours!',
   '🔒 {} ур.': '🔒 lvl {}', 'уют': 'cosy', '<b>{} {}</b> в руке — нажимайте на пустые грядки': '<b>{} {}</b> in hand — click empty beds',
   'Ваш участок': 'Your plot', 'Продаётся': 'For sale', 'ПРОДАЁТСЯ': 'FOR SALE', '{} монет': '{} coins',
@@ -151,4 +151,5 @@ export default {
   'Примерка: изменено {}. Так дом будет выглядеть.': 'Preview: {} changed. This is how the house will look.', 'Дом перекрашен': 'House repainted',
   'Разделить': 'Split', 'В дом': 'To house', 'В рюкзак': 'To backpack', 'всё': 'all', 'Склад дома полон': 'House storage is full', 'Склад дома полон — продайте что-нибудь': 'House storage is full — sell something',
   'Нет свободной ячейки': 'No free slot', 'Нечего делить': 'Nothing to split', 'Сюда не положить': 'Can\'t put it here', 'Рюкзак полон': 'Backpack is full',
+  'Рейтинг': 'Leaderboard', 'Уровень': 'Level', 'Богатство': 'Wealth', 'Вы': 'You', 'Не подойти — путь загорожен': 'Can\'t get there — the way is blocked',
 };

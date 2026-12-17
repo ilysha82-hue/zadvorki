@@ -1,7 +1,7 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { itemIcon, cropIcon, img } from './icons.js';
-import { t, LANG, setLang } from './i18n.js';
-import { ME, logout } from './net.js';
+import { t, LANG, setLang, money } from './i18n.js';
+import { ME, logout, top } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
 import { PUBLIC, DECOR_CATS, BAG_CAP, RES } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown } from './state.js';
@@ -11,7 +11,7 @@ const $ = s => document.querySelector(s);
 // заменить содержимое, только если оно изменилось: иначе клик, попавший на перерисовку, теряется
 const setHTML = (el, h) => { if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
 let A, cur = null, cat = 'garden';
-const coin = n => `${Math.round(n).toLocaleString(LANG === 'en' ? 'en-US' : 'ru-RU')} <i class="c">🪙</i>`;
+const coin = money;
 export const fmt = s => { const S_ = t('с'), M_ = t('мин'), H_ = t('ч'); s = Math.ceil(s); if (s < 60) return s + ' ' + S_; const m = Math.floor(s / 60); if (m < 60) return m + ' ' + M_ + (s % 60 && m < 10 ? ' ' + (s % 60) + ' ' + S_ : ''); return Math.floor(m / 60) + ' ' + H_ + ' ' + (m % 60) + ' ' + M_; };
 
 export function init(api) {
@@ -24,6 +24,7 @@ export function init(api) {
     <div class="chip lvl" id="lvl"><b id="lv"></b><div class="xb"><div id="xb"></div></div><small id="xt"></small></div>
     <div class="sp"></div>
     <button id="mine" title="${t('Показать мои участки')}">🏠<span class="bt"> ${t('Мой участок')}</span></button>
+    <button id="topb" title="${t('Рейтинг')}">🏆</button>
     <button id="gfx" title="${t('Настройки')}">⚙</button>
     <button id="hlp" title="${t('Как играть')}">?</button>
   </div>
@@ -59,6 +60,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
+  $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
   if (net.on) $('#hreset').remove(); else $('#hreset').onclick = () => { if (confirm(t('Стереть прогресс и начать сначала?'))) reset(); };
@@ -99,8 +101,8 @@ export function init(api) {
     A.edit.tool(tool === 'plot' ? { tool, kind: v } : tool === 'decor' ? { tool, type: v, r: 0 } : { tool });
   });
   bus.addEventListener('change', refresh);
-  bus.addEventListener('level', e => { toast(t('⭐ Новый уровень {}! Подарок {} 🪙', e.detail.lvl, e.detail.bonus), 'big'); renderCatalog(); });
-  bus.addEventListener('goal', e => toast(t('✔ Цель выполнена: {} · +{} 🪙', t(e.detail.text), e.detail.reward), 'big'));
+  bus.addEventListener('level', e => { toast(t('⭐ Новый уровень {}! Подарок {}', e.detail.lvl, coin(e.detail.bonus)), 'big'); renderCatalog(); });
+  bus.addEventListener('goal', e => toast(t('✔ Цель выполнена: {} · +{}', t(e.detail.text), coin(e.detail.reward)), 'big'));
   if (!localStorage.getItem('zadvorki-seen')) { localStorage.setItem('zadvorki-seen', '1'); $('#help').showModal(); }
   refresh();
 }
@@ -130,7 +132,7 @@ export function refresh() {
   const L = level();
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
-  $('#goal').innerHTML = g ? `<small>${t('Цель')}</small> ${t(g.text)} <b>+${g.reward} 🪙</b>` : `<small>${t('Цели')}</small> ${t('Все цели выполнены — улица ваша!')}`;
+  $('#goal').innerHTML = g ? `<small>${t('Цель')}</small> ${t(g.text)} <b>+${coin(g.reward)}</b>` : `<small>${t('Цели')}</small> ${t('Все цели выполнены — улица ваша!')}`;
   renderMap();
   $('#bbtn').classList.toggle('on', A.build() && A.buildMode() === 'build'); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
   $('#ebtn').classList.toggle('hide', !S.admin); $('#ebtn').classList.toggle('on', A.build() && A.buildMode() === 'edit');
@@ -183,6 +185,21 @@ export function placeBar(text, ok = null) {
 
 // ---------- окна ----------
 let ftry = null; // {pi, style} — примеряемая ограда
+// рейтинг игроков: вкладка 'lvl' | 'rich', данные с сервера (в песочнице — только вы)
+let ttab = 'lvl', topData = null, topAt = 0;
+function loadTop() {
+  if (!net.on) { const me = { name: S.name || t('Вы'), lvl: level().lvl, coins: S.coins, me: true }; topData = { lvl: { list: [me], place: 1, total: 1 }, rich: { list: [me], place: 1, total: 1 } }; return; }
+  if (Date.now() - topAt < 10e3) return; topAt = Date.now();
+  top().then(j => { if (!j.error) { topData = j; if (cur?.kind === 'top') render(); } });
+}
+function topPanel() {
+  const d = topData?.[ttab];
+  let h = `<h2>🏆 ${t('Рейтинг')}</h2><div class="ptabs"><button data-a="ttab" data-v="lvl" class="${ttab === 'lvl' ? 'on' : ''}">⭐ ${t('Уровень')}</button><button data-a="ttab" data-v="rich" class="${ttab === 'rich' ? 'on' : ''}"><i class="mc g"></i> ${t('Богатство')}</button></div>`;
+  if (!d) return h + '<div class="rk">…</div>';
+  h += `<div class="rks">${d.list.map((o, k) => `<div class="rk ${o.me ? 'me' : ''}"><b>${k < 3 ? ['🥇', '🥈', '🥉'][k] : k + 1}</b><span>${String(o.name).replace(/[<>&"]/g, '')}</span><em>${ttab === 'lvl' ? '⭐ ' + o.lvl : coin(o.coins)}</em></div>`).join('')}</div>`;
+  if (d.place > d.list.length) h += `<div class="rk me"><b>${d.place}</b><span>${S.name || ME.login || ''}</span><em>${ttab === 'lvl' ? '⭐ ' + level().lvl : coin(S.coins)}</em></div>`;
+  return h;
+}
 let htab = 'inv', isel = null; // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
 // сетка ячеек рюкзака или склада; ячейки можно перетаскивать, нажатие — выбрать
 function invGrid(b) {
@@ -211,6 +228,7 @@ function render() {
   if (kind === 'decor' && !S.decor[ex]) return close();
   let h = '<button class="x" data-a="close">✕</button>';
   if (kind === 'hero') h += heroPanel();
+  else if (kind === 'top') { loadTop(); h += topPanel(); }
   else if (kind === 'settings') h += `<h2>⚙ ${t('Настройки')}</h2>${net.on ? `<div class="acct"><div class="ab">${t('Вы вошли как')} <b>${ME.login}</b></div><button data-a="logout" class="ghost">${t('Выйти')}</button></div>` : ''}<h3>${t('Имя персонажа')}</h3>
       <div class="hname"><input id="hname" maxlength="20" placeholder="${t('Имя персонажа')}" value="${S.name || ME.login || ''}"><button data-a="rename">${t('Сохранить')}</button></div><h3>${t('Язык')}</h3><div class="opts"><button data-a="lang" data-v="ru" class="${LANG === 'ru' ? 'on' : ''}">Русский</button><button data-a="lang" data-v="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
       <h3>${t('Графика')}</h3><div class="opts">${A.qualities().map(([k, n]) => `<button data-a="gfx" data-v="${k}" class="${A.quality() === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
@@ -243,7 +261,7 @@ function render() {
       h += `<button data-a="buyplot" ${S.coins < price ? 'disabled' : ''}>${t('Купить за')} ${coin(price)}</button>`;
     } else if (isMine(pi)) {
       const fv = ftry && ftry.pi === pi ? ftry.style : p.fence;
-      h += `<h3>${t('Ограда')}</h3><div class="opts">${Object.entries(FENCES).map(([k, f]) => `<button data-a="fence" data-v="${k}" class="${fv === k ? 'on' : ''}">${t(f.name)}${f.price && p.fence !== k ? ` · ${f.price}` : ''}</button>`).join('')}</div>`;
+      h += `<h3>${t('Ограда')}</h3><div class="opts">${Object.entries(FENCES).map(([k, f]) => `<button data-a="fence" data-v="${k}" class="${fv === k ? 'on' : ''}">${t(f.name)}${f.price && p.fence !== k ? ` · ${coin(f.price)}` : ''}</button>`).join('')}</div>`;
       if (ftry && ftry.pi === pi) { const f = FENCES[ftry.style]; h += `<div class="try"><div class="row"><button data-a="fenceok" class="ok" ${S.coins < f.price ? 'disabled' : ''}>OK · ${f.price ? coin(f.price) : t('бесплатно')}</button><button data-a="fencecancel">${t('Отмена')}</button></div></div>`; }
       if (!p.items.some(o => o.type === 'house')) h += `<h3>${t('Дом')}</h3><button data-a="placehouse">${t('Поставить дом')}</button>`;
       if (p.items.some(o => o.type === 'shed')) h += `<div class="row"><button data-a="all">🧺 ${t('Собрать всё поспевшее')}</button></div>`;
@@ -331,6 +349,7 @@ function onPanel(e) {
   if (a === 'unload') { const n = bagCount(), r = act.unload(); if (!r) toast(t('Выложено в дом: {}', n)); return err(r); }
   if (a === 'sellstore') { const r = act.sellStore(); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
   if (a === 'htab') { htab = v; return render(); }
+  if (a === 'ttab') { ttab = v; return render(); }
 
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }
   if (a === 'fence') { // сначала примерка, платим по OK

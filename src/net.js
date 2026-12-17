@@ -109,6 +109,7 @@ function wrapActs() {
   }
 }
 // правка карты (только админ): ответ — сразу с изменениями
+export const top = () => call('top');
 export function admin(op, data = {}) {
   pending++;
   return new Promise(ok => queue(async () => {

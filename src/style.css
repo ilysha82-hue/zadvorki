@@ -230,3 +230,17 @@ img.li { width: 52px; height: 52px; object-fit: contain; flex: 0 0 52px; filter:
   #panel .ptabs button { padding: 6px 4px; font-size: 13px; }
   #panel .inv { gap: 5px; padding: 6px; }
 }
+
+/* ---------- монеты: золотые и серебряные ---------- */
+.mn { white-space: nowrap; display: inline; }
+i.mc { display: inline-block; width: .9em; height: .9em; min-height: 0; min-width: 0; padding: 0; flex: none; margin-left: .18em; border-radius: 50%; vertical-align: -.1em; font-style: normal; }
+i.mc.g { background: radial-gradient(circle at 35% 30%, #fff6b8, #f4c63a 45%, #c48a12); box-shadow: inset 0 0 0 .08em #a8740c, 0 1px 1px rgba(0, 0, 0, .25); }
+i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8d96a3); box-shadow: inset 0 0 0 .08em #7b838e, 0 1px 1px rgba(0, 0, 0, .25); }
+
+/* ---------- рейтинг ---------- */
+#panel .rks { display: grid; gap: 4px; margin-top: 4px; }
+#panel .rk { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 10px; background: #fff; border: 2px solid var(--line); font-weight: 800; }
+#panel .rk b { text-align: center; font-size: 15px; } #panel .rk span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #panel .rk em { font-style: normal; color: #a06a12; }
+#panel .rk.me { border-color: var(--ok); background: #f1fbe9; }
+#panel > .rk.me { margin-top: 8px; }
+@media (max-width: 760px) { #top #topb { padding: 3px 7px; font-size: 15px; flex: 0 0 auto; } }

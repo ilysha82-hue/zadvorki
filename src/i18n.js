@@ -8,3 +8,21 @@ export function t(s, ...a) {
 }
 export function setLang(l) { localStorage.setItem('zadvorki-lang', l); location.reload(); }
 document.documentElement.lang = LANG;
+
+// деньги: золотые и серебряные, 1 золотой = 100 серебряных; в игре всё считается в серебряных
+export const SILVER = 100;
+const grp = n => n.toLocaleString(LANG === 'en' ? 'en-US' : 'ru-RU');
+export function money(n) {
+  n = Math.round(n); const neg = n < 0; n = Math.abs(n);
+  const g = Math.floor(n / SILVER), s = n % SILVER, out = [];
+  if (g) out.push(`${grp(g)}<i class="mc g"></i>`);
+  if (s || !g) out.push(`${s}<i class="mc s"></i>`);
+  return `<span class="mn">${neg ? '−' : ''}${out.join(' ')}</span>`;
+}
+// то же простым текстом (для табличек в 3D)
+export function moneyTxt(n) {
+  n = Math.round(n); const g = Math.floor(n / SILVER), s = n % SILVER, out = [];
+  if (g) out.push(grp(g) + (LANG === 'en' ? ' gold' : ' зол.'));
+  if (s || !g) out.push(s + (LANG === 'en' ? ' silver' : ' сер.'));
+  return out.join(' ');
+}

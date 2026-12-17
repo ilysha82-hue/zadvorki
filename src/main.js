@@ -14,7 +14,7 @@ import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos,
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
 import * as UI from './ui.js';
-import { t as tr } from './i18n.js'; // tr: в main.js t часто — время или текстура
+import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
 // ---------- сцена ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -114,7 +114,7 @@ function saleSign(price) {
   const t = canvasTex(256, 140, c => {
     c.fillStyle = '#fff8ec'; c.fillRect(0, 0, 256, 140); c.lineWidth = 10; c.strokeStyle = '#c0432f'; c.strokeRect(5, 5, 246, 130);
     c.fillStyle = '#c0432f'; c.font = '900 40px "Nunito Variable", sans-serif'; c.textAlign = 'center'; c.fillText(tr('ПРОДАЁТСЯ'), 128, 60);
-    c.fillStyle = '#4a3524'; c.font = '800 34px "Nunito Variable", sans-serif'; c.fillText(tr('{} монет', price.toLocaleString('ru-RU')), 128, 108);
+    c.fillStyle = '#4a3524'; c.font = '800 34px "Nunito Variable", sans-serif'; c.fillText(moneyTxt(price), 128, 108);
   });
   const board = new THREE.Mesh(new THREE.BoxGeometry(1.7, .95, .06), [0, 0, 0, 0, 1, 0].map(f => f ? new THREE.MeshStandardMaterial({ map: t, roughness: .8 }) : new THREE.MeshStandardMaterial({ color: '#fff8ec' })));
   board.position.set(0, 1.35, .08); board.castShadow = true; g.add(board);
@@ -174,12 +174,14 @@ function syncPlot(i) {
     if (!r || r.key !== key) {
       if (r) v.items.remove(r.o);
       const o = M.itemModel(it, house, st); tag(o, { pi: i, id: it.id });
+      if (it.type === 'kupel') { const f = M.flames(); o.add(f); fires.add(f); } // огонь под чаном
       r = { o, key }; v.objs.set(it.id, r); v.items.add(o);
     }
     const pos = itemPos(it); r.o.position.set(pos.x, 0, pos.z); r.o.rotation.y = it.r * Math.PI / 2;
   }
   for (const [id, r] of v.objs) if (!seen.has(id)) { v.items.remove(r.o); v.objs.delete(id); }
 }
+const fires = new Set(); // языки пламени под купелями в сцене
 const syncAll = () => { views.forEach((v, i) => syncPlot(i)); syncDecor(); syncBubbles(); syncChickens(); };
 
 // ---------- чанки: что держать в сцене ----------
@@ -408,13 +410,13 @@ function finishJob() {
   if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater(wp, r.store ? `${r.icon} +1 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${r.coins} 🪙 <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
+    UI.floater(wp, r.store ? `${r.icon} +1 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${money(r.coins)} <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
   } else if (j.kind === 'sit') {
     if (!sitDown(H, j.pi, j.id, j.pose)) UI.toast('Все места заняты', 'bad');
   } else if (j.kind === 'plant') {
     const r = act.plant(j.pi, j.id, j.crop);
     if (r) return UI.toast(r, 'bad');
-    UI.floater(wp, `${CROPS[j.crop].icon} −${CROPS[j.crop].seed} 🪙`, 'plant');
+    UI.floater(wp, `${CROPS[j.crop].icon} −${money(CROPS[j.crop].seed)}`, 'plant');
   }
 }
 function heroTick(dt, t) {
@@ -437,6 +439,9 @@ function heroTick(dt, t) {
   if (H.job) {
     const it = item(H.job.pi, H.job.id); if (!it) { H.job = null; return; }
     const p = itemPos(it), w = toWorld(H.job.pi, p.x, p.z); turn(hero.root, Math.atan2(w.x - hero.root.position.x, w.z - hero.root.position.z), 1);
+    // работать можно только вплотную: дошёл до края предмета или нет
+    const [fw, fd] = fp(it.type, it.r), P = hero.root.position, gap = Math.hypot(Math.max(0, Math.abs(P.x - w.x) - fw / 2), Math.max(0, Math.abs(P.z - w.z) - fd / 2));
+    if (gap > 1.25) { H.job = null; return UI.toast('Не подойти — путь загорожен', 'bad'); }
     if (H.job.kind === 'sit') return finishJob();
     H.work = .6; return;
   }
@@ -562,7 +567,7 @@ function placeBar() {
   if (!PL) return UI.placeBar(null);
   const d = ITEMS[PL.type], pin = PL.at && !d.path;
   const hint = d.path ? tr('проведите по своему участку.') : pin ? tr('перетащите, если нужно, и нажмите OK.') : tr('нажмите на свой участок.');
-  UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${d.price} 🪙`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
+  UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${money(d.price)}`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
 }
 function okPlace() { if (PL?.at) { updateGhost(PL.at); commitPlace(); } }
 let ghostAt = null;
@@ -592,7 +597,7 @@ function commitPlace() {
   const r = act.place(pi, PL.type, x, z, PL.r);
   if (r) { UI.toast(r, 'bad'); return false; }
   const d = ITEMS[PL.type];
-  if (!isTown(pi)) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${d.price} 🪙`, 'plant');
+  if (!isTown(pi)) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(d.price)}`, 'plant');
   if (!d.repeat || (!isTown(pi) && S.coins < d.price)) cancelPlace(); else { syncAll(); if (PL.at) { updateGhost(PL.at); placeBar(); } }
   return true;
 }
@@ -941,6 +946,7 @@ function frame() {
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 95) c.o.position.x = -95; if (c.o.position.x < -95) c.o.position.x = 95; }
   animHens(dt, t); animBubbles(t);
+  for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); }
