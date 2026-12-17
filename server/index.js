@@ -60,7 +60,8 @@ W.chop ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
-W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; else if (p.owner === 'town' && St.furnish(W, i)) console.log('furnished', i, p.pub?.kind); }); // пустые общественные — наполнить по виду
+let furnished = false;
+W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; else if (p.owner === 'town' && St.furnish(W, i)) { furnished = true; console.log('furnished', i, p.pub?.kind); } }); // пустые общественные — наполнить по виду
 const users = new Map(); // id → { id, login, admin, data, x, z, seen, last: {} }
 for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: St.fixPlayer(JSON.parse(r.data)), x: null, z: null, seen: 0, last: {} });
 const nameOf = u => u.data.name || u.login;
@@ -71,7 +72,7 @@ const BOOT = Date.now().toString(36);
 let seq = 1;
 const pver = W.plots.map(() => 1), dver = new Map(W.decor.map(d => [d.id, 1])), ddel = new Map();
 const ver = { plan: 1, chop: 1, gone: 1 };
-let worldDirty = false; const userDirty = new Set();
+let worldDirty = furnished; const userDirty = new Set(); // наполненные при запуске участки — сразу в базу
 const touchPlot = i => { pver[i] = ++seq; worldDirty = true; };
 const touch = k => { ver[k] = ++seq; worldDirty = true; };
 function flush() {
