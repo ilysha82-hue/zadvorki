@@ -1,6 +1,6 @@
 // Неподвижный мир: земля, улицы, тротуары, дальние кварталы, деревья вдоль дорог.
 import * as THREE from 'three';
-import { Kit, matSolid, matWind, srand, rnd } from './kit.js';
+import { Kit, matSolid, matWind, srand, rnd, waterize } from './kit.js';
 import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
@@ -72,11 +72,7 @@ export function buildWorld(scene0) {
 
   // ---------- река с мостиками, набережная Заречья ----------
   const RW2 = RIVER.z1 - RIVER.z0, RZ = (RIVER.z0 + RIVER.z1) / 2;
-  const ripple = tex((c, n) => {
-    c.fillStyle = '#4b9fc0'; c.fillRect(0, 0, n, n);
-    for (let i = 0; i < 260; i++) { const x = Math.random() * n, y = Math.random() * n, w = 6 + Math.random() * 22; c.strokeStyle = `rgba(255,255,255,${.06 + Math.random() * .16})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + w / 2, y - 2, x + w, y); c.stroke(); }
-  }, [40, 1.2]);
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, RW2), new THREE.MeshStandardMaterial({ color: '#7cc6de', map: ripple, roughness: .15, metalness: .1, transparent: true, opacity: .95 }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, RW2), waterize(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .1, metalness: .08, transparent: true, opacity: .93 }), { scale: .6, flow: .3, edge: [RIVER.z0, RIVER.z1], deep: '#1d6690', shallow: '#5fbfcc' }));
   water.rotation.x = -Math.PI / 2; water.position.set(0, .035, RZ); water.receiveShadow = true; scene.add(water);
   const rk = new Kit(.04), reeds = new Kit(.05);
   for (const [bz, s] of [[RIVER.z0, -1], [RIVER.z1, 1]]) {
@@ -87,7 +83,8 @@ export function buildWorld(scene0) {
       if (Math.random() < .35) for (let j = 0; j < 4; j++) reeds.cyl(.018, .025, .5 + Math.random() * .5, j % 2 ? '#6f9a3a' : '#88b04a', x + .4 + j * .09, .3, bz - s * (.25 + Math.random() * .3), (Math.random() - .5) * .3, 0, (Math.random() - .5) * .3, 5);
     }
   }
-  for (let i = 0; i < 26; i++) { const x = -90 + Math.random() * 180; if (BRIDGES.some(b => Math.abs(x - b) < 3)) continue; rk.cyl(.32 + Math.random() * .2, .32, .02, '#5d9a3e', x, .045, RIVER.z0 + 1 + Math.random() * (RW2 - 2), 0, 0, 0, 10); }
+  for (let i = 0; i < 26; i++) { const x = -90 + Math.random() * 180; if (BRIDGES.some(b => Math.abs(x - b) < 3)) continue; const z = RIVER.z0 + 1.2 + Math.random() * (RW2 - 2.4), r = .3 + Math.random() * .18; rk.put(new THREE.CylinderGeometry(r, r, .02, 14, 1, false, 0, 5.6), Math.random() < .5 ? '#5d9a3e' : '#6aa847', x, .05, z, 0, Math.random() * 6, 0); // кувшинка с вырезом
+    if (Math.random() < .35) { for (let j = 0; j < 6; j++) { const a = j * 1.05; rk.cone(.07, .14, j % 2 ? '#f7d3e0' : '#f2a8c4', x + Math.cos(a) * .06, .12, z + Math.sin(a) * .06, Math.cos(a) * .5, 0, -Math.sin(a) * .5, 4); } rk.ball(.04, '#f5cd3a', x, .13, z, 1, 1, 1, 5); } }
   // дорожки к мостикам и набережная
   const alley2 = tex(noise(30, 1500), [1, 6]);
   for (const bx of BRIDGES) {

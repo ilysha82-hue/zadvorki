@@ -990,7 +990,7 @@ let acc1 = 0, acc4 = 0, accC = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t; clampView();
   if ((mapT -= dt) < 0) { mapT = .15; if (!net.on && Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
-  uTime.value = t; if (world.water) world.water.material.map.offset.x = t * .012; // течение реки
+  uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);
   npcs.forEach(n => npcTickWalk(n, dt));

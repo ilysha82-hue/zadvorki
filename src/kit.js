@@ -23,6 +23,57 @@ matWind.onBeforeCompile = sh => {
 };
 export const matGlow = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb545, emissiveIntensity: 1.1, roughness: .5 });
 export const matWater = new THREE.MeshStandardMaterial({ color: 0x4fa9b8, roughness: .12, metalness: .05, transparent: true, opacity: .88 });
+// живая вода: сетка бликов-каустик (ячеистый шум), рябь, пена у берега, течение.
+// o: { scale — частота бликов, flow — скорость течения по x, edge — [z0, z1] берега реки (пена и глубина), deep, shallow — цвета }
+export function waterize(mat, o = {}) {
+  const U = { uTime, uFlow: { value: o.flow || 0 }, uScale: { value: o.scale || 1.4 }, uEdge: { value: new THREE.Vector2(...(o.edge || [0, 0])) },
+    uDeep: { value: new THREE.Color(o.deep || '#2f86a8') }, uShallow: { value: new THREE.Color(o.shallow || '#6cc8d6') } };
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = 'varying vec3 vWp;\n' + sh.vertexShader.replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+      #ifdef USE_INSTANCING
+        vWp = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
+      #else
+        vWp = (modelMatrix * vec4(transformed, 1.)).xyz;
+      #endif`);
+    sh.fragmentShader = `uniform float uTime, uFlow, uScale; uniform vec2 uEdge; uniform vec3 uDeep, uShallow; varying vec3 vWp;
+      vec2 wh2(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+      float wcell(vec2 p, float t) { // расстояние до границы ячеек: 0 на «нитях» бликов
+        vec2 g = floor(p), f = fract(p); float d1 = 8., d2 = 8.;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 o = vec2(float(x), float(y)), r = .5 + .45 * sin(t + 6.2831 * wh2(g + o)); float d = length(o + r - f);
+          if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+        return d2 - d1; }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        vec2 p = vWp.xz * uScale; float t = uTime;
+        vec2 fl = vec2(t * uFlow, 0.);
+        p += vec2(sin(p.y * .7 + t * .9), cos(p.x * .6 + t * .8)) * .18; // лёгкое колыхание узора
+        float a = wcell(p + fl, t * .8), b = wcell(p * 1.7 - fl * 1.3 + 3.7, t * 1.1 + 2.);
+        float la = 1. - smoothstep(.0, .15, a), lb = 1. - smoothstep(.0, .12, b);
+        float lines = la * la * .5 + lb * lb * .3 + la * lb * .5; // мягкие нити, ярче на пересечениях
+        float spot = .5 + .5 * sin(vWp.x * .23 + t * .35) * sin(vWp.z * .31 - t * .27 + vWp.x * .1);
+        lines *= .35 + .65 * spot; // блики пятнами, а не сплошной сеткой
+        float depth = .55, foam = 0.;
+        if (uEdge.y > uEdge.x) { // река: у берега светлее и пена с волнистой кромкой
+          float d = min(vWp.z - uEdge.x, uEdge.y - vWp.z);
+          float wob = sin(vWp.x * 1.3 + t * 1.6) * .12 + sin(vWp.x * 3.1 - t * 2.3) * .06;
+          depth = smoothstep(.2, 3.2, d);
+          foam = 1. - smoothstep(.12, .55, d + wob);
+          foam += (1. - smoothstep(.0, .06, abs(d - .85 - wob * 1.5))) * .5 * (.6 + .4 * sin(vWp.x * .8 - t * 1.2));
+        }
+        vec3 base = mix(uShallow, uDeep, depth);
+        base = mix(base, vec3(.82, .96, 1.), clamp(lines, 0., 1.) * mix(.5, .32, depth));
+        vec2 sc = vWp.xz * 5.; float ph = wh2(floor(sc)).x * 6.2831;
+        float sp = step(.93, wh2(floor(sc) + 17.).y) * pow(max(0., sin(t * 2.2 + ph)), 24.) * (1. - smoothstep(.05, .25, length(fract(sc) - .5))); // редкие мерцающие искорки
+        base += sp * .5;
+        diffuseColor.rgb = mix(base, vec3(.97, 1., 1.), clamp(foam, 0., 1.) * .9);
+        diffuseColor.a = mix(diffuseColor.a, 1., clamp(foam + lines * .3, 0., 1.));
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'water' + (o.edge ? 'r' : '');
+  return mat;
+}
 
 let seed = 7;
 export const srand = s => { seed = s; };

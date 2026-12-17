@@ -1,13 +1,13 @@
 // Процедурные модели: дома, грядки, сад, хозяйство, уют, ограды, люди, машины.
 // Каждая модель — склеенные куски Kit (один меш на материал), геометрия кэшируется по ключу.
 import * as THREE from 'three';
-import { Kit, matSolid, matWind, srand, rnd } from './kit.js';
+import { Kit, matSolid, matWind, srand, rnd, waterize } from './kit.js';
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
 
 export const matWin = new THREE.MeshStandardMaterial({ color: '#ffe3a6', emissive: '#ffb64f', emissiveIntensity: .7, roughness: .35 });
 export const matGlass = new THREE.MeshStandardMaterial({ color: '#d4eef5', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
-export const matWater = new THREE.MeshStandardMaterial({ color: '#4aa9c4', roughness: .06, metalness: .15, transparent: true, opacity: .86 });
+export const matWater = waterize(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .08, metalness: .1, transparent: true, opacity: .9 }), { scale: 2.4, deep: '#1f6f98', shallow: '#4aaec6' });
 export const matLamp = new THREE.MeshStandardMaterial({ color: '#fff1c4', emissive: '#ffcf70', emissiveIntensity: 1.8 });
 export const matFire = new THREE.MeshStandardMaterial({ color: '#ff8a2a', emissive: '#ff5a14', emissiveIntensity: 1.2 });
 export const matSteam = new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .28, depthWrite: false });
