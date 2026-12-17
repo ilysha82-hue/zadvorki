@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { FURN, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
+import { FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -142,7 +142,27 @@ export function harvestValue(i, it) {
 // склад дома: урожай своих грядок, деревьев и животных — key → { n, c } (штук и их цена в монетах)
 export const bagCount = () => S.bag.reduce((a, x) => a + (x ? x.n : 0), 0);
 export const storeTotal = () => S.store.reduce((a, x) => a + (x ? x.c : 0), 0);
-const box = b => b === 'bag' ? S.bag : b === 'store' ? S.store : null;
+// ячейки: рюкзак, склад дома или сундук в доме ('c:<id мебели>')
+export const homeItem = id => S.home?.items?.find(o => o.id === id);
+export function box(b) {
+  if (b === 'bag') return S.bag; if (b === 'store') return S.store;
+  const m = typeof b === 'string' && /^c:(\d{1,9})$/.exec(b), it = m && homeItem(+m[1]), n = it && FURN[it.type]?.box;
+  if (!n) return null;
+  if (!Array.isArray(it.box)) it.box = Array(n).fill(null);
+  return it.box;
+}
+// сколько штук k есть на складе дома и в рюкзаке; забрать n штук (сначала со склада)
+const haveGoods = k => [S.store, S.bag].reduce((s, a) => s + a.reduce((q, x) => q + (x && x.k === k ? x.n : 0), 0), 0);
+function takeGoods(k, n) {
+  for (const a of [S.store, S.bag]) for (let j = 0; j < a.length && n; j++) {
+    const x = a[j]; if (!x || x.k !== k) continue;
+    const take = Math.min(n, x.n); x.c -= Math.round(x.c * take / x.n); x.n -= take; n -= take; if (!x.n) a[j] = null;
+  }
+}
+export { haveGoods };
+// станок: готово ли (0…1), огонь: горит ли
+export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (r.time * 1000)) : -1; };
+export const burning = it => !!it?.fire && it.fire > now();
 // куда положить k: в ячейку с тем же k, иначе в первую пустую; -1 — некуда
 const slotFor = (a, k) => { const i = a.findIndex(x => x && x.k === k); return i >= 0 ? i : a.indexOf(null); };
 const addTo = (a, k, n, c) => { const i = slotFor(a, k); if (i < 0) return false; if (a[i]) { a[i].n += n; a[i].c += c; } else a[i] = { k, n, c }; return true; };
@@ -251,7 +271,37 @@ export const act = {
   furnSell(id) {
     if (!int(id)) return 'Нельзя';
     const H = ensureHome(), i = H.items.findIndex(o => o.id === id); if (i < 0) return 'Нет предмета';
-    const [it] = H.items.splice(i, 1); S.coins += Math.floor(FURN[it.type].price / 2); emit('change'); save(); return null;
+    const o = H.items[i];
+    if (o.box?.some(Boolean)) return 'Сначала освободите сундук';
+    if (o.job) return 'Сначала заберите сделанное';
+    H.items.splice(i, 1); S.coins += Math.floor(FURN[o.type].price / 2); emit('change'); save(); return null;
+  },
+  // камин и печь: полено из рюкзака или со склада — огонь на 10 минут (подкинуть — до получаса)
+  fireUp(id) {
+    if (!int(id)) return 'Нельзя';
+    const it = homeItem(id); if (!it || !FURN[it.type].fire) return 'Нельзя';
+    const left = burning(it) ? it.fire - now() : 0;
+    if (left > (FIRE_MAX - FIRE_TIME) * 1000) return 'Дров и так хватит надолго';
+    if (haveGoods('logs') < 1) return 'Нужно полено 🪵 — нарубите дров';
+    takeGoods('logs', 1); it.fire = now() + left + FIRE_TIME * 1000; gain(0, 1);
+    emit('change'); save(); return { left: Math.round((it.fire - now()) / 1000) };
+  },
+  // станок: начать работу r (сырьё забирается сразу) и забрать готовое на склад дома
+  craft(id, r) {
+    if (!int(id, r)) return 'Нельзя';
+    const it = homeItem(id), rc = it && CRAFT[it.type]?.[r]; if (!rc) return 'Нельзя';
+    if (it.job) return 'Станок занят';
+    for (const [k, n] of rc.need) if (haveGoods(k) < n) return t('Не хватает: {}', t(goodsInfo(k).name));
+    for (const [k, n] of rc.need) takeGoods(k, n);
+    it.job = { r, t: now() }; emit('change'); save(); return null;
+  },
+  craftTake(id) {
+    if (!int(id)) return 'Нельзя';
+    const it = homeItem(id); if (!it?.job) return 'Нечего забрать';
+    if (craftProgress(it) < 1) return 'Ещё не готово';
+    const rc = CRAFT[it.type][it.job.r];
+    if (!addTo(S.store, rc.k, 1, RES[rc.k].price)) return 'Склад дома полон — продайте что-нибудь';
+    it.job = null; gain(0, rc.xp); bump('craft'); emit('change'); save(); return { k: rc.k, xp: rc.xp };
   },
   // купить в магазине n штук товара k — в рюкзак
   buy(k, n) {

@@ -965,6 +965,16 @@ export function flames() {
   for (let i = 0; i < 8; i++) { const m = new THREE.Mesh(sparkGeo, flameMats[0]); fl.push({ m, ph: i / 8, spark: true, a: i * 2.4, r: .3 + (i % 3) * .15 }); g.add(m); }
   g.userData.fl = fl; return g;
 }
+// огонь в очаге: языки в ряд шириной w (камин, печь)
+export function hearthFlames(w = .6, k = .6) {
+  const g = new THREE.Group(), fl = [];
+  for (let i = 0; i < 9; i++) {
+    const m = new THREE.Mesh(flameGeo, flameMats[i % 3]); m.position.set((i / 8 - .5) * w, 0, ((i * 5) % 3 - 1) * .06); m.renderOrder = 2;
+    fl.push({ m, ph: i * 1.3, sp: 7 + (i % 4), w: (.07 + (i % 3) * .02) * k / .6, h: (.32 + (i % 4) * .08) * k / .6 }); g.add(m);
+  }
+  for (let i = 0; i < 5; i++) { const m = new THREE.Mesh(sparkGeo, flameMats[0]); fl.push({ m, ph: i / 5, spark: true, a: i * 2.4, r: .08 + (i % 3) * .05 }); g.add(m); }
+  g.userData.fl = fl; return g;
+}
 export function animFlames(g, t) {
   for (const f of g.userData.fl) {
     if (f.spark) { const k = (t * .7 + f.ph) % 1; f.m.position.set(Math.sin(f.a + k * 2) * f.r, .1 + k * .45, Math.cos(f.a + k * 2) * f.r); f.m.scale.setScalar(1 - k); continue; }

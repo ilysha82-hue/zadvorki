@@ -10,7 +10,8 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { homeSize, homeFits, ffp } from './state.js';
+import { homeSize, homeFits, ffp, burning, craftProgress } from './state.js';
+import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
@@ -354,11 +355,15 @@ const SEATS = {
   kupel: { slots: [[-.3, .5, .06, Math.PI / 2], [.3, .5, .06, -Math.PI / 2]], lie: [[.6, 1.02, -.2, Math.PI / 2], [.6, 1.02, .2, Math.PI / 2]] },
 };
 const seated = new Map(), skey = (pi, id) => pi + ':' + id;
-function seatInfo(pi, id) { const it = item(pi, id), s = it && SEATS[it.type]; if (!s) return null; const a = seated.get(skey(pi, id)) || []; return { used: a.filter(Boolean).length, cap: s.slots.length, me: a.includes(H) }; }
+// сиденья на участках и мебель в доме (pi === 'home')
+const seatIt = (pi, id) => pi === 'home' ? S.home?.items.find(o => o.id === id) : item(pi, id);
+const seatO = (pi, id) => pi === 'home' ? IN?.objs.get(id)?.o : views[pi]?.objs.get(id)?.o;
+const seatDef = it => it && (SEATS[it.type] || ROOM.FURN_SEATS[it.type]);
+function seatInfo(pi, id) { const it = seatIt(pi, id), s = seatDef(it); if (!s) return null; const a = seated.get(skey(pi, id)) || []; return { used: a.filter(Boolean).length, cap: s.slots.length, me: a.includes(H) }; }
 function sitDown(w, pi, id, pose) {
-  const it = item(pi, id), s = it && SEATS[it.type]; if (!s) return false;
+  const it = seatIt(pi, id), s = seatDef(it); if (!s) return false;
   const k = skey(pi, id), a = seated.get(k) || [], n = s.slots.findIndex((_, i) => !a[i]); if (n < 0) return false;
-  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, pose: s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
+  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, pose: s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
   return true;
 }
 function standUp(w) {
@@ -368,12 +373,16 @@ function standUp(w) {
 }
 const sv = new THREE.Vector3();
 function seatPose(w, t) {
-  const s = w.seat, o = views[s.pi]?.objs.get(s.id)?.o, it = item(s.pi, s.id);
-  if (!o || !it) return standUp(w);
-  const lie = s.pose === 'lie', [lx, ly, lz, tn] = (lie ? SEATS[it.type].lie : SEATS[it.type].slots)[s.n];
+  const s = w.seat, o = seatO(s.pi, s.id), it = seatIt(s.pi, s.id), sd = seatDef(it);
+  if (!o || !it || !sd) return standUp(w);
+  const lie = s.pose === 'lie', [lx, ly, lz, tn] = (lie ? sd.lie : sd.slots)[s.n];
   const R = w.p.root, B = w.p.body, L = w.p.legs, A = w.p.arms;
   sv.set(lx, ly, lz); o.updateWorldMatrix(true, false); sv.applyMatrix4(o.matrixWorld);
   const yaw = o.rotation.y + tn; R.rotation.y = yaw;
+  if (s.pose === 'sleep') { // спит в кровати на спине, головой к изголовью
+    R.position.set(sv.x, sv.y - .1, sv.z); B.rotation.x = -Math.PI / 2; B.position.set(0, Math.sin(t * 1.2) * .006, 0);
+    L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -.1; return;
+  }
   if (lie) { // лежит на спине на воде, ногами вперёд
     R.position.set(sv.x, sv.y - .1 + Math.sin(t * 1.4 + s.n) * .015, sv.z); B.rotation.x = -Math.PI / 2; B.position.set(0, 0, 0);
     L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = -.15 + Math.sin(t * 1.3) * .12; A[1].rotation.x = -.15 - Math.sin(t * 1.3) * .12;
@@ -454,6 +463,44 @@ function syncHome() {
   }
   for (const [id, r] of IN.objs) if (!seen.has(id)) { IN.furn.remove(r.o); IN.objs.delete(id); }
   NAV.buildRoom(IN.room.bounds, obs);
+  homeTick();
+}
+// огонь в камине и печи, готовое на станках — пузырь над станком
+function homeTick() {
+  if (!IN) return;
+  for (const it of S.home?.items || []) {
+    const r = IN.objs.get(it.id); if (!r) continue;
+    const f = r.o.userData.fire; if (f) f.visible = burning(it);
+    const ready = FURN[it.type].craft && craftProgress(it) >= 1, icon = ready && RES[CRAFT[it.type][it.job.r].k].icon;
+    if (r.bub && r.bubIcon !== icon) { IN.furn.remove(r.bub); r.bub = null; }
+    if (icon && !r.bub) {
+      const b = new THREE.Sprite(bubbleMat(icon, '#5ea65a')); b.center.set(.5, 0); b.renderOrder = 5; b.scale.set(.75, .87, 1);
+      b.position.set(r.o.position.x, 2.1, r.o.position.z); b.userData.pick = { furn: it.id }; IN.furn.add(b); r.bub = b; r.bubIcon = icon;
+    }
+  }
+}
+// дома: подойти к мебели и сесть, лечь, растопить, открыть сундук или станок
+function homeUse(id) {
+  const it = S.home?.items.find(o => o.id === id); if (!it) return false;
+  const d = FURN[it.type], what = d.sit || d.lie ? 'sit' : d.fire ? 'fire' : d.box ? 'chest' : d.craft ? 'craft' : null;
+  if (!what) return false;
+  if (H.seat && H.seat.pi === 'home' && H.seat.id === id) return true;
+  const [w, dd] = ffp(it.type, it.r), p = ROOM.furnPos(IN.room.W, IN.room.D, it, w, dd);
+  const near = (x, z) => Math.hypot(Math.max(0, Math.abs(x - p.x) - w / 2), Math.max(0, Math.abs(z - p.z) - dd / 2)) <= .75;
+  const path = NAV.findPath(hero.root.position, near, p);
+  if (!path) { UI.toast('Не подойти — путь загорожен', 'bad'); return true; }
+  walkTo(path); H.job = { home: true, id, what, at: p }; UI.close(); return true;
+}
+function homeAct(j) {
+  const it = S.home?.items.find(o => o.id === j.id); if (!it) return;
+  turn(hero.root, Math.atan2(j.at.x - hero.root.position.x, j.at.z - hero.root.position.z), 1);
+  if (j.what === 'sit') { if (!sitDown(H, 'home', j.id, 'sit')) UI.toast('Все места заняты', 'bad'); return; }
+  if (j.what === 'fire') {
+    const r = act.fireUp(j.id); if (typeof r === 'string') return UI.toast(r, 'bad');
+    UI.floater({ x: j.at.x, y: 1.6, z: j.at.z }, `🔥 −1 🪵 <small>${Math.round(r.left / 60)} ${tr('мин')}</small>`, 'plant'); homeTick(); return;
+  }
+  H.work = .5; // присел у сундука или станка
+  UI.open(j.what, null, null, j.id);
 }
 const pickFurn = () => { if (!IN) return null; for (const h of ray.intersectObjects(IN.furn.children, true)) { const p = h.object.userData.pick; if (p?.furn != null) return p.furn; } return null; };
 function homeMove(id) {
@@ -470,6 +517,7 @@ function homeRotate(id) {
 }
 function leaveHouse() {
   if (!IN) return;
+  standUp(H);
   if (build) setBuild(false);
   scene.remove(IN.room.group, IN.furn); IN.room.group.traverse(o => o.geometry?.dispose());
   hero.root.position.set(IN.back.x, 0, IN.back.z); H.path = []; H.queue.length = 0; H.job = null;
@@ -525,11 +573,12 @@ function heroTick(dt, t) {
       const s = Math.max(0, Math.sin(t * 7)), a = -2.6 + s * 2.1; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .25;
       axe.visible = true;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
-    if (H.work <= 0) { axe.visible = false; hero.body.rotation.x = 0; finishJob(); }
+    if (H.work <= 0) { axe.visible = false; hero.body.rotation.x = 0; if (H.job) finishJob(); }
     return;
   }
   if (stepWalker(H, dt, 4)) return;
   if (H.exit) { H.exit = false; return leaveHouse(); } // дошёл до двери изнутри
+  if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
   if (H.job && H.job.kind === 'chop') {
     const tr = forest.trees[H.job.tree]; if (!tr || tr.chopped) { H.job = null; return; }
     turn(hero.root, Math.atan2(tr.x - hero.root.position.x, tr.z - hero.root.position.z), 1);
@@ -882,6 +931,7 @@ function onClick(e) {
   if (editing()) return editClick();
   if (IN) { // дома: ходим по комнате, к двери — выйти; в стройке — мебель
     if (build) { const f = pickFurn(); if (f != null) return UI.open('furn', null, null, f); return; }
+    const f = pickFurn(); if (f != null && homeUse(f)) return;
     const g = groundHit(); if (!g) return;
     const d = IN.room.doorOut;
     if (Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
@@ -1104,8 +1154,9 @@ function frame() {
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 95) c.o.position.x = -95; if (c.o.position.x < -95) c.o.position.x = 95; }
   animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
+  if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
-  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); }
+  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); homeTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); });
@@ -1114,4 +1165,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

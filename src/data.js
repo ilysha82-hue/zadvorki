@@ -31,7 +31,11 @@ export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рюкзаке, ячеек в рюкзаке и на складе дома
 // матчбокс — своя картинка (эмодзи спичек нет)
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
-export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 } };
+export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
+  // сделанное на станках в доме
+  planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
+  cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
+  still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 } };
 // что дают плодовые деревья и животные (для склада дома)
 export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', sheepfold: 'Шерсть', winery: 'Вино' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
@@ -254,30 +258,61 @@ export function wearLook(wear, base = {}) {
 
 // ---------- мебель в доме ----------
 // клетки 1×1 м; w — вдоль x, d — вдоль z (до поворота), лицевая сторона смотрит на +z (к камере);
-// flat — плоское (ковёр): может лежать под мебелью
-export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴']];
+// flat — плоское (ковёр): может лежать под мебелью; sit/lie — сколько мест сесть/лечь; fire — топится дровами;
+// box — ячеек для хранения (сундук); craft — станок (рецепты в CRAFT)
+export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴'], ['craft', 'Производство', '🛠️']];
 export const FURN = {
-  sofa:      { name: 'Диван', cat: 'living', w: 3, d: 1, price: 300, lvl: 1, icon: '🛋️' },
-  armchair:  { name: 'Кресло', cat: 'living', w: 1, d: 1, price: 150, lvl: 1, icon: '🪑' },
+  sofa:      { name: 'Диван', cat: 'living', w: 3, d: 1, price: 300, lvl: 1, icon: '🛋️', sit: 3 },
+  armchair:  { name: 'Кресло', cat: 'living', w: 1, d: 1, price: 150, lvl: 1, icon: '🪑', sit: 1 },
   coffee:    { name: 'Журнальный столик', cat: 'living', w: 1, d: 1, price: 90, lvl: 1, icon: '☕' },
   bookshelf: { name: 'Книжный шкаф', cat: 'living', w: 2, d: 1, price: 250, lvl: 2, icon: '📚' },
-  fireplace: { name: 'Камин', cat: 'living', w: 2, d: 1, price: 700, lvl: 4, icon: '🔥' },
+  fireplace: { name: 'Камин', cat: 'living', w: 2, d: 1, price: 700, lvl: 4, icon: '🔥', fire: true },
   piano:     { name: 'Пианино', cat: 'living', w: 2, d: 1, price: 1200, lvl: 6, icon: '🎹' },
-  stove:     { name: 'Русская печь', cat: 'kitchen', w: 2, d: 2, price: 800, lvl: 3, icon: '🧱' },
+  stove:     { name: 'Русская печь', cat: 'kitchen', w: 2, d: 2, price: 800, lvl: 3, icon: '🧱', fire: true },
   kitchen:   { name: 'Кухонный гарнитур', cat: 'kitchen', w: 3, d: 1, price: 450, lvl: 2, icon: '🍳' },
   table:     { name: 'Обеденный стол', cat: 'kitchen', w: 2, d: 1, price: 200, lvl: 1, icon: '🍽️' },
-  chair:     { name: 'Стул', cat: 'kitchen', w: 1, d: 1, price: 40, lvl: 1, icon: '🪑' },
+  chair:     { name: 'Стул', cat: 'kitchen', w: 1, d: 1, price: 40, lvl: 1, icon: '🪑', sit: 1 },
   samovar:   { name: 'Самовар', cat: 'kitchen', w: 1, d: 1, price: 120, lvl: 2, icon: '🫖' },
-  bed:       { name: 'Кровать', cat: 'bedroom', w: 2, d: 2, price: 400, lvl: 1, icon: '🛏️' },
+  bed:       { name: 'Кровать', cat: 'bedroom', w: 2, d: 2, price: 400, lvl: 1, icon: '🛏️', lie: 2 },
   nightstand:{ name: 'Тумбочка с лампой', cat: 'bedroom', w: 1, d: 1, price: 70, lvl: 1, icon: '🛋️' },
   wardrobe:  { name: 'Шкаф', cat: 'bedroom', w: 2, d: 1, price: 350, lvl: 2, icon: '🚪' },
   dresser:   { name: 'Комод с зеркалом', cat: 'bedroom', w: 1, d: 1, price: 220, lvl: 3, icon: '🪞' },
-  chest:     { name: 'Сундук', cat: 'bedroom', w: 1, d: 1, price: 100, lvl: 1, icon: '🧰' },
+  chest:     { name: 'Сундук', cat: 'bedroom', w: 1, d: 1, price: 100, lvl: 1, icon: '🧰', box: 30 },
   rug:       { name: 'Ковёр', cat: 'fdecor', w: 3, d: 2, price: 160, lvl: 1, icon: '🟥', flat: true },
   ruground:  { name: 'Круглый коврик', cat: 'fdecor', w: 2, d: 2, price: 90, lvl: 1, icon: '⭕', flat: true },
   plant:     { name: 'Цветок в кадке', cat: 'fdecor', w: 1, d: 1, price: 60, lvl: 1, icon: '🪴' },
   floorlamp: { name: 'Торшер', cat: 'fdecor', w: 1, d: 1, price: 80, lvl: 1, icon: '💡' },
+  rocking:   { name: 'Кресло-качалка', cat: 'living', w: 1, d: 1, price: 220, lvl: 2, icon: '🪑', sit: 1 },
+  radio:     { name: 'Радиола', cat: 'living', w: 1, d: 1, price: 320, lvl: 3, icon: '📻' },
+  grandclock:{ name: 'Напольные часы', cat: 'living', w: 1, d: 1, price: 450, lvl: 4, icon: '🕰️' },
+  banquette: { name: 'Банкетка', cat: 'living', w: 2, d: 1, price: 140, lvl: 1, icon: '🪑', sit: 2 },
+  aquarium:  { name: 'Аквариум', cat: 'living', w: 2, d: 1, price: 900, lvl: 5, icon: '🐠' },
+  fridge:    { name: 'Холодильник', cat: 'kitchen', w: 1, d: 1, price: 600, lvl: 3, icon: '🧊' },
+  cupboard:  { name: 'Буфет с посудой', cat: 'kitchen', w: 2, d: 1, price: 380, lvl: 2, icon: '🍶' },
+  stool:     { name: 'Табурет', cat: 'kitchen', w: 1, d: 1, price: 25, lvl: 1, icon: '🪑', sit: 1 },
+  roundtable:{ name: 'Круглый стол', cat: 'kitchen', w: 2, d: 2, price: 260, lvl: 2, icon: '🍰' },
+  barrel:    { name: 'Бочка с соленьями', cat: 'kitchen', w: 1, d: 1, price: 90, lvl: 1, icon: '🛢️' },
+  bed1:      { name: 'Кровать односпальная', cat: 'bedroom', w: 1, d: 2, price: 250, lvl: 1, icon: '🛏️', lie: 1 },
+  cradle:    { name: 'Колыбель', cat: 'bedroom', w: 1, d: 1, price: 180, lvl: 2, icon: '👶' },
+  mirror:    { name: 'Напольное зеркало', cat: 'bedroom', w: 1, d: 1, price: 160, lvl: 2, icon: '🪞' },
+  hanger:    { name: 'Вешалка', cat: 'bedroom', w: 1, d: 1, price: 60, lvl: 1, icon: '🧥' },
+  desk:      { name: 'Письменный стол', cat: 'bedroom', w: 2, d: 1, price: 300, lvl: 3, icon: '✏️' },
+  palm:      { name: 'Пальма', cat: 'fdecor', w: 1, d: 1, price: 150, lvl: 3, icon: '🌴' },
+  vase:      { name: 'Ваза с цветами', cat: 'fdecor', w: 1, d: 1, price: 70, lvl: 1, icon: '💐' },
+  globe:     { name: 'Глобус', cat: 'fdecor', w: 1, d: 1, price: 200, lvl: 4, icon: '🌍' },
+  catbed:    { name: 'Лежанка с котом', cat: 'fdecor', w: 1, d: 1, price: 250, lvl: 2, icon: '🐈' },
+  candles:   { name: 'Канделябр', cat: 'fdecor', w: 1, d: 1, price: 130, lvl: 3, icon: '🕯️' },
+  workbench: { name: 'Плотницкий станок', cat: 'craft', w: 2, d: 1, price: 500, lvl: 2, icon: '🪚', craft: true },
+  loom:      { name: 'Ткацкий станок', cat: 'craft', w: 2, d: 1, price: 900, lvl: 5, icon: '🪡', craft: true },
+  easel:     { name: 'Мольберт', cat: 'craft', w: 1, d: 1, price: 600, lvl: 4, icon: '🎨', craft: true },
 };
+// станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
+export const CRAFT = {
+  workbench: [{ k: 'planks', need: [['logs', 2]], time: 60, xp: 3 }, { k: 'casket', need: [['planks', 3]], time: 240, xp: 12 }],
+  loom: [{ k: 'cloth', need: [['sheepfold', 2]], time: 180, xp: 10 }, { k: 'plaid', need: [['cloth', 3]], time: 420, xp: 28 }],
+  easel: [{ k: 'still', need: [['planks', 1], ['apple', 2]], time: 300, xp: 15 }, { k: 'landscape', need: [['planks', 1], ['cloth', 1]], time: 480, xp: 26 }],
+};
+export const FIRE_TIME = 10 * 60, FIRE_MAX = 30 * 60; // одно полено горит 10 минут, подкинуть можно до получаса
 // размер комнаты (клеток) по уровню дома
 export const HOME_SIZE = [[14, 10], [16, 11], [18, 12]];
 // с чего начинается дом: [тип, x, z, поворот]
