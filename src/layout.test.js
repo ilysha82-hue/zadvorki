@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canPlace, covers, fp, PLOTS, plotAt, PW, PD, gateOut, gateIn, toWorld, toLocal, netPath, LINES, BANDS } from './layout.js';
+import { canPlace, covers, fp, PLOTS, plotAt, PW, PD, gateOut, gateIn, toWorld, toLocal, netPath, LINES, BANDS, BASE, STATIC, QUAY, RIVER, riverHit } from './layout.js';
 import { NEIGHBORS, START_ITEMS } from './data.js';
 
 test('границы и пересечения', () => {
@@ -15,24 +15,25 @@ test('калитку занимает только дорожка', () => {
   assert.equal(canPlace([], { type: 'flowers', x: 5, z: 14, r: 0 }), false);
   assert.equal(canPlace([], { type: 'path_stone', x: 5, z: 14, r: 0 }), true);
 });
-test('36 участков, не перекрываются, старые номера на месте', () => {
-  assert.equal(PLOTS.length, 36);
+test('36 участков и 12 в Заречье, не перекрываются, старые номера на месте', () => {
+  assert.equal(BASE, 36); assert.equal(STATIC, 48); assert.equal(PLOTS.length, 48);
   for (const a of PLOTS) for (const b of PLOTS) if (a !== b) assert.ok(Math.abs(a.x - b.x) >= PW - .01 || Math.abs(a.z - b.z) >= PD, `${a.x},${a.z} / ${b.x},${b.z}`);
   for (let i = 0; i < 6; i++) { assert.equal(PLOTS[i].z, -8); assert.equal(PLOTS[i + 6].z, 14); }
   assert.equal(plotAt(PLOTS[2].x, PLOTS[2].z), 2);
-  assert.equal(PLOTS.filter(p => p.f < 0).length, 12); // в кварталах половина калиток смотрит назад
+  assert.equal(PLOTS.slice(0, BASE).filter(p => p.f < 0).length, 12); // в кварталах половина калиток смотрит назад
+  for (const p of PLOTS.slice(BASE)) assert.ok(!riverHit(p.x, p.z, PW / 2, PD / 2), 'участок Заречья в реке');
 });
 test('калитки выходят на тротуар, развёрнутые — на верхний', () => {
   PLOTS.forEach((p, i) => {
     const o = gateOut(i), n = gateIn(i);
-    assert.ok(LINES.some(z => Math.abs(z - o.z) < .01), `участок ${i}`);
+    assert.ok([...LINES, QUAY].some(z => Math.abs(z - o.z) < .01), `участок ${i}`);
     assert.equal(Math.sign(o.z - p.z), p.f);
     assert.ok(Math.abs(n.z - p.z) < PD / 2);
     const w = toWorld(i, 2, 3), l = toLocal(i, w.x, w.z); assert.ok(Math.abs(l.x - 2) < 1e-9 && Math.abs(l.z - 3) < 1e-9);
   });
 });
 test('от любой калитки можно дойти до любой', () => {
-  for (const [a, b] of [[2, 30], [12, 14], [0, 35], [27, 25], [6, 11]]) {
+  for (const [a, b] of [[2, 30], [12, 14], [0, 35], [27, 25], [6, 11], [2, 40], [36, 47], [44, 0]]) {
     const path = netPath(gateOut(a), gateOut(b)), last = path[path.length - 1];
     assert.ok(Math.hypot(last.x - gateOut(b).x, last.z - gateOut(b).z) < .01);
     let p = gateOut(a);

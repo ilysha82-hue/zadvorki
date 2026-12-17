@@ -5,7 +5,7 @@ import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
 import { choppable } from './state.js';
-import { ROADS, CROSS, FOOTPATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut } from './layout.js';
+import { ROADS, CROSS, FOOTPATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -27,8 +27,10 @@ lawnTex.repeat.set(3, 2);
 // Лес и зелень перечислены по номерам (forest.trees): номера зависят только от исходных участков.
 export function buildWorld(scene0) {
   const scene = new THREE.Group(); scene0.add(scene);
-  const blockers = PLOTS.filter(p => p.extra && !p.off);
-  const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r);
+  const blockers = PLOTS.filter(p => (p.extra || p.river) && !p.off);
+  // занято: участки из редактора и Заречья, река с набережной, поляна за рекой
+  const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r)
+    || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
@@ -67,6 +69,44 @@ export function buildWorld(scene0) {
     k.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, lz, 0, 0, 0, 7); k.box(.1, .06, .5, '#3a3d40', x, 2.38, lz - s * .2, 0, 0, 0, .01); k.box(.16, .08, .26, '#fff1c4', x, 2.32, lz - s * .4, 0, 0, 0, .02);
   }
   const st = k.mesh(); st.castShadow = false; scene.add(st);
+
+  // ---------- река с мостиками, набережная Заречья ----------
+  const RW2 = RIVER.z1 - RIVER.z0, RZ = (RIVER.z0 + RIVER.z1) / 2;
+  const ripple = tex((c, n) => {
+    c.fillStyle = '#4b9fc0'; c.fillRect(0, 0, n, n);
+    for (let i = 0; i < 260; i++) { const x = Math.random() * n, y = Math.random() * n, w = 6 + Math.random() * 22; c.strokeStyle = `rgba(255,255,255,${.06 + Math.random() * .16})`; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + w / 2, y - 2, x + w, y); c.stroke(); }
+  }, [40, 1.2]);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, RW2), new THREE.MeshStandardMaterial({ color: '#7cc6de', map: ripple, roughness: .15, metalness: .1, transparent: true, opacity: .95 }));
+  water.rotation.x = -Math.PI / 2; water.position.set(0, .035, RZ); water.receiveShadow = true; scene.add(water);
+  const rk = new Kit(.04), reeds = new Kit(.05);
+  for (const [bz, s] of [[RIVER.z0, -1], [RIVER.z1, 1]]) {
+    flat(400, 1.1, '#cdb98a', 0, bz + s * .45, .03); // песчаный берег
+    for (let x = -190; x < 190; x += 1.3 + Math.random() * 1.6) {
+      if (BRIDGES.some(b => Math.abs(x - b) < 2)) continue;
+      rk.ball(.16 + Math.random() * .14, Math.random() < .5 ? '#a9a49a' : '#8f8a80', x, .04, bz + s * (.05 + Math.random() * .3), 1.2, .55, 1, 6);
+      if (Math.random() < .35) for (let j = 0; j < 4; j++) reeds.cyl(.018, .025, .5 + Math.random() * .5, j % 2 ? '#6f9a3a' : '#88b04a', x + .4 + j * .09, .3, bz - s * (.25 + Math.random() * .3), (Math.random() - .5) * .3, 0, (Math.random() - .5) * .3, 5);
+    }
+  }
+  for (let i = 0; i < 26; i++) { const x = -90 + Math.random() * 180; if (BRIDGES.some(b => Math.abs(x - b) < 3)) continue; rk.cyl(.32 + Math.random() * .2, .32, .02, '#5d9a3e', x, .045, RIVER.z0 + 1 + Math.random() * (RW2 - 2), 0, 0, 0, 10); }
+  // дорожки к мостикам и набережная
+  const alley2 = tex(noise(30, 1500), [1, 6]);
+  for (const bx of BRIDGES) {
+    flat(2.4, RIVER.z0 - (ROADS[ROADS.length - 1] + SIDE + .7), '#d9d3c6', bx, (RIVER.z0 + ROADS[ROADS.length - 1] + SIDE + .7) / 2, .04, alley2);
+    flat(2.4, QUAY - RIVER.z1, '#d9d3c6', bx, (QUAY + RIVER.z1) / 2, .04, alley2);
+    // деревянный мостик: настил горбиком, перила
+    const L = RW2 + 2, N = 14;
+    for (let j = 0; j <= N; j++) { const t = j / N, z = RIVER.z0 - 1 + t * L, y = .08 + Math.sin(t * Math.PI) * .55; rk.box(2.6, .09, L / N + .02, j % 2 ? '#a8763f' : '#b8854a', bx, y, z, 0, 0, 0, .01); }
+    for (const sx of [-1.25, 1.25]) {
+      for (let j = 0; j <= 6; j++) { const t = j / 6, z = RIVER.z0 - 1 + t * L, y = .08 + Math.sin(t * Math.PI) * .55; rk.box(.09, .7, .09, '#7a5232', bx + sx, y + .35, z, 0, 0, 0, .01); }
+      for (let j = 0; j < 12; j++) { const t0 = j / 12, t1 = (j + 1) / 12, z0 = RIVER.z0 - 1 + t0 * L, z1 = RIVER.z0 - 1 + t1 * L, y0 = .78 + Math.sin(t0 * Math.PI) * .55, y1 = .78 + Math.sin(t1 * Math.PI) * .55; rk.box(.08, .07, Math.hypot(z1 - z0, y1 - y0) + .02, '#8a5d31', bx + sx, (y0 + y1) / 2, (z0 + z1) / 2, -Math.atan2(y1 - y0, z1 - z0), 0, 0, .01); }
+    }
+    for (const z of [RIVER.z0 + 1.5, RIVER.z1 - 1.5]) for (const sx of [-1, 1]) rk.cyl(.12, .12, 1.2, '#5a3d24', bx + sx, -.2, z, 0, 0, 0, 7); // сваи
+  }
+  flat(QUAY_X * 2 + 2.4, 1.6, '#d9d3c6', 0, QUAY, .045, tex(noise(30, 1500), [12, 1]));
+  for (let x = -QUAY_X; x <= QUAY_X; x += 9.2) if (!BRIDGES.some(b => Math.abs(x - b) < 2.5)) { // фонари и скамьи вдоль набережной
+    rk.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, QUAY - 1.05, 0, 0, 0, 7); rk.box(.16, .08, .26, '#fff1c4', x, 2.32, QUAY - .9, 0, 0, 0, .02);
+  }
+  const rm = rk.mesh(); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); scene.add(reeds.mesh(matWind));
 
   // дальние кварталы за крайними улицами: дома лицом к своей улице
   srand(42);
@@ -169,5 +209,5 @@ export function buildWorld(scene0) {
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
   im.receiveShadow = true; scene.add(im);
-  return { forest, root: scene };
+  return { forest, root: scene, water };
 }

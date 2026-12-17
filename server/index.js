@@ -15,7 +15,7 @@ globalThis.localStorage = { getItem: () => null, setItem() { }, removeItem() { }
 globalThis.location = { search: '', reload() { } };
 globalThis.document = { documentElement: {} };
 const St = await import('../src/state.js');
-const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp } = await import('../src/layout.js');
+const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC } = await import('../src/layout.js');
 const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, levelOf } = await import('../src/data.js');
 St.net.on = true;
 
@@ -56,6 +56,8 @@ const q = {
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
 W.chop ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
+// посёлок вырос (Заречье): новые участки встают сразу за прежними, участки из редактора сдвигаются за них
+{ const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
 W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; });

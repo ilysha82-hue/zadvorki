@@ -2,7 +2,7 @@
 import { itemIcon, cropIcon, img } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
+import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
 import { PUBLIC, DECOR_CATS, BAG_CAP, RES } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
@@ -481,6 +481,8 @@ function renderMap() {
   for (const z of ROADS) h += `<rect x="${MX0}" y="${z - 2.3}" width="${W}" height="4.6" fill="#e9e2d2"/><rect x="${MX0}" y="${z - 1.6}" width="${W}" height="3.2" fill="#8c8f94"/>`;
   for (const x of [-CROSS, CROSS]) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
   for (const f of FOOTPATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
+  h += `<rect x="${MX0}" y="${RIVER.z0}" width="${W}" height="${RIVER.z1 - RIVER.z0}" fill="#7cc6de"/><rect x="${-QUAY_X}" y="${QUAY - 1}" width="${QUAY_X * 2}" height="2" fill="#e9e2d2"/>`;
+  for (const bx of BRIDGES) h += `<rect x="${bx - 1.2}" y="${ROADS[ROADS.length - 1] + 2}" width="2.4" height="${QUAY - ROADS[ROADS.length - 1] - 2}" fill="#e9e2d2"/><rect x="${bx - 1.5}" y="${RIVER.z0 - .8}" width="3" height="${RIVER.z1 - RIVER.z0 + 1.6}" fill="#b8854a"/>`;
   PLOTS.forEach((P, i) => {
     if (P.off || !S.plots[i]) return;
     const o = S.plots[i].owner, c = o === 'me' ? 'me' : o === 'town' ? 'pub' : o ? 'nb' : 'sl', g = gateOut(i);

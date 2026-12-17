@@ -44,6 +44,21 @@ for (const b of byOrder) {
 // исходные участки: по ним строится лес (номера деревьев не должны зависеть от новых участков)
 export const BASE = PLOTS.length, BASE_PLOTS = PLOTS.map(p => ({ ...p }));
 const EDGE = ROAD_W / 2 + WALK; // от оси улицы до края участка
+
+// ---------- Заречье: на юге за последней улицей река с двумя мостиками ----------
+// ряд A — участки калиткой на южную улицу, задом к реке; за рекой набережная и ряд B калиткой на неё.
+// Участки Заречья идут сразу после исходных (до участков из редактора); лес их не видит — деревья там просто скрыты.
+const SOUTH = ROADS[ROADS.length - 1];
+const RIVER_COLS = [-37.8, -22.68, -7.56, 7.56, 22.68, 37.8];
+export const BRIDGES = [-15.12, 15.12];             // мостики через реку (x), к ним дорожки между участками
+export const RIVER = { z0: SOUTH + EDGE + PD + 2.5, z1: SOUTH + EDGE + PD + 10.5 }; // вода от берега до берега
+export const QUAY = RIVER.z1 + 2.5;                 // набережная: ось дорожки на том берегу
+export const QUAY_X = 46;                           // набережная тянется от −QUAY_X до QUAY_X
+for (const x of RIVER_COLS) PLOTS.push({ x, z: SOUTH + EDGE + PD / 2, f: -1, river: 'a' });
+for (const x of RIVER_COLS) PLOTS.push({ x, z: QUAY + .7 + PD / 2, f: -1, river: 'b' });
+export const STATIC = PLOTS.length; // участки посёлка без редактора: исходные и Заречье
+// поляна за рекой без деревьев: ряд B с запасом
+export const CLEARING = { x0: -QUAY_X - 1, x1: QUAY_X + 1, z0: RIVER.z1, z1: QUAY + .7 + PD + 3 };
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
 export const addPlot = p => { PLOTS.push({ x: p.x, z: p.z, f: p.f, extra: true }); return PLOTS.length - 1; };
 // пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
@@ -53,6 +68,9 @@ export const SEGS = [
   ...LINES.map(z => ({ h: true, z, x0: -150, x1: 150 })), // тротуары тянутся вдоль всей улицы
   ...[-CROSS, CROSS].map(x => ({ h: false, x, z0: LINES[0], z1: LINES[LINES.length - 1] })),
   ...FOOTPATHS.map(p => ({ h: false, x: p.x, z0: p.z0, z1: p.z1 })),
+  // Заречье: дорожки к мостикам и через них, набережная
+  ...BRIDGES.map(x => ({ h: false, x, z0: SOUTH + SIDE, z1: QUAY })),
+  { h: true, z: QUAY, x0: -QUAY_X, x1: QUAY_X },
   // зебры: у каждой дорожки через обе соседние улицы
   ...FOOTPATHS.flatMap(p => [p.z0 - SIDE, p.z1 + SIDE].map(rz => ({ h: false, x: p.x, z0: rz - SIDE, z1: rz + SIDE, zebra: rz }))),
 ];
@@ -148,6 +166,7 @@ export function plotFree(x, z, f) {
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
   if (FOOTPATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
+  if (riverHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
 // можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
@@ -157,5 +176,19 @@ export function streetFree(x, z, w, d) {
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
   if (z + hd > Z0 && z - hd < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (FOOTPATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
+  if (riverHit(x, z, hw, hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
+}
+
+// задевает ли прямоугольник (центр x,z; полуразмеры hw,hd) реку, набережную или дорожки к мостикам
+export function riverHit(x, z, hw, hd) {
+  if (z + hd > RIVER.z0 - .5 && z - hd < RIVER.z1 + .5) return true;
+  if (Math.abs(z - QUAY) < .65 + hd && Math.abs(x) < QUAY_X + hw) return true;
+  return BRIDGES.some(bx => Math.abs(x - bx) < 1.2 + hw && z + hd > SOUTH + SIDE && z - hd < QUAY);
+}
+// высота земли под ногами: на мостиках настил горбиком
+export function groundY(x, z) {
+  const L = RIVER.z1 - RIVER.z0 + 2, t = (z - RIVER.z0 + 1) / L;
+  if (t <= 0 || t >= 1 || !BRIDGES.some(b => Math.abs(x - b) < 1.4)) return 0;
+  return .13 + Math.sin(t * Math.PI) * .55;
 }

@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
 import * as UI from './ui.js';
@@ -329,6 +329,7 @@ function stepWalker(w, dt, base) {
   if (!t) return false;
   const dx = t.x - P.x, dz = t.z - P.z, d = Math.hypot(dx, dz), sp = base * (onPath(P) ? 1.35 : 1) * w.speed;
   if (d < sp * dt) { P.x = t.x; P.z = t.z; w.path.shift(); } else { P.x += dx / d * sp * dt; P.z += dz / d * sp * dt; }
+  P.y = groundY(P.x, P.z); // по мостику — вверх и вниз
   if (d > .01) turn(w.p.root, Math.atan2(dx, dz), dt);
   w.walk += dt * sp * 2.4;
   const s = Math.sin(w.walk);
@@ -848,7 +849,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // камеру можно увести до опушки леса
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
-function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if (P.extra && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
+function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
 const clampView = () => { view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
@@ -940,7 +941,7 @@ let acc1 = 0, acc4 = 0, accC = 0;
 function frame() {
   const dt = Math.min(clock.getDelta(), .1), t = clock.elapsedTime; T = t; clampView();
   if ((mapT -= dt) < 0) { mapT = .15; if (!net.on && Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
-  uTime.value = t;
+  uTime.value = t; if (world.water) world.water.material.map.offset.x = t * .012; // течение реки
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);
   npcs.forEach(n => npcTickWalk(n, dt));
