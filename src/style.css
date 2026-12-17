@@ -22,7 +22,7 @@ i.c { font-style: normal; }
 .chip.lvl b { color: #c99512; white-space: nowrap; } .chip.lvl small { color: var(--soft); font-size: 12px; font-weight: 800; }
 .xb { width: 90px; height: 9px; background: #f1e6d2; border-radius: 6px; overflow: hidden; } .xb div { height: 100%; background: linear-gradient(90deg, #f6c94a, #eaa32a); transition: width .4s; }
 
-#goal { position: fixed; left: 14px; bottom: 16px; max-width: 360px; background: #fff3c4; border: 2px solid #ecd27a; color: #6a5212; font-weight: 800; padding: 8px 14px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); pointer-events: none; }
+#goal { position: fixed; left: 10px; top: 82px; max-width: 360px; background: #fff3c4; border: 2px solid #ecd27a; color: #6a5212; font-weight: 800; padding: 8px 14px; border-radius: 14px; box-shadow: 0 4px 12px rgba(0, 0, 0, .1); pointer-events: none; }
 #goal small { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #a8892a; }
 #goal b { color: #c0751b; white-space: nowrap; }
 #keys { position: fixed; right: 14px; bottom: 14px; max-width: min(300px, calc(50% - 100px)); text-align: right; font-size: 12px; font-weight: 700; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 3px rgba(0, 0, 0, .45); pointer-events: none; }
@@ -90,7 +90,12 @@ dialog h2 { margin: 0 0 8px; font-weight: 900; }
 dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; }
 
 @media (max-width: 760px) {
-  #top { flex-wrap: wrap; gap: 6px; } .brand .sub, #keys, .chip.lvl small { display: none; }
+  #top { gap: 5px; padding: 6px 7px; top: max(6px, env(safe-area-inset-top)); left: 6px; right: 6px; border-radius: 15px; } .brand .sub, #keys, .chip.lvl small { display: none; }
+  #goal { top: 58px; left: 6px; max-width: calc(100% - 12px); padding: 5px 10px; font-size: 13px; }
+  #goal small { font-size: 10px; }
+  #placebar { top: 58px; left: 6px; right: 6px; transform: none; white-space: normal; flex-wrap: wrap; justify-content: space-between; font-size: 13px; padding: 6px 6px 6px 10px; }
+  #placebar .ph { display: none; } #placebar .pbtn button span { display: none; } #placebar button { padding: 6px 12px; font-size: 15px; }
+  #toasts, body:has(#placebar:not(.hide)) #toasts { top: 112px; }
   #panel { left: 10px; right: 10px; width: auto; top: auto; bottom: 10px; max-height: 55%; }
   #top button { padding: 5px 9px; }
 }
@@ -119,17 +124,19 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 .doll .slot i { position: absolute; right: 4px; bottom: 4px; width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 2px #fff8; }
 .line.worn { border-color: var(--ok); background: #f1faea; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; box-shadow: 0 0 0 1px #0002; }
-@media (max-width: 700px) { #keys { display: none; } #goal { bottom: 96px; } }
+@media (max-width: 700px) { #keys { display: none; } }
 .try { margin-top: 10px; padding: 8px 10px; background: #fff3c4; border: 2px solid #ecd27a; border-radius: 12px; }
 .try .row button.ok { background: var(--ok); color: #fff; border-color: var(--ok); box-shadow: 0 2px 0 #427e3f; }
 
 /* ---------- план посёлка ---------- */
-#map { position: fixed; left: 10px; top: 82px; width: 210px; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 20px rgba(74, 53, 36, .16); }
-#map .mh { display: flex; align-items: center; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
-#map .mh button { width: 24px; height: 24px; padding: 0; border-radius: 50%; background: #fff; color: var(--soft); border: 2px solid var(--line); box-shadow: none; line-height: 1; }
-#map.mini #mapb, #map.mini .ml { display: none; }
-#map.mini { width: auto; }
-#map.mini .mh b { margin-right: 8px; }
+#map { position: fixed; left: 10px; bottom: 14px; width: 210px; z-index: 2; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 20px rgba(74, 53, 36, .16); transition: transform .25s ease; }
+#map .mh { display: flex; align-items: center; font-size: 13px; margin-bottom: 4px; }
+#mapt { position: absolute; right: -30px; bottom: 18px; width: 30px; height: 54px; padding: 0; border-radius: 0 12px 12px 0; background: rgba(255, 248, 236, .97); color: var(--soft); border: 2px solid var(--line); border-left: 0; box-shadow: 4px 4px 10px rgba(74, 53, 36, .14); font-size: 13px; line-height: 1; }
+#mapt span { display: inline-block; transition: transform .25s; }
+#map.mini { transform: translateX(calc(-100% - 12px)); }
+#map.mini #mapt span { transform: rotate(180deg); }
+#map.mini #mapt::before { content: '🗺'; display: block; font-size: 16px; margin-bottom: 3px; }
+body:has(#catalog:not(.hide)) #map { display: none; }
 #mapb svg { display: block; width: 100%; height: auto; border-radius: 10px; }
 #mapb .mp { cursor: pointer; }
 #mapb .mp rect:first-of-type { stroke: #8a6f55; stroke-width: .5; }
@@ -141,10 +148,10 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 #mapb .mp .gt { fill: #8a5a2e; }
 #mapb .mp text { font: 900 6px 'Nunito Variable', sans-serif; text-anchor: middle; fill: #4a3524; pointer-events: none; }
 #mapb .mp text.ic { font-size: 6px; }
-#map .ml { display: flex; gap: 8px; font-size: 11px; font-weight: 800; color: var(--soft); margin-top: 5px; align-items: center; }
+#map .ml { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11px; font-weight: 800; color: var(--soft); margin-top: 5px; align-items: center; }
 #map .ml i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -4px; border: 1px solid #8a6f55; }
 #map .ml .me { background: #7cc35a; } #map .ml .nb { background: #ecd7ae; } #map .ml .sl { background: #fffdf6; border-style: dashed; } #map .ml .pb { background: #9fd08a; }
-@media (max-width: 700px) { #map { width: 150px; } }
+@media (max-width: 700px) { #map { width: 150px; bottom: 96px; } body:has(#panel:not(.hide)) #map { display: none; } }
 #top .chip.logs { font-size: 16px; padding: 3px 12px; border-radius: 14px; box-shadow: none; }
 img.ci { display: block; width: 84px; height: 84px; margin: -4px auto -2px; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(74, 53, 36, .22)); }
 .card { flex-basis: 118px; }
@@ -195,3 +202,31 @@ img.li { width: 52px; height: 52px; object-fit: contain; flex: 0 0 52px; filter:
 #panel .bagbar { margin-top: 6px; }
 #top .logs small { opacity: .6; font-size: .8em; }
 #top .logs.full { box-shadow: 0 0 0 2px #e0503a; }
+
+/* ---------- размещение с OK и примерка покраски ---------- */
+#placebar .pbtn { display: flex; gap: 6px; }
+#placebar button.ok { background: var(--ok); color: #fff; border-color: var(--ok); box-shadow: 0 2px 0 #427e3f; padding: 4px 16px; font-weight: 900; }
+#placebar button.ok:disabled { opacity: .45; }
+#placebar button.hide { display: none; }
+.try.sticky { position: sticky; bottom: -16px; margin: 10px -6px -6px; box-shadow: 0 -4px 12px rgba(74, 53, 36, .12); }
+
+@media (max-width: 760px) {
+  #top .brand, #top .bt, #top .logs small, #top .sp { display: none; }
+  #top .chip, #top .chip.logs { font-size: 14px; padding: 2px 6px; gap: 3px; border-radius: 11px; white-space: nowrap; flex: 0 1 auto; min-width: 0; }
+  #top .chip.lvl { flex: 1 1 auto; } #top .chip.lvl .xb { width: auto; flex: 1; min-width: 16px; height: 7px; }
+  #top #mine, #top #gfx, #top #hlp { padding: 3px 7px; font-size: 15px; flex: 0 0 auto; }
+}
+
+/* ---------- ячейки рюкзака и склада: выбор и перетаскивание ---------- */
+#panel .inv button.cell { padding: 0; border: 0; color: inherit; font: inherit; cursor: grab; touch-action: none; }
+#panel .inv .cell.on { box-shadow: inset 0 0 0 2px #2c2421, 0 0 0 3px var(--ok); }
+#panel .inv .cell.over { box-shadow: inset 0 0 0 2px #2c2421, 0 0 0 3px var(--acc); }
+#panel .inv .cell.from { opacity: .35; }
+.cell.drag { position: fixed; z-index: 50; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 9px; display: grid; place-items: center; background: radial-gradient(#7a6860, #5a4a44); box-shadow: 0 8px 20px rgba(0, 0, 0, .35); pointer-events: none; border: 0; padding: 0; }
+.cell.drag span { font-size: 26px; } .cell.drag b { position: absolute; right: 4px; bottom: 2px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; }
+#panel .ibar button { flex: 1; }
+@media (max-width: 760px) {
+  #panel { bottom: 92px; max-height: 50%; padding: 10px 12px 12px; }
+  #panel .ptabs button { padding: 6px 4px; font-size: 13px; }
+  #panel .inv { gap: 5px; padding: 6px; }
+}

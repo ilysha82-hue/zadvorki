@@ -147,4 +147,8 @@ export default {
   'Нечего продать': 'Nothing to sell', 'Рюкзак пуст': 'Backpack is empty', 'Рюкзак полон — продайте брёвна или выложите их дома': 'Backpack is full — sell the logs or store them at home',
   'Смородина': 'Currants', 'Яблоки': 'Apples', 'Вишня': 'Cherries', 'Груши': 'Pears', 'Яйца': 'Eggs', 'Мёд': 'Honey', 'Крольчата': 'Bunnies',
   'Дом и рюкзак.': 'House and backpack.', 'Свой урожай попадает на склад дома: нажмите на дом, вкладка «Инвентарь» — там его можно продать. Брёвна герой несёт в рюкзаке (🎒 вверху), его можно продать или выложить в дом.': 'Your harvest goes to the house storage: click your house, “Inventory” tab — sell it there. Your hero carries logs in the backpack (🎒 at the top); sell them or store them at home.',
+  'проведите по своему участку.': 'drag across your plot.', 'перетащите, если нужно, и нажмите OK.': 'drag it if needed and press OK.',
+  'Примерка: изменено {}. Так дом будет выглядеть.': 'Preview: {} changed. This is how the house will look.', 'Дом перекрашен': 'House repainted',
+  'Разделить': 'Split', 'В дом': 'To house', 'В рюкзак': 'To backpack', 'всё': 'all', 'Склад дома полон': 'House storage is full', 'Склад дома полон — продайте что-нибудь': 'House storage is full — sell something',
+  'Нет свободной ячейки': 'No free slot', 'Нечего делить': 'Nothing to split', 'Сюда не положить': 'Can\'t put it here', 'Рюкзак полон': 'Backpack is full',
 };

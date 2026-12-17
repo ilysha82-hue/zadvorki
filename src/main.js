@@ -144,6 +144,8 @@ const tag = (o, data) => o.traverse(m => { if (m.isMesh) m.userData.pick = data;
 let moving = null; // {pi, id} — предмет в руках при перестановке
 const fenceTry = {}; // примерка ограды до покупки: участок → стиль
 function previewFence(i, style) { if (style) fenceTry[i] = style; else delete fenceTry[i]; syncPlot(i); }
+const houseTry = {}; // примерка покраски дома до оплаты: участок → {ключ: значение}
+function previewHouse(i, h) { if (h && Object.keys(h).length) houseTry[i] = h; else delete houseTry[i]; syncPlot(i); }
 function syncPlot(i) {
   const P = S.plots[i], v = views[i]; if (!v || !P) return;
   const style = fenceTry[i] || P.fence;
@@ -163,15 +165,15 @@ function syncPlot(i) {
     if (v.sign.isSprite) { const w = toWorld(i, v.sign.position.x, v.sign.position.z); v.sign.position.x = w.x; v.sign.position.z = w.z; overlay.add(v.sign); } else v.g.add(v.sign);
     v.signKey = sk;
   }
-  const seen = new Set();
+  const seen = new Set(), house = houseTry[i] ? { ...P.house, ...houseTry[i] } : P.house;
   for (const it of P.items) {
     if (moving && moving.pi === i && moving.id === it.id) continue;
     seen.add(it.id);
-    const st = stageOf(i, it), key = M.itemKey(it, P.house, st);
+    const st = stageOf(i, it), key = M.itemKey(it, house, st);
     let r = v.objs.get(it.id);
     if (!r || r.key !== key) {
       if (r) v.items.remove(r.o);
-      const o = M.itemModel(it, P.house, st); tag(o, { pi: i, id: it.id });
+      const o = M.itemModel(it, house, st); tag(o, { pi: i, id: it.id });
       r = { o, key }; v.objs.set(it.id, r); v.items.add(o);
     }
     const pos = itemPos(it); r.o.position.set(pos.x, 0, pos.z); r.o.rotation.y = it.r * Math.PI / 2;
@@ -551,10 +553,18 @@ function startMove(pi, id) {
   const it = item(pi, id); if (!it) return;
   if (!build) setBuild(true);
   PL = { type: it.type, r: it.r, moving: { pi, id }, it: { ...it } }; moving = { pi, id };
-  makeGhost(); placeBar(); syncAll();
+  const [w, d] = fp(it.type, it.r); PL.at = toWorld(pi, -COLS / 2 + it.x + Math.floor((w - 1) / 2) + .5, -ROWS / 2 + it.z + Math.floor((d - 1) / 2) + .5);
+  makeGhost(); updateGhost(PL.at); placeBar(); syncAll();
 }
 function cancelPlace() { PL = null; moving = null; ghost.visible = false; UI.placeBar(null); syncAll(); UI.refresh(); }
-function placeBar() { if (!PL) return UI.placeBar(null); const d = ITEMS[PL.type]; UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${d.price} 🪙`} — ${tr('нажмите на свой участок.')} <span class="k">R</span> — ${tr('повернуть')}, <span class="k">Esc</span> — ${tr('отмена')}`); }
+// постройку сначала ставим «призраком» (PL.at), двигаем пальцем или мышью, а покупаем по OK; дорожки рисуются сразу
+function placeBar() {
+  if (!PL) return UI.placeBar(null);
+  const d = ITEMS[PL.type], pin = PL.at && !d.path;
+  const hint = d.path ? tr('проведите по своему участку.') : pin ? tr('перетащите, если нужно, и нажмите OK.') : tr('нажмите на свой участок.');
+  UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${d.price} 🪙`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
+}
+function okPlace() { if (PL?.at) { updateGhost(PL.at); commitPlace(); } }
 let ghostAt = null;
 function updateGhost(hit) {
   ghostAt = null;
@@ -577,13 +587,13 @@ function commitPlace() {
   if (PL.moving) {
     const r = act.move(PL.moving.pi, PL.moving.id, pi, x, z, PL.r);
     if (r) { UI.toast(r, 'bad'); return false; }
-    cancelPlace(); return true;
+    cancelPlace(); setHover(null); return true;
   }
   const r = act.place(pi, PL.type, x, z, PL.r);
   if (r) { UI.toast(r, 'bad'); return false; }
   const d = ITEMS[PL.type];
   if (!isTown(pi)) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${d.price} 🪙`, 'plant');
-  if (!d.repeat || (!isTown(pi) && S.coins < d.price)) cancelPlace(); else syncAll();
+  if (!d.repeat || (!isTown(pi) && S.coins < d.price)) cancelPlace(); else { syncAll(); if (PL.at) { updateGhost(PL.at); placeBar(); } }
   return true;
 }
 function rotateItem(pi, id) {
@@ -706,7 +716,7 @@ function pickAt() {
   for (const v of decorViews.values()) list.push(v.o);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
-    if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || t.i < forest.cut)) return { tree: t.i }; continue; }
+    if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
     const p = h.object.userData.pick; if (!p || (p.decor != null && !editing())) continue;
     if (p.id != null) { const it = item(p.pi, p.id); if (!it || def(it).path) continue; }
     return p;
@@ -728,7 +738,12 @@ function setHover(p) {
 }
 function onClick(e) {
   setRay(e);
-  if (PL) { updateGhost(groundHit()); commitPlace(); return; }
+  if (PL) {
+    const g = groundHit();
+    if (ITEMS[PL.type].path) { updateGhost(g); commitPlace(); return; }
+    if (g) { PL.at = { x: g.x, z: g.z }; updateGhost(PL.at); placeBar(); }
+    return;
+  }
   if (editing()) return editClick();
   const p = pickAt(), g = groundHit();
   if (p && p.decor != null) return;
@@ -789,6 +804,10 @@ el.addEventListener('pointerdown', e => {
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
   drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false, paint: PL && ITEMS[PL.type].path && !PL.moving && e.button === 0, brush: EDIT?.tool === 'clear' && e.button === 0 };
   if (drag.paint) { setRay(e); updateGhost(groundHit()); if (ghostAt?.ok) commitPlace(); }
+  else if (PL?.at && e.button === 0) { // палец или мышь на призраке — тащим его, а не камеру
+    setRay(e); const g = groundHit(), [w, d] = fp(PL.type, PL.r);
+    if (g && ghost.visible && Math.hypot(g.x - ghost.position.x, g.z - ghost.position.z) < Math.max(w, d) / 2 + (e.pointerType === 'touch' ? 1.6 : .9)) drag.ghost = { ox: PL.at.x - g.x, oz: PL.at.z - g.z };
+  }
   if (drag.brush) { setRay(e); brushAt(groundHit()); }
 });
 el.addEventListener('pointermove', e => {
@@ -799,6 +818,7 @@ el.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.paint) { updateGhost(groundHit()); if (ghostAt?.ok) commitPlace(); return; }
+    if (drag.ghost) { const g = groundHit(); if (g && plotAt(g.x + drag.ghost.ox, g.z + drag.ghost.oz) >= 0) { PL.at = { x: g.x + drag.ghost.ox, z: g.z + drag.ghost.oz }; updateGhost(PL.at); placeBar(); } return; }
     if (drag.brush) { const g = groundHit(); editGhost(g); brushAt(g); return; }
     if (drag.moved) {
       if (drag.b === 2) view.yaw -= dx * .006; // только поворот, наклон не меняется
@@ -808,7 +828,7 @@ el.addEventListener('pointermove', e => {
     }
     return;
   }
-  if (PL) { updateGhost(groundHit()); setHover(null); return; }
+  if (PL) { if (!PL.at) updateGhost(groundHit()); setHover(null); return; }
   if (EDIT || editMove) { editGhost(groundHit()); setHover(null); return; }
   const hp = pickAt(); setHover(hp);
   if (!build && !H.seat && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
@@ -816,7 +836,7 @@ el.addEventListener('pointermove', e => {
 el.addEventListener('pointerup', e => {
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
   if (drag?.brush) flushBrush();
-  if (drag && !drag.moved && !drag.paint && !drag.brush) { if (drag.b === 0) onClick(e); else if (drag.b === 2 && PL) cancelPlace(); else if (drag.b === 2 && (EDIT || editMove)) editTool(null); }
+  if (drag && !drag.moved && !drag.paint && !drag.brush && !drag.ghost) { if (drag.b === 0) onClick(e); else if (drag.b === 2 && PL) cancelPlace(); else if (drag.b === 2 && (EDIT || editMove)) editTool(null); }
   drag = null;
 });
 el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist * Math.pow(1.0015, e.deltaY))); e.preventDefault(); }, { passive: false });
@@ -831,12 +851,13 @@ addEventListener('keydown', e => {
   const k = e.key.toLowerCase(); keys.add(e.code);
   if (k === 'escape') { if (SEED) setSeed(null); else if (PL) cancelPlace(); else if (EDIT || editMove) editTool(null); else if (UI.current()) UI.close(); else if (build) setBuild(false); }
   if ((k === 'r' || k === 'к') && PL) rotatePlace();
+  if (k === 'enter' && PL?.at) okPlace();
   if ((k === 'r' || k === 'к') && (EDIT?.tool === 'decor' || editMove)) { const o = editMove || EDIT; o.r = (o.r + 1) % 4; editGhost(lastHit); }
   if (k === 'b' || k === 'и') setBuild(!(build && buildMode === 'build'), 'build');
   if (k === 'g' || k === 'п') setBuild(!(build && buildMode === 'sad'), 'sad');
 });
 addEventListener('keyup', e => keys.delete(e.code));
-function rotatePlace() { if (!PL) return; PL.r = (PL.r + 1) % 4; if (lastHit) updateGhost(lastHit); }
+function rotatePlace() { if (!PL) return; PL.r = (PL.r + 1) % 4; const p = PL.at || lastHit; if (p) updateGhost(p); placeBar(); }
 let lastHit = null;
 el.addEventListener('pointermove', () => { lastHit = groundHit(); });
 function keyCam(dt) {
@@ -854,13 +875,13 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 // ---------- запуск ----------
 UI.init({
   focusPlot,
-  build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, rotateItem, focusMine,
+  build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
   edit: editApi,
-  sit: goSit, seatInfo, previewFence,
+  sit: goSit, seatInfo, previewFence, previewHouse,
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it));

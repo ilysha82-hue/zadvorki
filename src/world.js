@@ -4,6 +4,7 @@ import { Kit, matSolid, matWind, srand, rnd } from './kit.js';
 import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
+import { choppable } from './state.js';
 import { ROADS, CROSS, FOOTPATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut } from './layout.js';
 
 function tex(draw, rep, size = 256) {
@@ -124,6 +125,8 @@ export function buildWorld(scene0) {
       const r = .45 + rnd() * .3; T.push({ i: T.length, x, z, kind: 'bush', v: i % 3, s: r / .45, ry: 0, town: true });
     }
     for (const t of town) T.push({ ...t, i: T.length, town: true });
+    forest.can = t => choppable(t.i) && t.kind !== 'bush'; // лес и дубы за поперечными улицами
+    if (T.filter(t => t.town && t.kind !== 'bush').some(t => !choppable(t.i))) console.warn('TOWN_OAKS в state.js не совпадает с world.js');
     // по три варианта каждой породы; деревья — экземпляры (InstancedMesh), чтобы их можно было рубить и убирать по одному
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pv = new THREE.Vector3(), sv = new THREE.Vector3();
     const matOf = t => m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), t.kind === 'bush' && !t.flat ? sv.set(t.s, t.s, t.s) : sv.setScalar(t.s));
@@ -137,17 +140,17 @@ export function buildWorld(scene0) {
     }
     // пни: видны только у срубленных
     const sk = new Kit(.03); sk.cyl(.16, .2, .22, '#7a5232', 0, .11, 0, 0, 0, 0, 9); sk.cyl(.15, .15, .02, '#e2c49a', 0, .225, 0, 0, 0, 0, 9);
-    const stumps = new THREE.InstancedMesh(sk.geo(), matSolid, forest.cut); stumps.castShadow = true; scene.add(stumps);
+    const stumps = new THREE.InstancedMesh(sk.geo(), matSolid, T.length); stumps.castShadow = true; scene.add(stumps);
     const hide = new THREE.Matrix4().makeScale(0, 0, 0);
-    for (let i = 0; i < forest.cut; i++) stumps.setMatrixAt(i, hide);
+    for (let i = 0; i < T.length; i++) stumps.setMatrixAt(i, hide);
     // показать дерево как есть: срублено — пень, убрано админом или под новым участком — ничего
     const show = t => {
       const off = t.gone || t.blocked;
       t.mesh.setMatrixAt(t.n, off || t.chopped ? hide : matOf(t));
-      if (t.i < forest.cut) stumps.setMatrixAt(t.i, t.chopped && !off ? m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sv.setScalar(t.s * .9)) : hide);
+      if (forest.can(t)) stumps.setMatrixAt(t.i, t.chopped && !off ? m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), sv.setScalar(t.s * .9)) : hide);
       t.mesh.instanceMatrix.needsUpdate = stumps.instanceMatrix.needsUpdate = true;
     };
-    forest.setChopped = (i, on) => { const t = T[i]; if (!t || t.i >= forest.cut) return; t.chopped = on; show(t); };
+    forest.setChopped = (i, on) => { const t = T[i]; if (!t || !forest.can(t)) return; t.chopped = on; show(t); };
     forest.setGone = (i, on) => { const t = T[i]; if (!t) return; t.gone = on; show(t); };
     forest.alive = t => t && !t.gone && !t.blocked && !t.chopped;
   }
