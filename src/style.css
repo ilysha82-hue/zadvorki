@@ -135,6 +135,7 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 #mapb .mp rect:first-of-type { stroke: #8a6f55; stroke-width: .5; }
 #mapb .mp.me rect:first-of-type { fill: #7cc35a; stroke: #3f7d2f; stroke-width: .9; }
 #mapb .mp.nb rect:first-of-type { fill: #ecd7ae; }
+#mapb .mp.pub rect:first-of-type { fill: #9fd08a; stroke: #2f6a8a; }
 #mapb .mp.sl rect:first-of-type { fill: #fffdf6; stroke-dasharray: 1.4 1; }
 #mapb .mp:hover rect:first-of-type { fill: #ffe39a; }
 #mapb .mp .gt { fill: #8a5a2e; }
@@ -142,7 +143,7 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 #mapb .mp text.ic { font-size: 6px; }
 #map .ml { display: flex; gap: 8px; font-size: 11px; font-weight: 800; color: var(--soft); margin-top: 5px; align-items: center; }
 #map .ml i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -4px; border: 1px solid #8a6f55; }
-#map .ml .me { background: #7cc35a; } #map .ml .nb { background: #ecd7ae; } #map .ml .sl { background: #fffdf6; border-style: dashed; }
+#map .ml .me { background: #7cc35a; } #map .ml .nb { background: #ecd7ae; } #map .ml .sl { background: #fffdf6; border-style: dashed; } #map .ml .pb { background: #9fd08a; }
 @media (max-width: 700px) { #map { width: 150px; } }
 #top .chip.logs { font-size: 16px; padding: 3px 12px; border-radius: 14px; box-shadow: none; }
 img.ci { display: block; width: 84px; height: 84px; margin: -4px auto -2px; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(74, 53, 36, .22)); }
@@ -178,3 +179,7 @@ img.li { width: 52px; height: 52px; object-fit: contain; flex: 0 0 52px; filter:
 #panel .hname { display: flex; gap: 6px; margin: 4px 0 6px; }
 #panel .hname input { flex: 1; min-width: 0; font: inherit; font-weight: 800; padding: 7px 10px; border-radius: 10px; border: 2px solid #e7d3b1; background: #fff; color: #4a3524; outline: none; }
 #panel .hname input:focus { border-color: #7cb342; }
+
+#dock #ebtn.hide { display: none; }
+#panel .adm { margin-top: 12px; padding: 10px; border: 2px dashed #b9a07e; border-radius: 12px; background: #fffaf0; }
+#catalog .card .ci.emo { font-size: 34px; line-height: 52px; height: 52px; text-align: center; }

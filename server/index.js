@@ -1,6 +1,8 @@
 // Сервер «Задворок»: аккаунты, общая улица и проверка каждого действия.
 // Правила те же, что в браузере (src/state.js): сервер подставляет игроку его вид улицы,
 // выполняет действие и сохраняет результат. Браузер лишь присылает просьбы.
+// Улица делится на чанки (layout.js, CH м): игрок получает только чанки рядом с собой
+// и только то, что изменилось с прошлого раза (у каждого участка и предмета своя версия).
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,8 +15,8 @@ globalThis.localStorage = { getItem: () => null, setItem() { }, removeItem() { }
 globalThis.location = { search: '', reload() { } };
 globalThis.document = { documentElement: {} };
 const St = await import('../src/state.js');
-const { PLOTS } = await import('../src/layout.js');
-const { MY_PLOT } = await import('../src/data.js');
+const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp } = await import('../src/layout.js');
+const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC } = await import('../src/data.js');
 St.net.on = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -31,83 +33,202 @@ db.exec(`
     salt BLOB NOT NULL, hash BLOB NOT NULL, created INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), expires INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS world (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS map_history (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, user INTEGER NOT NULL, op TEXT NOT NULL, data TEXT NOT NULL);
 `);
+// админ (редактор карты) появился позже: npm run admin -- <логин>
+if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'admin')) db.exec('ALTER TABLE users ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
 const q = {
   byKey: db.prepare('SELECT * FROM users WHERE key = ?'),
   byEmail: db.prepare('SELECT * FROM users WHERE email = ?'),
   byToken: db.prepare('SELECT user FROM sessions WHERE token = ? AND expires > ?'),
   addUser: db.prepare('INSERT INTO users (login, key, email, salt, hash, created, data) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-  all: db.prepare('SELECT id, login, data FROM users'),
+  all: db.prepare('SELECT id, login, data, admin FROM users'),
   saveUser: db.prepare('UPDATE users SET data = ?, seen = ? WHERE id = ?'),
   addSession: db.prepare('INSERT INTO sessions (token, user, expires) VALUES (?, ?, ?)'),
   dropSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
   oldSessions: db.prepare('DELETE FROM sessions WHERE expires < ?'),
   world: db.prepare('SELECT data FROM world WHERE id = 1'),
   saveWorld: db.prepare('INSERT INTO world (id, data) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data'),
+  history: db.prepare('INSERT INTO map_history (time, user, op, data) VALUES (?, ?, ?, ?)'),
+  trimHistory: db.prepare('DELETE FROM map_history WHERE id <= (SELECT MAX(id) FROM map_history) - 300'),
 };
 
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
+W.chop ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
+for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
-W.chop ??= {}; W.ver = 1;
-const users = new Map(); // id → { id, login, data, x, z, seen, last: {} }
-for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, data: JSON.parse(r.data), x: null, z: null, seen: 0, last: {} });
+W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; });
+const users = new Map(); // id → { id, login, admin, data, x, z, seen, last: {} }
+for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: JSON.parse(r.data), x: null, z: null, seen: 0, last: {} });
 const nameOf = u => u.data.name || u.login;
 const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id, nameOf(u)]));
 
+// версии: seq растёт с каждой правкой; у участка, предмета улицы и общих списков — номер последней правки
+const BOOT = Date.now().toString(36);
+let seq = 1;
+const pver = W.plots.map(() => 1), dver = new Map(W.decor.map(d => [d.id, 1])), ddel = new Map();
+const ver = { plan: 1, chop: 1, gone: 1 };
 let worldDirty = false; const userDirty = new Set();
+const touchPlot = i => { pver[i] = ++seq; worldDirty = true; };
+const touch = k => { ver[k] = ++seq; worldDirty = true; };
 function flush() {
-  if (worldDirty) { const { ver, ...w } = W; q.saveWorld.run(JSON.stringify(w)); worldDirty = false; }
+  if (worldDirty) { q.saveWorld.run(JSON.stringify(W)); worldDirty = false; }
   for (const id of userDirty) { const u = users.get(id); if (u) q.saveUser.run(JSON.stringify(u.data), u.seen, id); }
   userDirty.clear();
 }
 setInterval(flush, 3000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); process.exit(0); });
-const touchWorld = () => { W.ver++; worldDirty = true; };
 
 const clone = o => structuredClone(o);
-// улица глазами игрока: его участки помечены 'me', как в одиночной игре
-function viewFor(u) {
-  const me = 'u' + u.id;
-  return { ...clone(u.data), nid: W.nid, chop: W.chop, names: names(), plots: W.plots.map(p => { const c = clone(p); if (c.owner === me) c.owner = 'me'; return c; }) };
-}
-function commit(u, v) {
-  const me = 'u' + u.id;
-  const { plots, nid, chop, names: _, ...data } = v;
-  W.plots = plots.map(p => (p.owner === 'me' ? { ...p, owner: me } : p)); W.nid = nid; W.chop = chop;
-  u.data = data; userDirty.add(u.id); touchWorld();
-}
-const publicWorld = () => ({ ver: W.ver, nid: W.nid, chop: W.chop, names: names(), plots: W.plots });
+const summary = p => JSON.stringify([p.owner, !!p.closed, p.pub, !!p.off]);
+// план посёлка: все участки без содержимого (для карты и покупки)
+const plan = () => ({ extra: W.extra, names: names(), plots: W.plots.map(p => ({ owner: p.owner, closed: !!p.closed, pub: p.pub, off: !!p.off })) });
 
-// жители-соседи сами пересаживают и открывают калитки
-setInterval(() => {
-  const v = { ...St.newPlayer(), nid: W.nid, chop: W.chop, names: {}, plots: W.plots };
-  const before = JSON.stringify(W.plots);
-  St.useState(v); St.npcTick();
-  for (const k of St.regrow()) delete W.chop[k];
+// улица глазами игрока для проверки действия: его участки помечены 'me', как в одиночной игре.
+// Копируются только участки, которые действие может тронуть (свои и названные в просьбе).
+function viewFor(u, touched) {
+  const me = 'u' + u.id;
+  const plots = W.plots.map((p, i) => {
+    if (p.owner !== me && !touched.has(i)) return p;
+    const c = clone(p); if (c.owner === me) c.owner = 'me'; return c;
+  });
+  return { ...clone(u.data), admin: u.admin, nid: W.nid, chop: { ...W.chop }, names: {}, plots };
+}
+function commit(u, v, touched) {
+  const me = 'u' + u.id;
+  v.plots.forEach((p, i) => {
+    if (p === W.plots[i]) return;
+    const back = p.owner === 'me' ? { ...p, owner: me } : p;
+    const was = W.plots[i];
+    if (JSON.stringify(back) !== JSON.stringify(was)) { if (summary(back) !== summary(was)) touch('plan'); W.plots[i] = back; touchPlot(i); }
+  });
+  if (JSON.stringify(v.chop) !== JSON.stringify(W.chop)) { W.chop = v.chop; touch('chop'); }
   W.nid = v.nid;
-  if (JSON.stringify(W.plots) !== before) touchWorld();
+  const { plots, nid, chop, names: _, admin, ...data } = v;
+  u.data = data; userDirty.add(u.id);
+}
+
+// жители-соседи сами пересаживают и открывают калитки; пни отрастают
+setInterval(() => {
+  const before = W.plots.map(p => p.owner && !String(p.owner).startsWith('u') && p.owner !== 'town' ? JSON.stringify(p) : null);
+  const v = { ...St.newPlayer(), nid: W.nid, chop: W.chop, names: {}, plots: W.plots };
+  St.useState(v); St.npcTick();
+  W.nid = v.nid;
+  W.plots.forEach((p, i) => { if (before[i] != null && JSON.stringify(p) !== before[i]) { touchPlot(i); if (summary(p) !== summary(JSON.parse(before[i]))) touch('plan'); } });
+  const back = St.regrow(); for (const k of back) delete W.chop[k];
+  if (back.length) touch('chop');
 }, 4000);
 
-// ---------- действия ----------
+// ---------- что отправить игроку: изменения с его seq в его чанках ----------
+function sync(u, b) {
+  const fresh = b.boot !== BOOT, since = fresh ? 0 : Math.max(0, +b.seq || 0);
+  const chunks = new Set((Array.isArray(b.chunks) ? b.chunks : []).slice(0, 80).map(String));
+  const anew = new Set((Array.isArray(b.fresh) ? b.fresh : []).slice(0, 80).map(String));
+  const me = 'u' + u.id, out = { now: Date.now(), boot: BOOT, seq, nid: W.nid, me: { ...u.data, id: u.id, login: u.login, admin: u.admin } };
+  if (ver.plan > since) out.plan = plan();
+  if (ver.chop > since) out.chop = W.chop;
+  if (ver.gone > since) out.gone = W.gone;
+  const plots = {};
+  W.plots.forEach((p, i) => {
+    if (p.off && pver[i] <= since) return;
+    const c = chunkOf(PLOTS[i].x, PLOTS[i].z), mine = p.owner === me;
+    if (!(mine || chunks.has(c))) return;
+    if (pver[i] > since || (anew.has(c) && !mine) || (fresh && mine)) plots[i] = p;
+  });
+  out.plots = plots;
+  out.decor = W.decor.filter(d => { const c = chunkOf(d.x, d.z); return chunks.has(c) && (dver.get(d.id) > since || anew.has(c)); });
+  out.ddel = [...ddel].filter(([, v]) => v > since).map(([id]) => id);
+  const t = Date.now();
+  out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
+    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear }));
+  return out;
+}
+
+// ---------- действия игрока ----------
 const ACTS = new Set(['chop', 'sellLogs', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+// какие аргументы — номера участков
+const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0] };
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
-  const t = Date.now();
-  if (GAP[a] && t - (u.last[a] || 0) < GAP[a]) return { error: 'Слишком быстро' };
-  const v = viewFor(u);
+  const t = Date.now(), touched = new Set((PLOT_ARGS[a] || []).map(k => args[k]).filter(i => Number.isInteger(i) && W.plots[i]));
+  if (GAP[a] && t - (u.last[a] || 0) < GAP[a]) return { error: 'Слишком быстро', touched };
+  const v = viewFor(u, touched);
   let r;
-  try { St.useState(v); r = St.act[a](...args); St.checkGoals(); } catch (e) { console.error('act', a, e.message); return { error: 'Нельзя' }; }
-  if (typeof r === 'string') return { error: r };
-  u.last[a] = t; commit(u, v);
+  try { St.useState(v); r = St.act[a](...args); St.checkGoals(); } catch (e) { console.error('act', a, e.message); return { error: 'Нельзя', touched }; }
+  if (typeof r === 'string') return { error: r, touched };
+  u.last[a] = t; commit(u, v, touched);
   return { ok: true, res: r && typeof r === 'object' ? r : null };
 }
-function me(u) { const { ...d } = u.data; return { ...d, id: u.id, login: u.login }; }
-function free() { // свободный участок для новичка: сперва прежний «свой», потом по порядку
-  if (!W.plots[MY_PLOT].owner) return MY_PLOT;
-  return W.plots.findIndex(p => !p.owner);
+
+// ---------- редактор карты (только админ) ----------
+const STREET = new Set(Object.keys(ITEMS).filter(k => DECOR_CATS.includes(ITEMS[k].cat)));
+const cleanName = s => String(s || '').trim().replace(/\s+/g, ' ').slice(0, 30).replace(/[<>&"]/g, '');
+const isInt = (...a) => a.every(Number.isInteger);
+const decorSize = (type, r) => { const [w, d] = fp(type, r); return [w, d]; };
+function admin(u, b) {
+  const op = String(b.op);
+  const snap = () => { q.history.run(Date.now(), u.id, op, JSON.stringify({ extra: W.extra, decor: W.decor, gone: W.gone, plots: W.plots.map(p => (p.owner && p.owner !== 'town' ? { owner: p.owner } : p)) })); q.trimHistory.run(); };
+  const okPlot = i => isInt(i) && W.plots[i] && !W.plots[i].off && (!W.plots[i].owner || W.plots[i].owner === 'town');
+  const pub = (kind, name) => (PUBLIC[kind] ? { kind, name: cleanName(name) || PUBLIC[kind].name } : null);
+  if (op === 'plotAdd') {
+    const x = +b.x, z = +b.z, f = +b.f;
+    if (!plotFree(x, z, f)) return { error: 'Здесь участок не поместится' };
+    if (b.kind !== 'sale' && !PUBLIC[b.kind]) return { error: 'Нельзя' };
+    snap();
+    const e = { x, z, f }; W.extra.push(e); const i = addPlot(e);
+    W.plots[i] = St.emptyPlot();
+    const P = pub(b.kind, b.name); if (P) Object.assign(W.plots[i], { owner: 'town', pub: P });
+    pver[i] = 0; touchPlot(i); touch('plan');
+    return { ok: true, i };
+  }
+  if (op === 'plotSet') {
+    const i = b.i; if (!okPlot(i)) return { error: 'Этот участок занят игроком' };
+    if (b.kind !== 'sale' && !PUBLIC[b.kind]) return { error: 'Нельзя' };
+    snap();
+    const p = W.plots[i], P = pub(b.kind, b.name);
+    if (P) Object.assign(p, { owner: 'town', pub: P, closed: false }); else { p.owner = null; delete p.pub; }
+    touchPlot(i); touch('plan'); return { ok: true };
+  }
+  if (op === 'plotDel') {
+    const i = b.i; if (!okPlot(i)) return { error: 'Этот участок занят игроком' };
+    snap();
+    W.plots[i] = { ...St.emptyPlot(), off: true }; PLOTS[i].off = true;
+    touchPlot(i); touch('plan'); return { ok: true };
+  }
+  if (op === 'decorAdd' || op === 'decorMove') {
+    const old = op === 'decorMove' ? W.decor.find(d => d.id === b.id) : null;
+    if (op === 'decorMove' && !old) return { error: 'Нет такого предмета' };
+    const type = old ? old.type : String(b.type), x = Math.round(+b.x * 2) / 2, z = Math.round(+b.z * 2) / 2, r = +b.r;
+    if (!STREET.has(type) || !isInt(r) || r < 0 || r > 3) return { error: 'Нельзя' };
+    const [w, d] = decorSize(type, r);
+    if (!streetFree(x, z, w, d)) return { error: 'Здесь ставить нельзя: дорога или участок' };
+    if (W.decor.some(o => o !== old && Math.abs(o.x - x) * 2 < w + decorSize(o.type, o.r)[0] && Math.abs(o.z - z) * 2 < d + decorSize(o.type, o.r)[1])) return { error: 'Мешает другой предмет' };
+    if (W.decor.length >= 3000 && !old) return { error: 'Слишком много предметов на улице' };
+    snap();
+    if (old) Object.assign(old, { x, z, r }); else { const it = { id: W.nid++, type, x, z, r }; if (ITEMS[type].prod) it.t = Date.now(); W.decor.push(it); }
+    const id = old ? old.id : W.decor[W.decor.length - 1].id;
+    dver.set(id, ++seq); worldDirty = true; return { ok: true, id };
+  }
+  if (op === 'decorDel') {
+    const k = W.decor.findIndex(d => d.id === b.id); if (k < 0) return { error: 'Нет такого предмета' };
+    snap(); W.decor.splice(k, 1); ddel.set(b.id, ++seq); dver.delete(b.id); worldDirty = true; return { ok: true };
+  }
+  if (op === 'treeDel' || op === 'treeBack') {
+    const list = Array.isArray(b.list) ? b.list.slice(0, 120).filter(i => isInt(i) && i >= 0 && i < 5000) : [];
+    if (!list.length) return { error: 'Нечего убирать' };
+    snap();
+    for (const i of list) if (op === 'treeDel') W.gone[i] = 1; else delete W.gone[i];
+    touch('gone'); return { ok: true, n: list.length };
+  }
+  return { error: 'Нет такой правки' };
+}
+function freePlot() { // свободный участок для новичка: сперва прежний «свой», потом по порядку
+  const ok = p => p && !p.owner && !p.off;
+  if (ok(W.plots[MY_PLOT])) return MY_PLOT;
+  return W.plots.findIndex(ok);
 }
 
 // ---------- аккаунты ----------
@@ -127,11 +248,11 @@ function register(b, ip) {
   if (q.byKey.get(login.toLowerCase())) return { error: 'Такой логин уже занят' };
   if (email && q.byEmail.get(email)) return { error: 'Эта почта уже привязана к другому игроку' };
   const r = regs.get(ip); if (r && r.day === new Date().toDateString() && r.n >= 20) return { error: 'Слишком много регистраций, попробуйте завтра' };
-  const pi = free(); if (pi < 0) return { error: 'На улице нет свободных участков' };
+  const pi = freePlot(); if (pi < 0) return { error: 'На улице нет свободных участков' };
   const salt = crypto.randomBytes(16), data = St.newPlayer();
   const id = Number(q.addUser.run(login, login.toLowerCase(), email || null, salt, hashOf(pw, salt), Date.now(), JSON.stringify(data)).lastInsertRowid);
-  const u = { id, login, data, x: null, z: null, seen: 0, last: {} }; users.set(id, u);
-  const v = { nid: W.nid, plots: W.plots }; St.starterPlot(v, pi, 'u' + id); W.nid = v.nid; touchWorld(); flush();
+  const u = { id, login, admin: false, data, x: null, z: null, seen: 0, last: {} }; users.set(id, u);
+  const v = { nid: W.nid, plots: W.plots }; St.starterPlot(v, pi, 'u' + id); W.nid = v.nid; touchPlot(pi); touch('plan'); flush();
   regs.set(ip, r && r.day === new Date().toDateString() ? { ...r, n: r.n + 1 } : { day: new Date().toDateString(), n: 1 });
   return { token: session(u) };
 }
@@ -166,17 +287,20 @@ http.createServer(async (req, res) => {
   if (!u) return send(res, 401, { error: 'Войдите в игру' });
   u.seen = Date.now();
   if (p === '/api/logout') { q.dropSession.run((req.headers.authorization || '').slice(7)); return send(res, 200, { ok: true }); }
-  if (p === '/api/state') return send(res, 200, { now: Date.now(), me: me(u), world: publicWorld() });
   if (p === '/api/act') {
-    const r = doAct(u, String(b.a), b.args);
-    return send(res, r.error ? 400 : 200, { ...r, now: Date.now(), me: me(u), world: publicWorld() });
+    const { touched, ...r } = doAct(u, String(b.a), b.args), out = { ...r, ...sync(u, b) };
+    if (r.error) { for (const i of touched || []) out.plots[i] = W.plots[i]; out.chop = W.chop; } // браузер успел показать своё — вернуть как было
+    return send(res, r.error ? 400 : 200, out);
   }
-  if (p === '/api/tick') { // где я стою; кто ещё на улице; изменилась ли улица
-    if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 200 && Math.abs(b.z) < 200) { u.x = b.x; u.z = b.z; }
-    const t = Date.now();
-    const others = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3).map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear }));
-    return send(res, 200, { now: t, me: me(u), players: others, ...(b.ver === W.ver ? {} : { world: publicWorld() }) });
+  if (p === '/api/admin') {
+    if (!u.admin) return send(res, 403, { error: 'Только для админа' });
+    let r; try { r = admin(u, b); } catch (e) { console.error('admin', b.op, e.message); r = { error: 'Нельзя' }; }
+    return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) });
+  }
+  if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
+    if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && Math.abs(b.z) < 300) { u.x = b.x; u.z = b.z; }
+    return send(res, 200, sync(u, b));
   }
   send(res, 404, { error: 'Нет такого адреса' });
-}).listen(PORT, HOST, () => console.log(`zadvorki server on ${HOST}:${PORT}, ${users.size} players`));
+}).listen(PORT, HOST, () => console.log(`zadvorki server on ${HOST}:${PORT}, ${users.size} players, ${W.plots.length} plots`));
 setInterval(() => q.oldSessions.run(Date.now()), 6 * 3600e3);

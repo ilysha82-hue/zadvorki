@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
+import { ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -29,7 +29,7 @@ export function fillPlot(s, p, list, npc) {
 }
 // заселить соседа на его участок, если тот свободен
 function settle(s, n) {
-  const p = s.plots[n.plot]; if (!p || p.owner) return;
+  const p = s.plots[n.plot]; if (!p || p.owner || p.off) return;
   Object.assign(p, { owner: n.id, fence: n.fence, house: { ...n.house } });
   fillPlot(s, p, n.items, true);
 }
@@ -65,7 +65,7 @@ export function useState(s) { S = s; }
 // пришло с сервера: заменить содержимое, не меняя сам объект
 export function applyServer(st) { for (const k of Object.keys(S)) if (!(k in st)) delete S[k]; Object.assign(S, st); }
 if (!S.wear) { S.wear = { ...START_WEAR }; S.owned = Object.values(START_WEAR); }
-S.logs ??= 0; S.chop ??= {}; // брёвна и срубленные деревья (номер → когда)
+S.logs ??= 0; S.chop ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
 export const REGROW = 10 * 60 * 1000, LOG_PRICE = 12;
 let saveT = 0;
 export function save() { if (net.on) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
@@ -76,7 +76,10 @@ export const def = it => ITEMS[it.type];
 export const plot = i => S.plots[i];
 export const item = (i, id) => S.plots[i]?.items.find(it => it.id === id);
 export const isMine = i => S.plots[i]?.owner === 'me';
-export const neighbor = i => { const o = S.plots[i]?.owner; return NEIGHBORS.find(n => n.id === o) || (o && o !== 'me' ? { id: o, name: S.names?.[o] || 'Сосед', player: true } : undefined); };
+// общественный участок (парк, сквер, общий сад): обустраивает админ, бесплатно
+export const isTown = i => S.plots[i]?.owner === 'town';
+export const editable = i => isMine(i) || (!!S.admin && isTown(i));
+export const neighbor = i => { const o = S.plots[i]?.owner; if (o === 'town') { const P = S.plots[i].pub || {}; return { id: 'town', name: P.name || PUBLIC[P.kind]?.name || 'Парк', player: true, town: true, icon: PUBLIC[P.kind]?.icon || '🌳' }; } return NEIGHBORS.find(n => n.id === o) || (o && o !== 'me' ? { id: o, name: S.names?.[o] || 'Сосед', player: true } : undefined); };
 export const level = () => levelOf(S.xp);
 export const myPlots = () => S.plots.map((p, i) => i).filter(isMine);
 export const nextPlotPrice = () => plotPrice(myPlots().length);
@@ -185,24 +188,24 @@ export const act = {
   },
   place(i, type, x, z, r) {
     if (!own(ITEMS, type) || !int(i, x, z, r) || r < 0 || r > 3) return 'Нельзя';
-    const d = ITEMS[type], p = S.plots[i];
-    if (!isMine(i)) return 'Это не ваш участок';
-    if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
+    const d = ITEMS[type], p = S.plots[i], town = isTown(i), price = town ? 0 : d.price;
+    if (!editable(i)) return 'Это не ваш участок';
+    if (!town && level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
     if (d.unique && p.items.some(it => it.type === type)) return t('{} на участке уже есть', t(d.name));
-    if (S.coins < d.price) return 'Не хватает монет';
+    if (S.coins < price) return 'Не хватает монет';
     const it = { id: S.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return 'Здесь не помещается';
     if (d.prod) it.t = now();
     if (type === 'house') p.house = p.house || { ...START_HOUSE };
-    S.coins -= d.price; p.items.push(it);
-    gain(0, Math.max(1, Math.round(d.price / 40)));
-    if (d.cat === 'decor' || d.cat === 'shrubs') bump('place_decor');
+    S.coins -= price; p.items.push(it);
+    if (!town) gain(0, Math.max(1, Math.round(d.price / 40)));
+    if (!town && (d.cat === 'decor' || d.cat === 'shrubs')) bump('place_decor');
     return done();
   },
   move(i0, id, i1, x, z, r) {
     if (!int(i0, id, i1, x, z, r) || r < 0 || r > 3) return 'Нельзя';
     const it = item(i0, id);
-    if (!it || !isMine(i0) || !isMine(i1)) return 'Сюда нельзя';
+    if (!it || !editable(i0) || !editable(i1) || isTown(i0) !== isTown(i1)) return 'Сюда нельзя';
     const p1 = S.plots[i1], d = def(it);
     if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return t('{} там уже есть', t(d.name));
     if (!canPlace(p1.items, { ...it, x, z, r }, it.id)) return 'Здесь не помещается';
@@ -216,21 +219,22 @@ export const act = {
   sell(i, id) {
     if (!int(i, id)) return 'Нельзя';
     const p = S.plots[i], it = item(i, id);
-    if (!it || !isMine(i)) return 'Нельзя';
-    if (it.type === 'house') return 'Дом продать нельзя — его можно переставить';
+    if (!it || !editable(i)) return 'Нельзя';
+    if (it.type === 'house' && !isTown(i)) return 'Дом продать нельзя — его можно переставить';
     p.items.splice(p.items.indexOf(it), 1);
-    S.coins += Math.floor(def(it).price / 2);
+    if (!isTown(i)) S.coins += Math.floor(def(it).price / 2);
     return done();
   },
   plant(i, id, k) {
     if (!own(CROPS, k)) return 'Нельзя';
     const it = item(i, id), c = CROPS[k];
-    if (!it || !isMine(i) || !def(it).bed) return 'Нельзя';
+    if (!it || !editable(i) || !def(it).bed) return 'Нельзя';
     if (it.crop) return 'Грядка уже засеяна';
     if (cropBed(c) !== def(it).bed) return t('{} здесь не растёт', t(c.name));
-    if (level().lvl < c.lvl) return t('{} — с {} уровня', t(c.name), c.lvl);
-    if (S.coins < c.seed) return 'Не хватает монет на семена';
-    S.coins -= c.seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
+    const seed = isTown(i) ? 0 : c.seed;
+    if (!isTown(i) && level().lvl < c.lvl) return t('{} — с {} уровня', t(c.name), c.lvl);
+    if (S.coins < seed) return 'Не хватает монет на семена';
+    S.coins -= seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
     return done();
   },
   // сбор у себя или помощь соседу; возвращает {coins, xp, icon} или строку-ошибку
@@ -252,7 +256,7 @@ export const act = {
   },
   buyPlot(i) {
     if (!int(i) || !S.plots[i]) return 'Нельзя';
-    if (S.plots[i].owner) return 'Участок занят';
+    if (S.plots[i].owner || S.plots[i].off) return 'Участок занят';
     const price = nextPlotPrice();
     if (S.coins < price) return 'Не хватает монет';
     S.coins -= price; Object.assign(S.plots[i], { owner: 'me', house: null, items: [], closed: false });
@@ -261,29 +265,32 @@ export const act = {
   fence(i, style) {
     if (!own(FENCES, style)) return 'Нельзя';
     const p = S.plots[i], f = FENCES[style];
-    if (!isMine(i) || p.fence === style) return null;
-    if (S.coins < f.price) return 'Не хватает монет';
-    S.coins -= f.price; p.fence = style; return done();
+    if (!editable(i) || p.fence === style) return null;
+    const price = isTown(i) ? 0 : f.price;
+    if (S.coins < price) return 'Не хватает монет';
+    S.coins -= price; p.fence = style; return done();
   },
   paint(i, key, val) {
     const h = S.plots[i]?.house, ok = { roof: ROOF_TYPES.map(r => r[0]), roofColor: ROOF_COLORS, wall: WALL_COLORS, door: DOOR_COLORS, shutters: SHUTTER_COLORS };
     if (!own(ok, key) || !ok[key].includes(val)) return 'Нельзя';
-    if (!h || !isMine(i) || h[key] === val) return null;
-    if (S.coins < PAINT_COST) return 'Не хватает монет';
-    S.coins -= PAINT_COST; h[key] = val; bump('paint'); return done();
+    if (!h || !editable(i) || h[key] === val) return null;
+    const cost = isTown(i) ? 0 : PAINT_COST;
+    if (S.coins < cost) return 'Не хватает монет';
+    S.coins -= cost; h[key] = val; if (!isTown(i)) bump('paint'); return done();
   },
   toggleGate(i) {
-    if (!int(i) || !isMine(i)) return 'Это калитка соседа';
+    if (!int(i) || !editable(i)) return 'Это калитка соседа';
     S.plots[i].closed = !S.plots[i].closed; save(); emit('gate', i); emit('change');
     return null;
   },
   upgradeHouse(i) {
     const h = S.plots[i]?.house, L = HOUSE_LEVELS[h?.level || 1];
-    if (!isMine(i)) return 'Это не ваш участок';
+    if (!editable(i)) return 'Это не ваш участок';
     if (!h || !L) return 'Дом уже самый большой';
-    if (level().lvl < L.lvl) return t('Расширение — с {} уровня', L.lvl);
-    if (S.coins < L.price) return 'Не хватает монет';
-    S.coins -= L.price; h.level = (h.level || 1) + 1; gain(0, 40); return done();
+    const town = isTown(i);
+    if (!town && level().lvl < L.lvl) return t('Расширение — с {} уровня', L.lvl);
+    if (!town && S.coins < L.price) return 'Не хватает монет';
+    if (!town) S.coins -= L.price; h.level = (h.level || 1) + 1; if (!town) gain(0, 40); return done();
   },
 };
 const fresh_crop = n => { const ks = n.items.filter(e => e[4]).map(e => e[4]); return ks[Math.floor(Math.random() * ks.length)] || 'carrot'; };

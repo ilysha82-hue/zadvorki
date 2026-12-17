@@ -1,7 +1,8 @@
 // Связь с сервером: вход, действия и общая улица.
 // Действие сначала выполняется в браузере (чтобы не ждать), затем уходит на сервер;
-// ответ сервера — правда: его состояние заменяет наше.
-import { S, act, net, applyServer, emit } from './state.js';
+// ответ сервера — правда. Сервер присылает только изменения (seq) и только в чанках рядом с камерой.
+import { S, act, net, emit } from './state.js';
+import { PLOTS, addPlot, plotChunk, chunkOf } from './layout.js';
 
 const TOKEN = 'zadvorki-token';
 let token = localStorage.getItem(TOKEN);
@@ -24,24 +25,65 @@ export async function enter(kind, form) { // kind: 'login' | 'register'
 }
 export async function logout() { await call('logout'); token = null; localStorage.removeItem(TOKEN); location.reload(); }
 
+// ---------- что у нас есть ----------
 export let ME = { id: 0, login: '' };
-let ver = 0;
-function apply(j) {
+let seq = 0, boot = null;
+let want = new Set();        // чанки, которые нужны сейчас (вокруг камеры)
+export let have = new Set(); // чанки, содержимое которых получено
+export const wantChunks = list => { want = new Set(list); };
+const stub = s => ({ owner: s.owner, closed: s.closed, pub: s.pub, off: s.off, fence: 'picket', house: null, items: [], stub: true });
+// запрос синхронизации: с какого seq и какие чанки, из них новые — целиком
+function req() { const ch = [...want]; return { seq, boot, chunks: ch, fresh: ch.filter(c => !have.has(c)), sent: ch }; }
+
+function apply(j, r) {
   if (j.now) net.skew = j.now - Date.now();
   if (!j.me) return;
+  const own = o => (o === 'u' + j.me.id ? 'me' : o);
+  if (j.boot !== boot) { S.decor = {}; boot = j.boot; }
   const { id, login, ...mine } = j.me; ME = { id, login };
-  const w = j.world || { nid: S.nid, chop: S.chop, names: S.names, plots: S.plots.map(p => p) };
-  if (j.world) ver = j.world.ver;
-  const { ver: _, ...wv } = w;
-  applyServer({ ...mine, ...wv, plots: wv.plots.map(p => ({ ...p, owner: p.owner === 'u' + id ? 'me' : p.owner })) });
+  const before = JSON.stringify(Object.fromEntries(Object.keys(mine).map(k => [k, S[k]])));
+  let changed = JSON.stringify(mine) !== before || !!(j.plan || j.chop || j.gone || j.decor?.length || j.ddel?.length || Object.keys(j.plots || {}).length);
+  for (const k of Object.keys(S)) if (!['plots', 'chop', 'gone', 'decor', 'names', 'nid'].includes(k) && !(k in mine)) delete S[k];
+  Object.assign(S, mine); S.nid = j.nid;
+  let planChanged = false;
+  if (j.plan) {
+    const P = j.plan; S.names = P.names;
+    const extra = PLOTS.filter(p => p.extra).length;
+    for (const e of P.extra.slice(extra)) addPlot(e);
+    P.plots.forEach((s, i) => {
+      s = { ...s, owner: own(s.owner) };
+      if (!!PLOTS[i].off !== s.off) { PLOTS[i].off = s.off; planChanged = true; }
+      const p = S.plots[i];
+      if (!p || p.stub) S.plots[i] = stub(s);
+      else { p.owner = s.owner; p.closed = s.closed; p.off = s.off; if (s.pub) p.pub = s.pub; else delete p.pub; }
+    });
+    if (P.extra.length !== extra) planChanged = true;
+  }
+  if (j.chop) S.chop = j.chop;
+  if (j.gone) S.gone = j.gone;
+  for (const [i, p] of Object.entries(j.plots || {})) S.plots[+i] = { ...p, owner: own(p.owner) };
+  for (const d of j.decor || []) S.decor[d.id] = d;
+  for (const id of j.ddel || []) delete S.decor[id];
+  // чанки, которые больше не нужны: их участки снова заглушки, предметы улицы забываем
+  if (r) {
+    have = new Set(r.sent);
+    S.plots.forEach((p, i) => { if (!p.stub && p.owner !== 'me' && !have.has(plotChunk(i))) { S.plots[i] = stub(p); changed = true; } });
+    for (const k in S.decor) { const d = S.decor[k]; if (!have.has(chunkOf(d.x, d.z))) { delete S.decor[k]; changed = true; } }
+  }
+  seq = j.seq;
+  if (planChanged) emit('plan');
+  if (!changed) return;
   emit('synced');
   emit('change');
 }
-// первая загрузка: без состояния игра не начинается
+// первая загрузка: план посёлка и свои участки; потом — чанки вокруг своего участка
 export async function start() {
-  const j = await call('state');
+  S.plots = []; S.decor = {}; S.gone = {}; S.chop = {};
+  const j = await call('state', req());
   if (j.error) return j;
-  net.on = true; apply(j);
+  net.on = true; apply(j, null);
+  const home = S.plots.findIndex(p => p.owner === 'me');
+  if (home >= 0) { want = new Set([plotChunk(home)]); const r = req(), k = await call('state', r); if (!k.error) apply(k, r); }
   wrapActs(); loop();
   return j;
 }
@@ -57,28 +99,42 @@ function wrapActs() {
       if (typeof r === 'string') return r; // браузер уже знает, что нельзя
       pending++;
       queue(async () => {
-        const j = await call('act', { a: k, args });
+        const q = req(), j = await call('act', { a: k, args, ...q });
         pending--;
-        if (j.error && !j.me) { emit('neterror', j.error); return; }
         if (j.error) emit('neterror', j.error);
-        if (!pending) apply(j); // пока в пути другие действия, ждём последнего ответа
+        if (j.me && !pending) apply(j, q); // пока в пути другие действия, ждём последнего ответа
       });
       return r;
     };
   }
 }
-// раз в 2 с: где я, кто рядом, что поменялось на улице
+// правка карты (только админ): ответ — сразу с изменениями
+export function admin(op, data = {}) {
+  pending++;
+  return new Promise(ok => queue(async () => {
+    const q = req(), j = await call('admin', { op, ...data, ...q });
+    pending--;
+    if (j.error) emit('neterror', j.error);
+    if (j.me && !pending) apply(j, q);
+    ok(j);
+  }));
+}
+// раз в 2 с (и сразу, когда камера ушла к новым чанкам): где я, кто рядом, что поменялось
 export let players = [];
 let heroPos = () => null;
 export const trackHero = f => { heroPos = f; };
-function loop() {
-  setInterval(() => queue(async () => {
+let busy = false;
+function tick() {
+  if (busy) return; busy = true;
+  queue(async () => {
+    busy = false;
     if (pending) return;
-    const p = heroPos() || {};
-    const j = await call('tick', { x: p.x, z: p.z, ver });
+    const p = heroPos() || {}, q = req(), j = await call('tick', { x: p.x, z: p.z, ...q });
     if (j.error || pending) return;
     players = j.players || [];
-    if (j.world) apply(j); else if (j.me) { const { id, login, ...mine } = j.me; if (j.now) net.skew = j.now - Date.now(); if (JSON.stringify(mine.wear) !== JSON.stringify(S.wear) || mine.coins !== S.coins) apply(j); }
+    apply(j, q);
     emit('players');
-  }), 2000);
+  });
 }
+export const kick = () => { if ([...want].some(c => !have.has(c))) tick(); };
+function loop() { setInterval(tick, 2000); }

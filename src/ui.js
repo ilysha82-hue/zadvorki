@@ -3,10 +3,13 @@ import { itemIcon, cropIcon, img } from './icons.js';
 import { t, LANG, setLang } from './i18n.js';
 import { ME, logout } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut } from './layout.js';
+import { PUBLIC, DECOR_CATS } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, LOG_PRICE } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
+// заменить содержимое, только если оно изменилось: иначе клик, попавший на перерисовку, теряется
+const setHTML = (el, h) => { if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
 let A, cur = null, cat = 'garden';
 const coin = n => `${Math.round(n).toLocaleString(LANG === 'en' ? 'en-US' : 'ru-RU')} <i class="c">🪙</i>`;
 export const fmt = s => { const S_ = t('с'), M_ = t('мин'), H_ = t('ч'); s = Math.ceil(s); if (s < 60) return s + ' ' + S_; const m = Math.floor(s / 60); if (m < 60) return m + ' ' + M_ + (s % 60 && m < 10 ? ' ' + (s % 60) + ' ' + S_ : ''); return Math.floor(m / 60) + ' ' + H_ + ' ' + (m % 60) + ' ' + M_; };
@@ -24,9 +27,9 @@ export function init(api) {
     <button id="gfx" title="${t('Настройки')}">⚙</button>
     <button id="hlp" title="${t('Как играть')}">?</button>
   </div>
-  <div id="map"><div class="mh"><b>🗺 ${t('План посёлка')}</b><button id="mapt" title="${t('Свернуть')}">−</button></div><div id="mapb"></div><div class="ml"><i class="me"></i>${t('ваш')} <i class="nb"></i>${t('соседи')} <i class="sl"></i>${t('продаётся')}</div></div>
+  <div id="map"><div class="mh"><b>🗺 ${t('План посёлка')}</b><button id="mapt" title="${t('Свернуть')}">−</button></div><div id="mapb"></div><div class="ml"><i class="me"></i>${t('ваш')} <i class="nb"></i>${t('соседи')} <i class="sl"></i>${t('продаётся')} <i class="pb"></i>${t('парки')}</div></div>
   <div id="goal"></div>
-  <nav id="dock"><button id="bbtn" title="${t('Стройка')} (B)"><span class="emo">🔨</span>${t('Стройка')}</button><button id="gbtn" title="${t('Сад')} (G)"><span class="emo">🌳</span>${t('Сад')}</button><button id="hbtn" title="${t('Персонаж')} (C)"><span class="emo">🧑‍🌾</span>${t('Персонаж')}</button></nav>
+  <nav id="dock"><button id="bbtn" title="${t('Стройка')} (B)"><span class="emo">🔨</span>${t('Стройка')}</button><button id="gbtn" title="${t('Сад')} (G)"><span class="emo">🌳</span>${t('Сад')}</button><button id="hbtn" title="${t('Персонаж')} (C)"><span class="emo">🧑‍🌾</span>${t('Персонаж')}</button><button id="ebtn" class="hide" title="${t('Редактор карты')}"><span class="emo">🗺</span>${t('Редактор')}</button></nav>
   <div id="seedbar" class="hide"><span id="st"></span><button id="sdone">${t('Готово')}</button></div>
   <div id="panel" class="hide"></div>
   <div id="catalog" class="hide"><button id="cdone" class="cdone">✓ ${t('Готово')}</button><div class="tabs"></div><div class="cards"></div></div>
@@ -47,6 +50,7 @@ export function init(api) {
   </dialog>`);
   $('#bbtn').onclick = () => A.setBuild(!(A.build() && A.buildMode() === 'build'), 'build');
   $('#gbtn').onclick = () => A.setBuild(!(A.build() && A.buildMode() === 'sad'), 'sad');
+  $('#ebtn').onclick = () => A.setBuild(!(A.build() && A.buildMode() === 'edit'), 'edit');
   $('#cdone').onclick = () => A.setBuild(false);
   $('#hbtn').onclick = () => cur && cur.kind === 'hero' ? close() : open('hero');
   $('#sdone').onclick = () => A.setSeed(null);
@@ -67,6 +71,10 @@ export function init(api) {
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
+    const ed = e.target.closest('[data-edit]'); if (!ed) return;
+    const [tool, v] = ed.dataset.edit.split(':');
+    if (tool === 'undo') return A.edit.undoClear();
+    A.edit.tool(tool === 'plot' ? { tool, kind: v } : tool === 'decor' ? { tool, type: v, r: 0 } : { tool });
   });
   bus.addEventListener('change', refresh);
   bus.addEventListener('level', e => { toast(t('⭐ Новый уровень {}! Подарок {} 🪙', e.detail.lvl, e.detail.bonus), 'big'); renderCatalog(); });
@@ -103,6 +111,7 @@ export function refresh() {
   $('#goal').innerHTML = g ? `<small>${t('Цель')}</small> ${t(g.text)} <b>+${g.reward} 🪙</b>` : `<small>${t('Цели')}</small> ${t('Все цели выполнены — улица ваша!')}`;
   renderMap();
   $('#bbtn').classList.toggle('on', A.build() && A.buildMode() === 'build'); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
+  $('#ebtn').classList.toggle('hide', !S.admin); $('#ebtn').classList.toggle('on', A.build() && A.buildMode() === 'edit');
   $('#hbtn').classList.toggle('on', cur?.kind === 'hero');
   if (A.build()) renderCatalog();
   if (cur) render();
@@ -110,18 +119,35 @@ export function refresh() {
 
 // ---------- каталог ----------
 let mode = 'build';
-const lastCat = { build: 'garden', sad: 'orchard' };
+const lastCat = { build: 'garden', sad: 'orchard', edit: 'eplots' };
+// вкладки редактора карты: участки, зелень на улицу, декор на улицу, расчистка
+const EDIT_TABS = [['eplots', 'Участки', '🗺'], ['etrees', 'Деревья', '🌳'], ['edecor', 'Декор', '⛲'], ['eclear', 'Расчистка', '🪓']];
+const ECATS = { etrees: ['trees', 'orchard', 'shrubs'], edecor: ['decor', 'paths'] };
 export function showCatalog(on, m = 'build') { $('#catalog').classList.toggle('hide', !on); if (on) { mode = m; cat = lastCat[m]; $('#catalog').dataset.mode = m; renderCatalog(); } }
+function renderEditor() {
+  const T = A.edit.tool0();
+  setHTML($('#catalog .tabs'), EDIT_TABS.map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+  const card = (key, icon, name, sub, on) => `<div class="card ${on ? 'on' : ''}" data-edit="${key}"><div class="ci emo">${icon}</div><div class="cn">${name}</div><div class="cs">${sub}</div></div>`;
+  let h = '';
+  if (cat === 'eplots') {
+    h += card('plot:sale', '🪧', t('На продажу'), t('игроки смогут купить'), T?.tool === 'plot' && T.kind === 'sale');
+    for (const [k, P] of Object.entries(PUBLIC)) h += card('plot:' + k, P.icon, t(P.name), t('общественный'), T?.tool === 'plot' && T.kind === k);
+  } else if (cat === 'eclear') {
+    h += card('clear', '🪓', t('Кисть'), t('убрать деревья и кусты'), T?.tool === 'clear') + card('undo', '↩', t('Вернуть'), t('последние убранные'), false);
+  } else for (const [k, d] of Object.entries(ITEMS)) if (ECATS[cat].includes(d.cat) && DECOR_CATS.includes(d.cat)) h += `<div class="card ${T?.type === k ? 'on' : ''}" data-edit="decor:${k}" title="${t(d.desc)}">${img(itemIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cs">${d.w}×${d.d}</div></div>`;
+  setHTML($('#catalog .cards'), h);
+}
 function renderCatalog() {
+  if (mode === 'edit') return renderEditor();
   const L = level().lvl, picked = A.placing();
-  $('#catalog .tabs').innerHTML = CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join('');
-  $('#catalog .cards').innerHTML = Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house').map(([k, d]) => {
+  setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+  setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house').map(([k, d]) => {
     const lock = L < d.lvl, poor = S.coins < d.price;
     return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}" title="${t(d.desc)}">
       ${img(itemIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div>
       <div class="cp">${lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div>
       <div class="cs">${d.w}×${d.d}${d.uyut ? ` · ${t('уют')} +${d.uyut}` : d.prod ? ` · ${d.prod.icon} ${d.prod.coins}` : ''}</div></div>`;
-  }).join('');
+  }).join(''));
 }
 export function seedBar(c) {
   $('#seedbar').classList.toggle('hide', !c);
@@ -132,26 +158,44 @@ export function placeBar(text) { $('#placebar').classList.toggle('hide', !text);
 // ---------- окна ----------
 let ftry = null; // {pi, style} — примеряемая ограда
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } }
-export function open(kind, pi, id) { if (ftry && (kind !== 'plot' || pi !== ftry.pi)) dropTry(); cur = { kind, pi, id }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function open(kind, pi, id, ex) { if (ftry && (kind !== 'plot' || pi !== ftry.pi)) dropTry(); cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 function render() {
-  const { kind, pi, id } = cur, p = S.plots[pi], it = id != null ? item(pi, id) : null;
+  const { kind, pi, id, ex } = cur, p = S.plots[pi], it = id != null ? item(pi, id) : null;
   if (id != null && !it) return close();
+  if (pi != null && (!p || p.off)) return close();
+  if (kind === 'decor' && !S.decor[ex]) return close();
   let h = '<button class="x" data-a="close">✕</button>';
   if (kind === 'hero') h += heroPanel();
   else if (kind === 'settings') h += `<h2>⚙ ${t('Настройки')}</h2>${net.on ? `<div class="acct"><div class="ab">${t('Вы вошли как')} <b>${ME.login}</b></div><button data-a="logout" class="ghost">${t('Выйти')}</button></div>` : ''}<h3>${t('Язык')}</h3><div class="opts"><button data-a="lang" data-v="ru" class="${LANG === 'ru' ? 'on' : ''}">Русский</button><button data-a="lang" data-v="en" class="${LANG === 'en' ? 'on' : ''}">English</button></div>
       <h3>${t('Графика')}</h3><div class="opts">${A.qualities().map(([k, n]) => `<button data-a="gfx" data-v="${k}" class="${A.quality() === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
   else if (kind === 'logs') h += `<h2>🪵 ${t('Брёвна')}</h2><div class="ab">${t('Рубите деревья в лесу вокруг посёлка: нажмите на дерево — герой пойдёт и срубит, с дерева 1–4 бревна. Пень отрастает за 10 минут.')}</div>
       <div class="state">${t('На складе: {}', S.logs)}</div><div class="row"><button data-a="selllogs" data-v="10" ${S.logs < 10 ? 'disabled' : ''}>${t('Продать 10')} · +${coin(10 * LOG_PRICE)}</button><button data-a="selllogs" data-v="all" ${!S.logs ? 'disabled' : ''}>${t('Продать все')} · +${coin(S.logs * LOG_PRICE)}</button></div>`;
+  else if (kind === 'decor') {
+    const d = S.decor[ex], D = ITEMS[d.type];
+    h += `<h2>${D.icon} ${t(D.name)}</h2><div class="ab">${t('Предмет на улице — виден всем игрокам.')}</div>
+      <div class="row"><button data-a="dmove">✥ ${t('Переставить')}</button><button data-a="drot">⟳ ${t('Повернуть')}</button><button data-a="ddel" class="bad">${t('Удалить')}</button></div>`;
+  } else if (kind === 'tree') {
+    const tr = A.edit.treeInfo(ex), nm = { fir: 'Ель', birch: 'Берёза', oak: 'Дерево', bush: 'Куст' }[tr?.kind] || 'Дерево';
+    h += `<h2>${tr?.kind === 'bush' ? '🌿' : tr?.kind === 'fir' ? '🌲' : '🌳'} ${t(nm)}</h2><div class="ab">${t('Удалённое дерево пропадёт у всех игроков, пня не останется.')}</div>
+      <div class="row"><button data-a="tdel" class="bad">🪓 ${t('Удалить')}</button></div>`;
+  }
   else if (kind === 'plot') {
     const n = neighbor(pi);
-    h += `<h2>${t('Участок № {}', pi + 1)}</h2><div class="ab">${ownerName(pi)}${n ? ' · ' + t('помочь сегодня: {} из {}', helpsLeft(n.id), HELPS_PER_DAY) : ''}</div>`;
+    h += `<h2>${n?.town ? n.icon + ' ' + t(n.name) : t('Участок № {}', pi + 1)}</h2><div class="ab">${n?.town ? t('Участок № {}', pi + 1) + ' · ' + t('общественный: заходить могут все') : ownerName(pi)}${n ? ' · ' + t('помочь сегодня: {} из {}', helpsLeft(n.id), HELPS_PER_DAY) : ''}</div>`;
     if (p.owner) h += `<div class="stats"><div>🌷 ${t('Уют')} <b>${uyut(pi)}</b></div><div>📈 ${t('Доход')} <b>+${Math.round(plotBonus(pi) * 100)}%</b></div><div>📦 ${t('Предметов')} <b>${p.items.length}</b></div></div>`;
-    if (!p.owner) {
+    if (S.admin && (!p.owner || p.owner === 'town')) {
+      const kind0 = p.pub?.kind || 'sale';
+      h += `<div class="adm"><h3>🗺 ${t('Редактор карты')}</h3><div class="opts"><button data-a="pkind" data-v="sale" class="${kind0 === 'sale' ? 'on' : ''}">🪧 ${t('На продажу')}</button>${Object.entries(PUBLIC).map(([k, P]) => `<button data-a="pkind" data-v="${k}" class="${kind0 === k ? 'on' : ''}">${P.icon} ${t(P.name)}</button>`).join('')}</div>
+        ${p.pub ? `<div class="hname"><input id="pname" maxlength="30" placeholder="${t('Название')}" value="${(p.pub.name || '').replace(/"/g, '')}"><button data-a="pname">${t('Сохранить')}</button></div>` : ''}
+        <div class="ab">${p.pub ? t('Обустраивайте его через «Стройку» и «Сад» — бесплатно.') : ''}</div><button data-a="pdel" class="bad">${t('Удалить участок')}</button></div>`;
+    }
+    if (p.owner === 'town') { /* общественный: покупать нечего */ }
+    else if (!p.owner) {
       const price = nextPlotPrice();
       h += `<p class="ab">${t('Пустой участок 12 × 16 м с калиткой на улицу. Можно построить всё с нуля.')}</p><button data-a="buyplot" ${S.coins < price ? 'disabled' : ''}>${t('Купить за')} ${coin(price)}</button>`;
     } else if (isMine(pi)) {
@@ -204,15 +248,23 @@ function render() {
       ${it.type === 'house' ? `<button data-a="house">🎨 ${t('Покрасить')}</button>` : `<button data-a="sell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button>`}</div>`;
   }
   // поле имени не должно сбрасываться, пока его печатают
-  const ae = document.activeElement, typing = ae?.id === 'hname' ? { v: ae.value, s: ae.selectionStart } : null;
+  const ae = document.activeElement, typing = ae?.id === 'hname' || ae?.id === 'pname' ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
   const el = $('#panel'); el.innerHTML = h; el.classList.remove('hide');
-  if (typing && $('#hname')) { const n = $('#hname'); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
+  if (typing && $('#' + typing.id)) { const n = $('#' + typing.id); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
 }
 function onPanel(e) {
   const b = e.target.closest('[data-a]'); if (!b || b.disabled) return;
   const { pi, id } = cur, a = b.dataset.a, v = b.dataset.v;
   const err = r => { if (typeof r === 'string') toast(r, 'bad'); }; // toast переводит сам
   if (a === 'close') return close();
+  const ex = cur.ex, adm = r => r.then(j => { if (!j.error) toast(t('Готово')); });
+  if (a === 'dmove') { close(); return A.edit.moveDecor(ex); }
+  if (a === 'drot') return A.edit.rotateDecor(ex);
+  if (a === 'ddel') { close(); return adm(A.edit.delDecor(ex)); }
+  if (a === 'tdel') { close(); return A.edit.delTree(ex); }
+  if (a === 'pkind') return adm(A.edit.plotSet(pi, v, S.plots[pi].pub?.name));
+  if (a === 'pname') return adm(A.edit.plotSet(pi, S.plots[pi].pub?.kind, $('#pname').value));
+  if (a === 'pdel') { if (!confirm(t('Удалить участок № {} с карты?', pi + 1))) return; close(); return adm(A.edit.plotDel(pi)); }
   if (a === 'logout') return logout();
   if (a === 'rename') { const r = act.rename($('#hname').value); if (!r) toast(t('Имя сохранено: {}', S.name)); return err(r); }
   if (a === 'lang') return v !== LANG && setLang(v);
@@ -298,11 +350,13 @@ function heroPanel() {
 }
 
 // ---------- план посёлка (как схема участков в жилом комплексе) ----------
-const MX0 = -CROSS - 4, MX1 = CROSS + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
 let mapKey = '';
 function renderMap() {
-  const key = S.plots.map(p => p.owner || '').join() + '|' + nextPlotPrice();
+  const key = S.plots.map(p => (p.owner || '') + (p.off ? '-' : '') + (p.pub?.name || '')).join() + '|' + nextPlotPrice() + '|' + PLOTS.length;
   if (key === mapKey) return; mapKey = key;
+  // границы: улицы и все участки, в том числе новые
+  let MX0 = -CROSS - 4, MX1 = CROSS + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
+  PLOTS.forEach(P => { if (P.off) return; MX0 = Math.min(MX0, P.x - PW / 2 - 2); MX1 = Math.max(MX1, P.x + PW / 2 + 2); MZ0 = Math.min(MZ0, P.z - PD / 2 - 2); MZ1 = Math.max(MZ1, P.z + PD / 2 + 2); });
   const W = MX1 - MX0, H = MZ1 - MZ0;
   let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   h += `<rect x="${MX0}" y="${MZ0}" width="${W}" height="${H}" fill="#cfe5a8"/>`;
@@ -310,11 +364,12 @@ function renderMap() {
   for (const x of [-CROSS, CROSS]) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
   for (const f of FOOTPATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
   PLOTS.forEach((P, i) => {
-    const o = S.plots[i].owner, c = o === 'me' ? 'me' : o ? 'nb' : 'sl', g = gateOut(i);
+    if (P.off || !S.plots[i]) return;
+    const o = S.plots[i].owner, c = o === 'me' ? 'me' : o === 'town' ? 'pub' : o ? 'nb' : 'sl', g = gateOut(i);
     h += `<g class="mp ${c}" data-p="${i}"><title>${t('Участок № {}', i + 1)} — ${o === 'me' ? t('ваш') : o ? t(neighbor(i)?.name || 'сосед') : t('продаётся')}</title>
       <rect x="${P.x - PW / 2 + .4}" y="${P.z - PD / 2 + .4}" width="${PW - .8}" height="${PD - .8}" rx="1.2"/>
       <rect class="gt" x="${g.x - 1.2}" y="${g.z - P.f * 1.1 - .5}" width="2.4" height="1"/>
-      <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : ''}</g>`;
+      <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : o === 'town' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">${neighbor(i).icon}</text>` : ''}</g>`;
   });
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;

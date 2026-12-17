@@ -25,6 +25,9 @@ export const CATS = [
   // режим «Сад» (своя кнопка внизу): всё, что сажается не на грядки
   ['orchard', 'Плодовые', '🍎'], ['trees', 'Деревья', '🌲'], ['shrubs', 'Кусты и цветы', '🌷'],
 ];
+// редактор карты: что можно ставить на улице и какие бывают общественные участки
+export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
+export const PUBLIC = { park: { name: 'Парк', icon: '🌳' }, square: { name: 'Сквер', icon: '⛲' }, garden: { name: 'Общий сад', icon: '🍎' } };
 export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 
 // w×d — клетки; prod — что даёт и как часто; uyut — уют (прибавка к доходу участка, %)

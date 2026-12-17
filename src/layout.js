@@ -41,11 +41,16 @@ for (const b of byOrder) {
     PLOTS.push({ x, z, f, band: b.i, kind: b.kind });
   }
 }
+// исходные участки: по ним строится лес (номера деревьев не должны зависеть от новых участков)
+export const BASE = PLOTS.length, BASE_PLOTS = PLOTS.map(p => ({ ...p }));
+const EDGE = ROAD_W / 2 + WALK; // от оси улицы до края участка
+// новый участок из редактора карты дописывается в конец: номера прежних не меняются
+export const addPlot = p => { PLOTS.push({ x: p.x, z: p.z, f: p.f, extra: true }); return PLOTS.length - 1; };
 // пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
 export const LINES = ROADS.flatMap(z => [z - SIDE, z + SIDE]);
 export const FOOTPATHS = BANDS.flatMap((b, i) => KINDS[b.kind].cols.map(x => ({ x, z0: ROADS[i] + SIDE, z1: ROADS[i + 1] - SIDE, band: i })));
 export const SEGS = [
-  ...LINES.map(z => ({ h: true, z, x0: -CROSS, x1: CROSS })),
+  ...LINES.map(z => ({ h: true, z, x0: -150, x1: 150 })), // тротуары тянутся вдоль всей улицы
   ...[-CROSS, CROSS].map(x => ({ h: false, x, z0: LINES[0], z1: LINES[LINES.length - 1] })),
   ...FOOTPATHS.map(p => ({ h: false, x: p.x, z0: p.z0, z1: p.z1 })),
   // зебры: у каждой дорожки через обе соседние улицы
@@ -72,7 +77,7 @@ export const localCell = (lx, lz) => ({ x: Math.floor(lx + COLS / 2), z: Math.fl
 export const toWorld = (i, lx, lz) => { const P = PLOTS[i]; return { x: P.x + P.f * lx, z: P.z + P.f * lz }; };
 export const toLocal = (i, x, z) => { const P = PLOTS[i]; return { x: P.f * (x - P.x), z: P.f * (z - P.z) }; };
 export const cellAt = (i, x, z) => { const l = toLocal(i, x, z); return localCell(l.x, l.z); };
-export const plotAt = (x, z) => PLOTS.findIndex(p => Math.abs(x - p.x) < PW / 2 - .1 && Math.abs(z - p.z) < PD / 2 - .1);
+export const plotAt = (x, z) => PLOTS.findIndex(p => !p.off && Math.abs(x - p.x) < PW / 2 - .1 && Math.abs(z - p.z) < PD / 2 - .1);
 export const gateIn = i => toWorld(i, 0, cellPos(GATE.x, GATE.z).z);
 export const gateOut = i => toWorld(i, 0, PD / 2 + .7);
 
@@ -113,3 +118,44 @@ export function netPath(a, b) {
 }
 // на тротуаре/дорожке ли точка (а не на участке или газоне)
 export const onStreet = (x, z) => near({ x, z }).q && Math.hypot(near({ x, z }).q.x - x, near({ x, z }).q.z - z) < 1.6;
+
+// ---------- карта: чанки и проверки редактора ----------
+export const CH = 48; // сторона чанка, м
+export const chunkOf = (x, z) => Math.floor(x / CH) + ',' + Math.floor(z / CH);
+export const plotChunk = i => chunkOf(PLOTS[i].x, PLOTS[i].z);
+// чанки, чей квадрат ближе r от точки
+export function chunksNear(x, z, r) {
+  const out = [], a = Math.floor((x - r) / CH), b = Math.floor((x + r) / CH), c = Math.floor((z - r) / CH), d = Math.floor((z + r) / CH);
+  for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) {
+    const dx = Math.max(i * CH - x, 0, x - (i + 1) * CH), dz = Math.max(j * CH - z, 0, z - (j + 1) * CH);
+    if (dx * dx + dz * dz <= r * r) out.push(i + ',' + j);
+  }
+  return out;
+}
+export const MAP_X = 140, MAP_Z0 = ROADS[0] - 60, MAP_Z1 = ROADS[ROADS.length - 1] + 60;
+// новый участок прилипает калиткой к ближайшему тротуару
+export function plotSpot(x, z) {
+  let best = null;
+  for (const rz of ROADS) for (const f of [1, -1]) { const pz = rz - f * (EDGE + PD / 2), d = Math.abs(pz - z); if (!best || d < best.d) best = { x: Math.round(x * 5) / 5, z: pz, f, d }; }
+  return { x: best.x, z: best.z, f: best.f };
+}
+// можно ли поставить участок: не на дорогах, дорожках и других участках
+export function plotFree(x, z, f) {
+  if (![1, -1].includes(f) || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+  if (Math.abs(x) > MAP_X || z < MAP_Z0 || z > MAP_Z1) return false;
+  if (!ROADS.some(rz => Math.abs(rz - f * (EDGE + PD / 2) - z) < .01)) return false; // калитка на тротуар
+  if (ROADS.some(rz => Math.abs(z - rz) < PD / 2 + EDGE - .01)) return false;
+  const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
+  if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
+  if (FOOTPATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
+  return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
+}
+// можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
+export function streetFree(x, z, w, d) {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > MAP_X + 10 || z < MAP_Z0 - 10 || z > MAP_Z1 + 10) return false;
+  const hw = w / 2, hd = d / 2, Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
+  if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
+  if (z + hd > Z0 && z - hd < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
+  if (FOOTPATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
+  return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
+}
