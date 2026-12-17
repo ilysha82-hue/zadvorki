@@ -315,6 +315,65 @@ export function coop(ripe) {
     return [[k, matSolid], [w, matWind]];
   });
 }
+// овчарня 3×2: дощатый хлев с соломенной крышей, загон, сено; ripe — корзина с шерстью
+export function sheepfold(ripe) {
+  return make('sheepfold|' + ripe, () => {
+    const [k, w] = kits(), WD = '#a8743f', WD2 = '#946234';
+    k.box(1.5, .14, 1.5, '#8f8a80', -.7, .07, -.15, 0, 0, 0, .02);
+    for (let i = 0; i < 7; i++) k.box(.2, 1.15, 1.4, i % 2 ? WD : WD2, -1.3 + i * .2, .72, -.15, 0, 0, 0, .01);
+    k.box(.5, .8, .05, '#4a3424', -.7, .55, .56, 0, 0, 0, .02); k.box(.06, .9, .06, '#d9c9a8', -.7, .55, .6, 0, 0, Math.atan2(.5, .8), 0); k.box(.06, .9, .06, '#d9c9a8', -.7, .55, .6, 0, 0, -Math.atan2(.5, .8), 0); // ворота с крестом
+    k.box(.3, .22, .05, '#3a2a20', -.7, 1.12, .56, 0, 0, 0, .01);
+    roof(k, 'gable', 1.75, 1.75, .75, '#d9b35a', 1.29, { x: -.7, z: -.15, wall: WD, rows: 4 }); // солома
+    const px0 = .05, px1 = 1.42, pz0 = -.9, pz1 = .9; // загон: жерди
+    for (const [x, z] of [[px0, pz0], [px1, pz0], [px1, pz1], [px0, pz1], [(px0 + px1) / 2, pz0], [(px0 + px1) / 2, pz1], [px1, 0]]) k.box(.09, .62, .09, '#7a5232', x, .31, z, 0, 0, 0, .01);
+    for (const y of [.25, .5]) { k.box(px1 - px0, .05, .05, '#b8854a', (px0 + px1) / 2, y, pz0, 0, 0, 0, .01); k.box(.05, .05, pz1 - pz0, '#b8854a', px1, y, 0, 0, 0, 0, .01); k.box((px1 - px0) * .45, .05, .05, '#b8854a', px0 + (px1 - px0) * .22, y, pz1, 0, 0, 0, .01); }
+    k.box(.5, .32, .36, '#e3c25e', .45, .16, -.55, 0, .2, 0, .06); k.box(.48, .03, .37, '#c9a544', .45, .2, -.55, 0, .2, 0, 0); // сено
+    k.box(.6, .16, .24, '#8a5a34', 1.0, .14, -.6, 0, 0, 0, .02); k.box(.52, .05, .18, '#d8c070', 1.0, .22, -.6, 0, 0, 0, .01); // кормушка
+    k.ball(.2, '#f4f0e6', .85, .32, .25, 1.25, .9, 1, 8); for (let i = 0; i < 5; i++) k.ball(.1, '#fbf8f0', .72 + i * .07, .44, .2 + (i % 2) * .1, 1, 1, 1, 6); // овца в загоне
+    k.ball(.09, '#3a3430', 1.12, .36, .3, 1.1, 1, 1, 7); for (const [x, z] of [[.72, .15], [.72, .35], [.98, .15], [.98, .35]]) k.box(.05, .18, .05, '#3a3430', x, .09, z, 0, 0, 0, 0);
+    w.blob(.16, '#6aa640', 1.35, .12, -.95); w.blob(.12, '#5c9a3c', -1.45, .1, .7);
+    if (ripe) { k.cyl(.2, .16, .2, '#b8874a', .35, .1, .55, 0, 0, 0, 10); for (let i = 0; i < 4; i++) k.ball(.09, '#fbf8f0', .3 + (i % 2) * .1, .25, .5 + (i > 1 ? .1 : 0), 1, .8, 1, 7); }
+    return [[k, matSolid], [w, matWind]];
+  });
+}
+// овца, что бродит у овчарни
+export function sheep() {
+  return make('sheep', () => {
+    const [k] = kits();
+    k.ball(.2, '#f4f0e6', 0, .3, 0, 1, .85, 1.3, 8);
+    for (let i = 0; i < 6; i++) k.ball(.1, '#fbf8f0', (i % 2 - .5) * .16, .42, -.18 + Math.floor(i / 2) * .16, 1, 1, 1, 6);
+    k.ball(.09, '#3a3430', 0, .36, .28, 1, 1, 1.2, 7); for (const s of [-1, 1]) k.ball(.035, '#3a3430', s * .09, .4, .25, 1.4, .6, 1, 5);
+    for (const [x, z] of [[-.09, -.14], [.09, -.14], [-.09, .14], [.09, .14]]) k.box(.05, .18, .05, '#3a3430', x, .09, z, 0, 0, 0, 0);
+    return [[k, matSolid]];
+  });
+}
+// винодельня 3×3: каменный низ, фахверк, бочки у входа, ящики винограда; ripe — бутылки на столе
+export function winery(ripe) {
+  return make('winery|' + ripe, () => {
+    const [k, w, win] = kits(), ST = '#c9bfae', TB = '#6b4a33';
+    k.box(2.5, .9, 1.9, ST, 0, .45, -.35, 0, 0, 0, .04);
+    for (let i = 0; i < 18; i++) k.box(.36, .2, .04, i % 3 ? '#b8ad9a' : '#d6cdbd', -1.05 + (i % 6) * .42 - (Math.floor(i / 6) % 2) * .2, .2 + Math.floor(i / 6) * .26, .61, 0, 0, 0, .02); // камни фасада
+    k.box(2.5, 1.0, 1.9, '#f2e4c6', 0, 1.4, -.35, 0, 0, 0, .02);
+    for (const x of [-1.2, -.4, .4, 1.2]) k.box(.09, 1.0, .05, TB, x, 1.4, .62, 0, 0, 0, 0); // фахверк
+    k.box(2.52, .09, .05, TB, 0, .93, .62, 0, 0, 0, 0); k.box(2.52, .09, .05, TB, 0, 1.87, .62, 0, 0, 0, 0);
+    for (const s of [-1, 1]) k.beam([s * .4, .95, .63], [s * 1.2, 1.85, .63], .05, TB);
+    roof(k, 'gable', 2.8, 2.3, 1.0, '#a8442f', 1.9, { z: -.35, wall: '#f2e4c6', rows: 5 });
+    k.box(.66, .95, .06, '#5a3a22', 0, .48, .63, 0, 0, 0, .02); k.cyl(.33, .33, .06, '#5a3a22', 0, .95, .63, Math.PI / 2, 0, 0, 12); // арочная дверь
+    for (let i = 0; i < 3; i++) k.box(.03, .9, .065, '#3f2817', -.2 + i * .2, .5, .64, 0, 0, 0, 0);
+    for (const x of [-.8, .8]) { win.box(.42, .42, .04, '#bfe3f0', x, 1.42, .63, 0, 0, 0, 0); k.box(.5, .06, .1, TB, x, 1.2, .66, 0, 0, 0, .01); }
+    k.box(.6, .34, .05, '#2f2420', 0, 1.62, .66, 0, 0, 0, .02); for (let i = 0; i < 6; i++) k.ball(.045, '#9a5ab0', (i % 3 - 1) * .07 + (i > 2 ? .035 : 0), 1.68 - Math.floor(i / 3) * .08, .69, 1, 1, 1, 5); // вывеска-гроздь
+    const barrel = (x, z, y = 0, lie = false) => { // бочка: стоя или лёжа (ось по z)
+      const cy = y + .27;
+      k.cyl(.26, .26, .52, '#9a6438', x, cy, z, lie ? Math.PI / 2 : 0, 0, 0, 12);
+      for (const t of [-.17, .17]) k.torus(.27, .022, '#4a4440', x, lie ? cy : cy + t, lie ? z + t : z, lie ? 0 : Math.PI / 2, 0, 0);
+    };
+    barrel(-1.0, 1.0, 0, true); barrel(-.45, 1.0, 0, true); barrel(-.72, 1.0, .45, true); barrel(1.15, .95);
+    for (const [x, z] of [[.55, 1.05], [.75, .78]]) { k.box(.4, .2, .3, '#b8854a', x, .1, z, 0, .2, 0, .02); for (let i = 0; i < 6; i++) k.ball(.06, i % 2 ? '#6a2f7a' : '#8a4a9a', x - .12 + (i % 3) * .12, .22, z - .05 + (i > 2 ? .1 : 0), 1, 1, 1, 5); } // ящики винограда
+    w.blob(.2, '#4f8f37', 1.3, .25, -1.2); w.blob(.16, '#5c9a3c', -1.35, .2, -1.25);
+    if (ripe) { k.box(.5, .05, .35, '#7a5232', .1, .5, 1.25, 0, 0, 0, .01); for (const s of [-1, 1]) k.box(.05, .5, .3, '#6b4a2e', .1 + s * .2, .25, 1.25, 0, 0, 0, 0); for (let i = 0; i < 3; i++) { const x = -.04 + i * .14; k.cyl(.04, .04, .2, '#3a5a2a', x, .63, 1.25, 0, 0, 0, 7); k.cyl(.014, .02, .08, '#3a5a2a', x, .77, 1.25, 0, 0, 0, 5); k.box(.05, .05, .01, '#f2e4c6', x, .62, 1.295, 0, 0, 0, 0); } }
+    return [[k, matSolid], [w, matWind], [win, matGlass]];
+  });
+}
 export function chicken(c = '#f8f4ea') {
   return make('chick|' + c, () => {
     const [k] = kits();
@@ -578,6 +637,8 @@ export function itemModel(it, hs, stage) {
     case 'spruce': return spruce();
     case 'berrybush': return berrybush(stage === 1);
     case 'coop': return coop(stage === 1);
+    case 'sheepfold': return sheepfold(stage === 1);
+    case 'winery': return winery(stage === 1);
     case 'hive': return hive(stage === 1);
     case 'rabbits': return rabbits(stage === 1);
     case 'shed': return shed();

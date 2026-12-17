@@ -33,7 +33,7 @@ export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рю
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 } };
 // что дают плодовые деревья и животные (для склада дома)
-export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата' };
+export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', sheepfold: 'Шерсть', winery: 'Вино' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
 // дорожки от входа к входу: крест через участок (11×15 клеток, входы посередине сторон); skip — клетки, где дорожки нет
 const CROSS = (type, skip = () => false) => {
@@ -90,6 +90,8 @@ export const ITEMS = {
 
   coop:       { name: 'Курятник', cat: 'animals', price: 400, lvl: 2, w: 2, d: 2, icon: '🐔', prod: { time: 360, coins: 60, xp: 7, icon: '🥚' }, h: 2, desc: 'Куры несут яйца каждые 6 минут.' },
   hive:       { name: 'Улей', cat: 'animals', price: 300, lvl: 4, w: 1, d: 1, icon: '🐝', prod: { time: 900, coins: 96, xp: 11, icon: '🍯' }, boost: { r: 5, tree: 1.2 }, h: 1.5, desc: 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.' },
+  sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 3, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
+  winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 3, d: 3, icon: '🍷', unique: true, prod: { time: 1800, coins: 320, xp: 26, icon: '🍷' }, h: 3.2, desc: 'Делает вино раз в 30 минут.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
 
   flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },

@@ -541,11 +541,11 @@ const hens = new Map();
 function syncChickens() {
   const seen = new Set();
   S.plots.forEach((p, i) => views[i] && p.items.forEach(it => {
-    if (it.type !== 'coop' || (moving && moving.id === it.id)) return;
+    if ((it.type !== 'coop' && it.type !== 'sheepfold') || (moving && moving.id === it.id)) return;
     const key = i + ':' + it.id; seen.add(key);
     const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
     let h = hens.get(key);
-    if (!h) { h = ['#f8f4ea', '#c8763a', '#f8f4ea'].map(col => { const o = M.chicken(col); o.position.set(c.x, 0, c.z + 1); scene.add(o); return { o, tx: c.x, tz: c.z + 1, wait: Math.random() * 3 }; }); hens.set(key, h); }
+    if (!h) { const sh = it.type === 'sheepfold'; h = (sh ? [0, 1] : ['#f8f4ea', '#c8763a', '#f8f4ea']).map(col => { const o = sh ? M.sheep() : M.chicken(col); o.position.set(c.x, 0, c.z + 1.6); scene.add(o); return { o, tx: c.x, tz: c.z + 1.6, wait: Math.random() * 3, r: sh ? 2.1 : 1.2, v: sh ? .45 : .7 }; }); hens.set(key, h); } // куры у курятника, овцы у овчарни
     h.forEach(x => x.c = c);
   }));
   for (const [k, h] of hens) if (!seen.has(k)) { h.forEach(x => scene.remove(x.o)); hens.delete(k); }
@@ -553,8 +553,8 @@ function syncChickens() {
 function animHens(dt, t) {
   for (const h of hens.values()) for (const x of h) {
     const P = x.o.position, dx = x.tx - P.x, dz = x.tz - P.z, d = Math.hypot(dx, dz);
-    if (d > .05) { P.x += dx / d * Math.min(d, dt * .7); P.z += dz / d * Math.min(d, dt * .7); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = Math.abs(Math.sin(t * 14)) * .03; }
-    else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = 1.2 + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 1 + Math.random() * 3; } }
+    if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v); P.z += dz / d * Math.min(d, dt * x.v); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = Math.abs(Math.sin(t * 14)) * .03; }
+    else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = x.r + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 1 + Math.random() * 3; } }
   }
 }
 

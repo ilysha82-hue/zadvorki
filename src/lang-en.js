@@ -83,7 +83,7 @@ export default {
   'Смородина': 'Currant bush', 'Ягоды каждые 5 минут.': 'Berries every 5 minutes.', 'Яблоня': 'Apple tree', 'Яблоки каждые 8 минут.': 'Apples every 8 minutes.',
   'Вишня': 'Cherry tree', 'Вишня каждые 12 минут.': 'Cherries every 12 minutes.', 'Груша': 'Pear tree', 'Груши каждые 15 минут.': 'Pears every 15 minutes.',
   'Берёза': 'Birch', 'Тень и шелест листвы. Уют +4.': 'Shade and rustling leaves. Cosiness +4.', 'Ель': 'Spruce', 'Зелёная круглый год. Уют +4.': 'Green all year round. Cosiness +4.',
-  'Курятник': 'Chicken coop', 'Куры несут яйца каждые 6 минут.': 'Hens lay eggs every 6 minutes.',
+  'Курятник': 'Chicken coop', 'Овчарня': 'Sheepfold', 'Винодельня': 'Winery', 'Шерсть': 'Wool', 'Вино': 'Wine', 'Овцы дают шерсть раз в 15 минут.': 'Sheep give wool every 15 minutes.', 'Делает вино раз в 30 минут.': 'Makes wine every 30 minutes.', 'Куры несут яйца каждые 6 минут.': 'Hens lay eggs every 6 minutes.',
   'Улей': 'Beehive', 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.': 'Honey every 15 minutes. Bees pollinate the garden: trees within 5 cells yield +20%.',
   'Крольчатник': 'Rabbit hutch', 'Крольчата каждые 10 минут.': 'Bunnies every 10 minutes.',
   'Клумба': 'Flower bed', 'Уют +1.': 'Cosiness +1.', 'Уют +2.': 'Cosiness +2.', 'Уют +3.': 'Cosiness +3.', 'Уют +8.': 'Cosiness +8.', 'Уют +12.': 'Cosiness +12.', 'Уют +16.': 'Cosiness +16.', 'Уют +22.': 'Cosiness +22.',
