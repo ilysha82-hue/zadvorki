@@ -60,7 +60,7 @@ W.chop ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
 St.grow(W); // новые участки и соседи-жители, если посёлок вырос
-W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; });
+W.plots.forEach((p, i) => { if (p.off) PLOTS[i].off = true; else if (p.owner === 'town' && St.furnish(W, i)) console.log('furnished', i, p.pub?.kind); }); // пустые общественные — наполнить по виду
 const users = new Map(); // id → { id, login, admin, data, x, z, seen, last: {} }
 for (const r of q.all.all()) users.set(r.id, { id: r.id, login: r.login, admin: !!r.admin, data: St.fixPlayer(JSON.parse(r.data)), x: null, z: null, seen: 0, last: {} });
 const nameOf = u => u.data.name || u.login;
@@ -193,7 +193,7 @@ function admin(u, b) {
     snap();
     const e = { x, z, f }; W.extra.push(e); const i = addPlot(e);
     W.plots[i] = St.emptyPlot();
-    const P = pub(b.kind, b.name); if (P) Object.assign(W.plots[i], { owner: 'town', pub: P });
+    const P = pub(b.kind, b.name); if (P) { Object.assign(W.plots[i], { owner: 'town', pub: P }); St.furnish(W, i); } // сразу скамейки, деревья и прочее по виду участка
     pver[i] = 0; touchPlot(i); touch('plan');
     return { ok: true, i };
   }
@@ -202,7 +202,7 @@ function admin(u, b) {
     if (b.kind !== 'sale' && !PUBLIC[b.kind]) return { error: 'Нельзя' };
     snap();
     const p = W.plots[i], P = pub(b.kind, b.name);
-    if (P) Object.assign(p, { owner: 'town', pub: P, closed: false }); else { p.owner = null; delete p.pub; }
+    if (P) { Object.assign(p, { owner: 'town', pub: P, closed: false }); St.furnish(W, i); } else { p.owner = null; delete p.pub; }
     touchPlot(i); touch('plan'); return { ok: true };
   }
   if (op === 'plotDel') {

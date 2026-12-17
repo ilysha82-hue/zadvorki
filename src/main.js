@@ -149,7 +149,7 @@ const houseTry = {}; // примерка покраски дома до опла
 function previewHouse(i, h) { if (h && Object.keys(h).length) houseTry[i] = h; else delete houseTry[i]; syncPlot(i); }
 function syncPlot(i) {
   const P = S.plots[i], v = views[i]; if (!v || !P) return;
-  const style = fenceTry[i] || P.fence;
+  const style = fenceTry[i] || (P.owner === 'town' && PUBLIC[P.pub?.kind]?.fence) || P.fence; // у общественных — своя оградка
   if (v.fenceKey !== style) {
     if (v.fence) v.g.remove(v.fence, v.gate.root);
     v.fence = M.fence(style); v.gate = M.gate(style); tag(v.gate.root, { gate: i });

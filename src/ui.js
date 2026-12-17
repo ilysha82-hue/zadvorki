@@ -165,7 +165,7 @@ function renderCatalog() {
   if (mode === 'edit') return renderEditor();
   const L = level().lvl, picked = A.placing();
   setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
-  setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house').map(([k, d]) => {
+  setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house' && (!d.pub || S.admin)).map(([k, d]) => {
     const lock = L < d.lvl, poor = S.coins < d.price;
     return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}" title="${t(d.desc)}">
       ${img(itemIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div>

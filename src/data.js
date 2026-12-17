@@ -32,7 +32,25 @@ export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рю
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 } };
 // что дают плодовые деревья и животные (для склада дома)
 export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата' };
-export const PUBLIC = { park: { name: 'Парк', icon: '🌳' }, square: { name: 'Сквер', icon: '⛲' }, garden: { name: 'Общий сад', icon: '🍎' } };
+// общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
+const PATH5 = (type, z0) => Array.from({ length: 15 - z0 }, (_, k) => [type, 5, z0 + k]);
+export const PUBLIC = {
+  park: { name: 'Парк', icon: '🌳', fence: 'iron', layout: [
+    ['gazebo', 4, 1], ['pond', 0, 2], ['spruce', 9, 0], ['birch', 8, 4], ['birch', 0, 7], ['spruce', 8, 8], ['apple', 1, 11],
+    ['bench', 2, 9], ['bench', 7, 11], ['lantern', 4, 9], ['lantern', 6, 12], ['flowers', 3, 13], ['flowers', 7, 13], ['bush', 0, 14], ['bush', 10, 14], ...PATH5('path_gravel', 4)] },
+  square: { name: 'Сквер', icon: '⛲', fence: 'chain', layout: [
+    ['fountain', 4, 5], ['bench', 1, 5, 1], ['bench', 9, 5, 1], ['bench', 4, 2], ['roses', 3, 8], ['roses', 7, 8], ['roses', 3, 10], ['roses', 7, 10],
+    ['lantern', 2, 12], ['lantern', 8, 12], ['flowers', 0, 0], ['flowers', 10, 0], ['bush', 0, 14], ['bush', 10, 14], ['bush', 0, 9], ['bush', 10, 9], ...PATH5('path_stone', 7)] },
+  playground: { name: 'Детская площадка', icon: '🛝', fence: 'kids', layout: [
+    ['slide', 1, 1], ['sandbox', 7, 1], ['swing', 1, 6], ['seesaw', 7, 6], ['carousel', 7, 9], ['bench', 1, 11], ['bench', 8, 12],
+    ['lantern', 3, 13], ['flowers', 0, 14], ['flowers', 10, 14], ['bush', 0, 4], ['bush', 10, 4], ...PATH5('path_brick', 10)] },
+  garden: { name: 'Общий сад', icon: '🍎', fence: 'white', layout: [
+    ['apple', 1, 1], ['cherry', 4, 1], ['pear', 8, 1], ['apple', 8, 5], ['cherry', 1, 5], ['pear', 4, 6],
+    ['berrybush', 1, 9], ['berrybush', 2, 9], ['berrybush', 8, 9], ['berrybush', 9, 9], ['hive', 0, 13], ['bench', 2, 11], ['bench', 7, 11], ...PATH5('path_gravel', 9)] },
+  shop: { name: 'Магазин', icon: '🏪', fence: 'shrub', layout: [
+    ['store', 3, 2], ['bench', 1, 8], ['bench', 8, 8], ['lantern', 3, 8], ['lantern', 7, 8], ['flowers', 1, 3], ['flowers', 9, 3], ['roses', 2, 6], ['roses', 8, 6],
+    ['bush', 0, 0], ['bush', 10, 0], ['bush', 0, 13], ['bush', 10, 13], ...PATH5('path_stone', 6)] },
+};
 export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 
 // w×d — клетки; prod — что даёт и как часто; uyut — уют (прибавка к доходу участка, %)
@@ -70,6 +88,12 @@ export const ITEMS = {
   swing:      { name: 'Качели', cat: 'decor', price: 220, lvl: 3, w: 2, d: 2, icon: '🎠', uyut: 8, desc: 'Уют +8.' },
   pond:       { name: 'Пруд', cat: 'decor', price: 400, lvl: 4, w: 3, d: 3, icon: '💧', uyut: 12, desc: 'Уют +12.' },
   gazebo:     { name: 'Беседка', cat: 'decor', price: 650, lvl: 5, w: 3, d: 3, icon: '⛺', uyut: 16, desc: 'Уют +16.' },
+  // для общественных участков (ставит только админ)
+  store:      { name: 'Деревенский магазин', cat: 'build', price: 0, lvl: 1, w: 5, d: 4, icon: '🏪', unique: true, h: 3.6, pub: true, desc: '' },
+  slide:      { name: 'Горка', cat: 'decor', price: 0, lvl: 1, w: 3, d: 2, icon: '🛝', h: 1.9, pub: true, desc: '' },
+  sandbox:    { name: 'Песочница', cat: 'decor', price: 0, lvl: 1, w: 2, d: 2, icon: '🏖️', h: .8, pub: true, desc: '' },
+  seesaw:     { name: 'Качалка', cat: 'decor', price: 0, lvl: 1, w: 3, d: 1, icon: '⚖️', h: .9, pub: true, desc: '' },
+  carousel:   { name: 'Карусель', cat: 'decor', price: 0, lvl: 1, w: 2, d: 2, icon: '🎡', h: 1.3, pub: true, desc: '' },
   fountain:   { name: 'Фонтан', cat: 'decor', price: 1100, lvl: 7, w: 2, d: 2, icon: '⛲', uyut: 22, desc: 'Уют +22.' },
 
   path_stone: { name: 'Плитка', cat: 'paths', price: 6, lvl: 1, w: 1, d: 1, icon: '⬜', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },

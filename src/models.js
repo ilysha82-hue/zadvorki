@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Kit, matSolid, matWind, srand, rnd } from './kit.js';
 import { PW, PD } from './layout.js';
+import { t } from './i18n.js';
 
 export const matWin = new THREE.MeshStandardMaterial({ color: '#ffe3a6', emissive: '#ffb64f', emissiveIntensity: .7, roughness: .35 });
 export const matGlass = new THREE.MeshStandardMaterial({ color: '#d4eef5', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
@@ -595,8 +596,107 @@ export function itemModel(it, hs, stage) {
     case 'kupel': return kupel();
     case 'gazebo': return gazebo();
     case 'fountain': return fountain();
+    case 'store': return store();
+    case 'slide': return slide();
+    case 'sandbox': return sandbox();
+    case 'seesaw': return seesaw();
+    case 'carousel': return carousel();
     default: return path(it.type);
   }
+}
+
+// ---------- общественные участки: магазин и детская площадка ----------
+// деревенский магазинчик 5×4: бревенчатый сруб, крыльцо с полосатым навесом, витрины, вывеска
+let signTex = null;
+export function store() {
+  const g = make('store', () => {
+    const [k, , win] = kits(), W = 4.4, D = 3.1, H = 2.3, WOOD = '#b9783f', WOOD2 = '#a8692f', TRIM = '#f4ecd8';
+    k.box(W + .3, .3, D + .3, '#9a9488', 0, .15, -.2, 0, 0, 0, .03); // фундамент
+    for (let i = 0; i < 9; i++) { const y = .42 + i * .25; k.box(W, .24, D, i % 2 ? WOOD : WOOD2, 0, y, -.2, 0, 0, 0, .06); } // брёвна
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 0; i < 9; i++) k.cyl(.13, .13, .26, '#c88a50', sx * (W / 2 + .06), .42 + i * .25, -.2 + sz * (D / 2 + .06), 0, 0, 0, 8); // торцы брёвен
+    // крыша: два ската вдоль фасада, фронтоны
+    const RY = H + .3, RH = 1.3, slope = Math.atan2(RH, D / 2 + .4);
+    for (const s of [-1, 1]) k.box(W + .7, .14, Math.hypot(D / 2 + .5, RH) + .1, s < 0 ? '#3d7f5b' : '#4a9068', 0, RY + RH / 2, -.2 + s * (D / 4 + .25), -s * slope, 0, 0, .02);
+    k.box(W + .75, .14, .22, '#2f5f45', 0, RY + RH + .03, -.2, 0, 0, 0, .03);
+    for (const s of [-1, 1]) for (let j = 0; j < 6; j++) { const h = (RH + .15) / 6; k.box(.12, h + .01, (D - .1) * (1 - (j + .5) / 6), WOOD2, s * (W / 2 - .04), RY - .3 + h * (j + .5), -.2, 0, 0, 0, .005); } // фронтоны
+    for (const s of [-1, 1]) k.box(.08, 1.0, .08, '#5a3c22', s * 1.1, RY + RH + .5, -.2, 0, 0, 0, .01); // стойки вывески на коньке
+    k.box(2.6, .78, .1, '#f2d28a', 0, RY + RH + .78, -.25, 0, 0, 0, .02);
+    // фасад (+z): дверь, две витрины, наличники
+    const fz = -.2 + D / 2 + .02;
+    k.box(1, 1.75, .08, '#6b4a33', 0, .3 + .9, fz, 0, 0, 0, .02); k.box(1.16, .1, .1, TRIM, 0, 2.12, fz + .02, 0, 0, 0, .01); k.ball(.05, '#d8b04a', .32, 1.15, fz + .06, 1, 1, 1, 6);
+    for (const sx of [-1.45, 1.45]) { win.box(1.05, .85, .04, '#bfe3f0', sx, 1.35, fz + .02, 0, 0, 0, 0); for (const [w, h, x, y] of [[1.22, .1, 0, .48], [1.22, .12, 0, -.48], [.1, .95, -.56, 0], [.1, .95, .56, 0], [.05, .85, 0, 0]]) k.box(w, h, .08, TRIM, sx + x, 1.35 + y, fz + .04, 0, 0, 0, .01); k.box(1.1, .16, .3, '#7a5232', sx, .86, fz + .14, 0, 0, 0, .02); for (let i = 0; i < 4; i++) k.ball(.08, ['#e0503a', '#f2b632', '#5bb04a', '#e07a2a'][i], sx - .36 + i * .24, 1.0, fz + .16, 1, 1, 1, 6); }
+    // крыльцо и полосатый навес
+    k.box(2.2, .16, .9, '#8a5d31', 0, .16, fz + .45, 0, 0, 0, .02); k.box(1.6, .12, .4, '#8a5d31', 0, .06, fz + 1.05, 0, 0, 0, .02);
+    for (let i = 0; i < 8; i++) k.box(W / 8 + .02, .05, 1.05, i % 2 ? '#f4f1ea' : '#d4432f', -W / 2 + W / 16 + i * W / 8, 2.42, fz + .5, -.35, 0, 0, .005);
+    for (let i = 0; i < 16; i++) k.cone(.14, .16, i % 2 ? '#f4f1ea' : '#d4432f', -W / 2 + .14 + i * (W - .28) / 15, 2.2, fz + 1, Math.PI, 0, 0, 3);
+    for (const sx of [-2, 2]) k.cyl(.05, .05, 2.2, '#6b4a33', sx, 1.1, fz + .95, 0, 0, 0, 6);
+    // у входа: ящики с яблоками и бочка
+    k.box(.5, .32, .4, '#a8763f', -1.85, .16, fz + .55, 0, 0, 0, .02); for (let i = 0; i < 6; i++) k.ball(.08, '#d4432f', -2.0 + (i % 3) * .14, .36, fz + .48 + Math.floor(i / 3) * .14, 1, 1, 1, 6);
+    k.cyl(.24, .22, .55, '#8a5d31', 1.9, .28, fz + .55, 0, 0, 0, 10); for (const y of [.12, .44]) k.torus(.235, .02, '#555', 1.9, y, fz + .55, Math.PI / 2, 0, 0);
+    k.box(.12, .5, .12, '#7a5232', 2.3, 2.5, fz - .3, 0, 0, 0, .01); // труба
+    return [[k, matSolid], [win, matGlass]];
+  });
+  // вывеска «Магазин» над входом
+  if (!signTex) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = 128; const x = c.getContext('2d');
+    x.fillStyle = '#2f5f45'; x.fillRect(0, 0, 512, 128); x.strokeStyle = '#f2d28a'; x.lineWidth = 10; x.strokeRect(8, 8, 496, 112);
+    x.fillStyle = '#f8e7b0'; x.font = '900 72px "Nunito Variable", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(t('МАГАЗИН'), 256, 68);
+    signTex = new THREE.CanvasTexture(c); signTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(2.4, .62), new THREE.MeshStandardMaterial({ map: signTex, roughness: .7 }));
+  sign.position.set(0, 2.6 + 1.3 + .78, -.19); g.add(sign); // на коньке — видно сверху
+  return g;
+}
+// горка 3×2: лесенка, площадка с крышей-домиком, скат
+export function slide() {
+  return make('slide', () => {
+    const [k] = kits(), P = '#f2b632', R = '#e0503a', B = '#4a8ad0';
+    for (const sx of [-1.25, -.45]) for (const sz of [-.45, .45]) k.cyl(.05, .05, 2.1, B, sx, 1.05, sz, 0, 0, 0, 8);
+    k.box(.95, .08, 1.05, '#c08a52', -.85, 1.2, 0, 0, 0, 0, .02);
+    for (const s of [-1, 1]) k.beam([-1.25, 2.1, s * .55], [-.85, 2.45, s * .55], .05, R), k.beam([-.45, 2.1, s * .55], [-.85, 2.45, s * .55], .05, R);
+    k.box(.95, .05, 1.2, R, -.85, 2.3, 0, 0, 0, 0, .01);
+    for (let i = 0; i < 5; i++) k.box(.06, .05, .6, '#c08a52', -1.45, .25 + i * .22, 0, 0, 0, 0, .01); // ступени
+    for (const s of [-1, 1]) k.beam([-1.55, 0, s * .3], [-1.3, 1.2, s * .3], .05, B);
+    const L = Math.hypot(1.9, 1.15), a = Math.atan2(1.15, 1.9); // скат
+    k.box(L, .06, .6, P, .55, .64, 0, 0, 0, -a, .02);
+    for (const s of [-1, 1]) k.box(L, .14, .05, P, .55, .72, s * .3, 0, 0, -a, .02);
+    k.box(.5, .06, .6, P, 1.45, .08, 0, 0, 0, 0, .02);
+    return [[k, matSolid]];
+  });
+}
+// песочница 2×2: рамка с бортиками-сиденьями, песок, ведёрко и грибок
+export function sandbox() {
+  return make('sandbox', () => {
+    const [k] = kits();
+    k.box(1.8, .05, 1.8, '#ecd49a', 0, .2, 0, 0, 0, 0, .1);
+    for (const [x, z, w, d] of [[0, -.88, 1.96, .2], [0, .88, 1.96, .2], [-.88, 0, .2, 1.56], [.88, 0, .2, 1.56]]) k.box(w, .28, d, '#c08a52', x, .14, z, 0, 0, 0, .03);
+    k.ball(.18, '#e0c07a', -.35, .2, .2, 1.4, .5, 1.2, 7); k.ball(.12, '#e0c07a', .3, .2, -.3, 1, .6, 1, 6);
+    k.cyl(.09, .07, .16, '#e0503a', .35, .3, .35, 0, 0, 0, 8); k.box(.05, .02, .22, '#4a8ad0', .1, .24, .45, 0, .5, 0, 0);
+    k.cyl(.04, .04, 1.3, '#f4f1ea', .55, .85, -.55, 0, 0, 0, 6); k.cone(.55, .35, '#e0503a', .55, 1.55, -.55, 0, 0, 0, 12);
+    for (let i = 0; i < 6; i++) { const a = i * 1.05; k.ball(.05, '#f4f1ea', .55 + Math.cos(a) * .3, 1.5, -.55 + Math.sin(a) * .3, 1, .6, 1, 5); }
+    return [[k, matSolid]];
+  });
+}
+// качалка-балансир 3×1
+export function seesaw() {
+  return make('seesaw', () => {
+    const [k] = kits();
+    k.box(.3, .42, .3, '#4a8ad0', 0, .21, 0, 0, 0, 0, .04); k.cyl(.05, .05, .5, '#555', 0, .42, 0, Math.PI / 2, 0, 0, 6);
+    k.box(2.7, .07, .26, '#f2b632', 0, .5, 0, 0, 0, .12, .02);
+    for (const s of [-1, 1]) { const y = .5 - s * .16; k.box(.3, .06, .28, '#e0503a', s * 1.15, y + .06, 0, 0, 0, .12, .02); k.beam([s * .95, y + .04, -.1], [s * .95, y + .38, -.1], .03, '#555'); k.beam([s * .95, y + .04, .1], [s * .95, y + .38, .1], .03, '#555'); k.cyl(.025, .025, .24, '#555', s * .95, y + .38, 0, Math.PI / 2, 0, 0, 5); }
+    return [[k, matSolid]];
+  });
+}
+// карусель 2×2: круглая платформа, ручки, столб с крышей-зонтиком
+export function carousel() {
+  return make('carousel', () => {
+    const [k] = kits(), C = ['#e0503a', '#f2b632', '#4a8ad0', '#5bb04a', '#b25ac4', '#e07a2a'];
+    k.cyl(.95, .95, .12, '#6d6f78', 0, .14, 0, 0, 0, 0, 24);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.box(.9, .03, .3, C[i], Math.cos(a + .5) * .45, .215, Math.sin(a + .5) * .45, 0, -(a + .5), 0, 0); }
+    k.cyl(.06, .06, 1.1, '#f4f1ea', 0, .75, 0, 0, 0, 0, 8); k.cone(.5, .3, '#e0503a', 0, 1.42, 0, 0, 0, 0, 12); k.ball(.08, '#f2b632', 0, 1.6, 0, 1, 1, 1, 6);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; k.beam([Math.cos(a) * .78, .2, Math.sin(a) * .78], [Math.cos(a) * .55, .75, Math.sin(a) * .55], .03, '#d8d8d8'); k.beam([Math.cos(a) * .55, .75, Math.sin(a) * .55], [0, .9, 0], .025, '#d8d8d8'); }
+    return [[k, matSolid]];
+  });
 }
 
 // ---------- ограды ----------
@@ -622,6 +722,27 @@ export function fence(style) {
         bx(len, .95, .55, '#4f8f35', .48, .22);
         const n = Math.round(len / .7);
         for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => w.blob(.3, i % 2 ? '#5a9c3c' : '#4a8a32', x, .92, z, 1, .6, 1));
+      } else if (style === 'iron') { // кованая ограда парка: прутья с пиками, кирпичные столбы
+        const IR = '#2f3438';
+        for (const y of [.12, .82]) bx(len, .05, .05, IR, y, .01);
+        const n = Math.round(len / .16);
+        for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => { k.box(.025, .9, .025, IR, x, .5, z, 0, 0, 0, 0); k.cone(.035, .1, '#3a4045', x, 1.0, z, 0, 0, 0, 4); });
+        for (let i = 0; i < len / .64; i++) at(i * .64 + .32, (x, z) => k.torus(.1, .012, IR, x, .62, z, 0, along ? 0 : Math.PI / 2, 0)); // завитки
+        const m = Math.max(1, Math.round(len / 3));
+        for (let i = 0; i <= m; i++) at(len * i / m, (x, z) => { k.box(.3, 1.05, .3, '#a8553a', x, .52, z, 0, 0, 0, .02); k.box(.38, .08, .38, '#d8cfc0', x, 1.08, z, 0, 0, 0, .02); k.ball(.08, '#d8cfc0', x, 1.17, z, 1, 1, 1, 6); });
+      } else if (style === 'chain') { // сквер: белые столбики с провисающей цепью
+        const m = Math.max(1, Math.round(len / 1.5));
+        for (let i = 0; i <= m; i++) at(len * i / m, (x, z) => { k.cyl(.07, .08, .55, '#f1ede4', x, .27, z, 0, 0, 0, 8); k.ball(.08, '#3a4045', x, .58, z, 1, 1, 1, 7); });
+        for (let i = 0; i < m; i++) for (let j = 1; j < 9; j++) { const t = (i + j / 9) / m, sag = Math.sin(j / 9 * Math.PI) * .14; at(len * t, (x, z) => k.ball(.025, '#3a4045', x, .5 - sag, z, 1, 1, 1, 4)); }
+      } else if (style === 'kids') { // детская площадка: низкий разноцветный штакетник с круглыми верхушками
+        const C = ['#e0503a', '#f2b632', '#4a8ad0', '#5bb04a', '#b25ac4'];
+        bx(len, .06, .05, '#f4f1ea', .2, .015); bx(len, .06, .05, '#f4f1ea', .42, .015);
+        const n = Math.round(len / .24);
+        for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => { const c = C[i % C.length]; k.box(.15, .5, .04, c, x, .27, z, 0, along ? 0 : Math.PI / 2, 0, .02); k.cyl(.075, .075, .04, c, x, .52, z, along ? Math.PI / 2 : 0, 0, along ? 0 : Math.PI / 2, 10); });
+      } else if (style === 'shrub') { // магазин: низкая стриженая изгородь с деревянной жердью
+        bx(len, .5, .45, '#5b9a3c', .25, .15);
+        const n = Math.round(len / .6);
+        for (let i = 0; i <= n; i++) at(len * i / n, (x, z) => w.blob(.24, i % 2 ? '#64a443' : '#549236', x, .5, z, 1, .55, 1));
       } else {
         bx(len, .5, .34, '#b9b2a3', .25, .04); bx(len + .06, .08, .42, '#d6d0c4', .53, .03);
         for (let i = 0; i < len / .5; i++) at(i * .5 + .25, (x, z) => k.box(.02, .48, .36, '#a29b8c', x, .25, z, 0, along ? 0 : Math.PI / 2, 0, 0));
@@ -631,6 +752,9 @@ export function fence(style) {
     }
     // столбы калитки
     for (const s of [-1, 1]) {
+      if (style === 'iron') { k.box(.34, 1.4, .34, '#a8553a', s * (gate + .1), .7, hd, 0, 0, 0, .02); k.box(.42, .1, .42, '#d8cfc0', s * (gate + .1), 1.43, hd, 0, 0, 0, .02); k.ball(.13, '#d8cfc0', s * (gate + .1), 1.58, hd, 1, 1, 1, 7); continue; }
+      if (style === 'chain' || style === 'shrub') { k.cyl(.09, .1, .8, style === 'chain' ? '#f1ede4' : '#c48b55', s * (gate + .02), .4, hd, 0, 0, 0, 8); k.ball(.1, style === 'chain' ? '#3a4045' : '#e8d3a8', s * (gate + .02), .84, hd, 1, 1, 1, 7); continue; }
+      if (style === 'kids') { k.cyl(.1, .1, 1.3, s < 0 ? '#e0503a' : '#4a8ad0', s * (gate + .02), .65, hd, 0, 0, 0, 10); k.ball(.16, '#f2b632', s * (gate + .02), 1.38, hd, 1, 1, 1, 8); continue; }
       k.box(.18, 1.0, .18, style === 'stone' ? '#c7c0b1' : style === 'hedge' ? '#c48b55' : post, s * (gate + .02), .5, hd, 0, 0, 0, .03);
       k.ball(.08, style === 'stone' ? '#ddd7cb' : '#e8d3a8', s * (gate + .02), 1.05, hd, 1, 1, 1, 7);
     }
@@ -642,7 +766,7 @@ export function fence(style) {
 export const GATE_HALF = .6;
 export function gate(style) {
   const root = new THREE.Group(), hd = PD / 2 - .1, g = GATE_HALF;
-  const gc = style === 'stone' ? '#3c4246' : style === 'white' ? '#f4f1ea' : '#c48b55';
+  const gc = style === 'stone' || style === 'iron' ? '#2f3438' : style === 'white' ? '#f4f1ea' : '#c48b55', open = ['chain', 'kids', 'shrub'].includes(style); // у сквера, площадки и магазина вход без створок
   const leaves = [-1, 1].map(s => {
     const piv = new THREE.Group(); piv.position.set(s * g, 0, hd); root.add(piv);
     const leaf = make('gleaf|' + style, () => {
@@ -654,7 +778,7 @@ export function gate(style) {
       return [[k, matSolid]];
     });
     if (s > 0) leaf.rotation.y = Math.PI;
-    piv.add(leaf); return piv;
+    if (!open) piv.add(leaf); return piv;
   });
   return { root, leaves };
 }

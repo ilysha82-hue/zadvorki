@@ -31,6 +31,11 @@ export function fillPlot(s, p, list, npc) {
     p.items.push(it);
   });
 }
+// общественный участок: если пустой — расставить всё по его виду
+export function furnish(s, i) {
+  const p = s.plots[i], L = PUBLIC[p?.pub?.kind]?.layout; if (!L || p.items.length) return false;
+  fillPlot(s, p, L, true); return true;
+}
 // заселить соседа на его участок, если тот свободен
 function settle(s, n) {
   const p = s.plots[n.plot]; if (!p || p.owner || p.off) return;
@@ -266,6 +271,7 @@ export const act = {
     if (!own(ITEMS, type) || !int(i, x, z, r) || r < 0 || r > 3) return 'Нельзя';
     const d = ITEMS[type], p = S.plots[i], town = isTown(i), price = town ? 0 : d.price;
     if (!editable(i)) return 'Это не ваш участок';
+    if (d.pub && !town) return 'Только для общественных участков';
     if (!town && level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
     if (d.unique && p.items.some(it => it.type === type)) return t('{} на участке уже есть', t(d.name));
     if (S.coins < price) return 'Не хватает монет';
