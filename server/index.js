@@ -162,7 +162,7 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['load', 'buy', 'chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'load', 'buy', 'chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { buy: 200, chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 // какие аргументы — номера участков

@@ -251,3 +251,39 @@ export function wearLook(wear, base = {}) {
   if (w('hands')) L.gloves = w('hands').c;
   return L;
 }
+
+// ---------- мебель в доме ----------
+// клетки 1×1 м; w — вдоль x, d — вдоль z (до поворота), лицевая сторона смотрит на +z (к камере);
+// flat — плоское (ковёр): может лежать под мебелью
+export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴']];
+export const FURN = {
+  sofa:      { name: 'Диван', cat: 'living', w: 3, d: 1, price: 300, lvl: 1, icon: '🛋️' },
+  armchair:  { name: 'Кресло', cat: 'living', w: 1, d: 1, price: 150, lvl: 1, icon: '🪑' },
+  coffee:    { name: 'Журнальный столик', cat: 'living', w: 1, d: 1, price: 90, lvl: 1, icon: '☕' },
+  bookshelf: { name: 'Книжный шкаф', cat: 'living', w: 2, d: 1, price: 250, lvl: 2, icon: '📚' },
+  fireplace: { name: 'Камин', cat: 'living', w: 2, d: 1, price: 700, lvl: 4, icon: '🔥' },
+  piano:     { name: 'Пианино', cat: 'living', w: 2, d: 1, price: 1200, lvl: 6, icon: '🎹' },
+  stove:     { name: 'Русская печь', cat: 'kitchen', w: 2, d: 2, price: 800, lvl: 3, icon: '🧱' },
+  kitchen:   { name: 'Кухонный гарнитур', cat: 'kitchen', w: 3, d: 1, price: 450, lvl: 2, icon: '🍳' },
+  table:     { name: 'Обеденный стол', cat: 'kitchen', w: 2, d: 1, price: 200, lvl: 1, icon: '🍽️' },
+  chair:     { name: 'Стул', cat: 'kitchen', w: 1, d: 1, price: 40, lvl: 1, icon: '🪑' },
+  samovar:   { name: 'Самовар', cat: 'kitchen', w: 1, d: 1, price: 120, lvl: 2, icon: '🫖' },
+  bed:       { name: 'Кровать', cat: 'bedroom', w: 2, d: 2, price: 400, lvl: 1, icon: '🛏️' },
+  nightstand:{ name: 'Тумбочка с лампой', cat: 'bedroom', w: 1, d: 1, price: 70, lvl: 1, icon: '🛋️' },
+  wardrobe:  { name: 'Шкаф', cat: 'bedroom', w: 2, d: 1, price: 350, lvl: 2, icon: '🚪' },
+  dresser:   { name: 'Комод с зеркалом', cat: 'bedroom', w: 1, d: 1, price: 220, lvl: 3, icon: '🪞' },
+  chest:     { name: 'Сундук', cat: 'bedroom', w: 1, d: 1, price: 100, lvl: 1, icon: '🧰' },
+  rug:       { name: 'Ковёр', cat: 'fdecor', w: 3, d: 2, price: 160, lvl: 1, icon: '🟥', flat: true },
+  ruground:  { name: 'Круглый коврик', cat: 'fdecor', w: 2, d: 2, price: 90, lvl: 1, icon: '⭕', flat: true },
+  plant:     { name: 'Цветок в кадке', cat: 'fdecor', w: 1, d: 1, price: 60, lvl: 1, icon: '🪴' },
+  floorlamp: { name: 'Торшер', cat: 'fdecor', w: 1, d: 1, price: 80, lvl: 1, icon: '💡' },
+};
+// размер комнаты (клеток) по уровню дома
+export const HOME_SIZE = [[14, 10], [16, 11], [18, 12]];
+// с чего начинается дом: [тип, x, z, поворот]
+export const HOME_DEFAULT = [
+  ['bookshelf', 1, 0], ['samovar', 4, 0], ['kitchen', 5, 0], ['stove', 8, 0], ['nightstand', 10, 0], ['bed', 11, 0], ['nightstand', 13, 0],
+  ['fireplace', 0, 3, 1], ['rug', 2, 3], ['coffee', 3, 3], ['sofa', 5, 2, 3], ['armchair', 2, 6, 2], ['floorlamp', 5, 6],
+  ['table', 8, 5], ['chair', 8, 4], ['chair', 9, 4], ['chair', 8, 6, 2], ['chair', 9, 6, 2],
+  ['wardrobe', 13, 3, 3], ['dresser', 13, 6, 3], ['plant', 0, 9], ['plant', 13, 9], ['plant', 11, 3], ['ruground', 11, 6],
+];

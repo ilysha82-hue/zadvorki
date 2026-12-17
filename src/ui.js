@@ -1,9 +1,9 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
-import { itemIcon, cropIcon, img } from './icons.js';
+import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
-import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP } from './data.js';
+import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP, FURN, FURN_CATS } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
@@ -134,7 +134,7 @@ export function refresh() {
   const g = goal();
   $('#goal').innerHTML = g ? `<small>${t('Цель')}</small> ${t(g.text)} <b>+${coin(g.reward)}</b>` : `<small>${t('Цели')}</small> ${t('Все цели выполнены — улица ваша!')}`;
   renderMap();
-  $('#bbtn').classList.toggle('on', A.build() && A.buildMode() === 'build'); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
+  $('#bbtn').classList.toggle('on', A.build() && (A.buildMode() === 'build' || A.buildMode() === 'home')); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
   $('#ebtn').classList.toggle('hide', !S.admin); $('#ebtn').classList.toggle('on', A.build() && A.buildMode() === 'edit');
   $('#hbtn').classList.toggle('on', cur?.kind === 'hero');
   if (A.build()) renderCatalog();
@@ -143,7 +143,7 @@ export function refresh() {
 
 // ---------- каталог ----------
 let mode = 'build';
-const lastCat = { build: 'garden', sad: 'orchard', edit: 'eplots' };
+const lastCat = { build: 'garden', sad: 'orchard', edit: 'eplots', home: 'living' };
 // вкладки редактора карты: участки, зелень на улицу, декор на улицу, расчистка
 const EDIT_TABS = [['eplots', 'Участки', '🗺'], ['etrees', 'Деревья', '🌳'], ['edecor', 'Декор', '⛲'], ['eclear', 'Расчистка', '🪓']];
 const ECATS = { etrees: ['trees', 'orchard', 'shrubs'], edecor: ['decor', 'paths'] };
@@ -163,6 +163,15 @@ function renderEditor() {
 }
 function renderCatalog() {
   if (mode === 'edit') return renderEditor();
+  if (mode === 'home') { // мебель для дома
+    const L = level().lvl, picked = A.placing();
+    setHTML($('#catalog .tabs'), FURN_CATS.map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+    setHTML($('#catalog .cards'), Object.entries(FURN).filter(([, d]) => d.cat === cat).map(([k, d]) => {
+      const lock = L < d.lvl, poor = S.coins < d.price;
+      return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}">${img(furnIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cp">${lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div><div class="cs">${d.w}×${d.d}</div></div>`;
+    }).join(''));
+    return;
+  }
   const L = level().lvl, picked = A.placing();
   setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
   setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house' && (!d.pub || S.admin)).map(([k, d]) => {
@@ -242,6 +251,11 @@ function render() {
   else if (kind === 'bag') {
     const bn = bagCount();
     h += `<h2>🎒 ${bn}/${BAG_CAP}</h2><div class="pb bagbar"><div style="width:${bn / BAG_CAP * 100}%"></div></div>${invGrid('bag')}${invBar(['bag'])}`;
+  }
+  else if (kind === 'furn') { // мебель в доме
+    const it = S.home?.items.find(o => o.id === ex); if (!it) return close();
+    const d = FURN[it.type];
+    h += `<h2>${d.icon} ${t(d.name)}</h2><div class="row"><button data-a="fmove">✥ ${t('Переставить')}</button><button data-a="frot">⟳ ${t('Повернуть')}</button><button data-a="fsell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button></div>`;
   }
   else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
     h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
@@ -367,6 +381,9 @@ function onPanel(e) {
   if (a === 'htab') { htab = v; return render(); }
   if (a === 'load') return err(act.load(pi, id));
   if (a === 'enter') { close(); return A.enter(pi); }
+  if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
+  if (a === 'frot') return err(A.homeRotate(ex));
+  if (a === 'fsell') { const r = act.furnSell(ex); if (!r) { toast('Продано'); close(); } return err(r); }
   if (a === 'stab') { stab = v; isel = null; return render(); }
   if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
   if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }

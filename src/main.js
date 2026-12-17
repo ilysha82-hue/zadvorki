@@ -9,7 +9,8 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
-import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC } from './data.js';
+import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
+import { homeSize, homeFits, ffp } from './state.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
 import * as NET from './net.js';
@@ -424,17 +425,53 @@ function enterHouse(pi) {
   if (IN || !isMine(pi)) return;
   const p = S.plots[pi], it = p.items.find(x => x.type === 'house'); if (!it) return;
   standUp(H); H.queue.length = 0; H.job = null; H.path = [];
-  const room = ROOM.buildRoom(p.house?.level || 1, p.house || {});
-  scene.add(room.group);
-  IN = { pi, room, back: { x: hero.root.position.x, z: hero.root.position.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist } };
-  NAV.buildRoom(room.bounds, room.obs);
+  if (!S.home?.items) act.homeInit(); // первый раз — стартовая обстановка
+  const [W, D] = homeSize(), room = ROOM.buildShell(W, D, p.house || {}), furn = new THREE.Group();
+  scene.add(room.group, furn);
+  IN = { pi, room, furn, objs: new Map(), back: { x: hero.root.position.x, z: hero.root.position.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist } };
+  syncHome();
   hero.root.position.set(room.door.x, 0, room.door.z); turn(hero.root, Math.PI, 1);
   view.tx = cur.tx = ROOM.RX; view.tz = cur.tz = ROOM.RZ + .5; view.dist = cur.dist = Math.min(30, room.W * 2.05);
   UI.close(); UI.inside(true); UI.toast('🏠 ' + tr('Вы дома'));
 }
+// мебель из S.home: модели по местам, сетка ходьбы — стены и мебель (кроме ковров)
+function syncHome() {
+  if (!IN) return;
+  const { W, D } = IN.room, seen = new Set(), obs = [...IN.room.obs];
+  for (const it of S.home?.items || []) {
+    const [w, d] = ffp(it.type, it.r), p = ROOM.furnPos(W, D, it, w, d);
+    if (!FURN[it.type].flat) obs.push([p.x - w / 2 + .12, p.z - d / 2 + .12, p.x + w / 2 - .12, p.z + d / 2 - .12]);
+    if (PL?.home && PL.moving === it.id) continue; // переставляем — виден только призрак
+    seen.add(it.id);
+    const key = [it.type, it.x, it.z, it.r].join();
+    let r = IN.objs.get(it.id);
+    if (!r || r.key !== key) {
+      if (r) IN.furn.remove(r.o);
+      const o = ROOM.furnModel(it.type); o.position.set(p.x, 0, p.z); o.rotation.y = it.r * Math.PI / 2;
+      o.traverse(m => { m.userData.pick = { furn: it.id }; });
+      IN.furn.add(o); r = { o, key }; IN.objs.set(it.id, r);
+    }
+  }
+  for (const [id, r] of IN.objs) if (!seen.has(id)) { IN.furn.remove(r.o); IN.objs.delete(id); }
+  NAV.buildRoom(IN.room.bounds, obs);
+}
+const pickFurn = () => { if (!IN) return null; for (const h of ray.intersectObjects(IN.furn.children, true)) { const p = h.object.userData.pick; if (p?.furn != null) return p.furn; } return null; };
+function homeMove(id) {
+  const it = S.home?.items.find(o => o.id === id); if (!it) return;
+  if (!build) setBuild(true);
+  const [w, d] = ffp(it.type, it.r);
+  PL = { type: it.type, r: it.r, moving: id, home: true }; PL.at = ROOM.furnPos(IN.room.W, IN.room.D, it, w, d);
+  makeGhost(); updateGhost(PL.at); placeBar(); syncHome();
+}
+function homeRotate(id) {
+  const it = S.home?.items.find(o => o.id === id); if (!it) return 'Нет предмета';
+  for (let k = 1; k < 4; k++) { const r = (it.r + k) % 4; if (homeFits(S.home.items, { ...it, r }, id)) return act.furnMove(id, it.x, it.z, r); }
+  return 'Не повернуть — мешает соседняя мебель';
+}
 function leaveHouse() {
   if (!IN) return;
-  scene.remove(IN.room.group); IN.room.group.traverse(o => o.geometry?.dispose());
+  if (build) setBuild(false);
+  scene.remove(IN.room.group, IN.furn); IN.room.group.traverse(o => o.geometry?.dispose());
   hero.root.position.set(IN.back.x, 0, IN.back.z); H.path = []; H.queue.length = 0; H.job = null;
   Object.assign(view, IN.view); Object.assign(cur, IN.view);
   IN = null; UI.inside(false); chunksTick();
@@ -592,16 +629,24 @@ const ghost = new THREE.Group(); scene.add(ghost); ghost.visible = false;
 let ghostFoot = null;
 let buildMode = 'build'; // build — «Стройка», sad — «Сад»
 function setBuild(on, mode = 'build') {
+  if (IN && on) mode = 'home'; // дома — каталог мебели
   if (on && build && mode !== buildMode) cancelPlace();
   if (on && mode === 'edit' && !S.admin) return;
   if (build && buildMode === 'edit' && (!on || mode !== 'edit')) editTool(null);
   build = on; buildMode = mode; if (!on) cancelPlace(); else setSeed(null);
   views.forEach((v, i) => v.grid.visible = on && editable(i));
   UI.showCatalog(on, mode); UI.close(); UI.refresh();
-  if (on) UI.toast(mode === 'edit' ? 'Редактор карты: выберите, что поставить, или нажмите на дерево, предмет улицы или участок' : mode === 'sad' ? 'Выберите дерево, куст или цветы и нажмите на свой участок' : 'Выберите предмет в каталоге или нажмите на свой предмет, чтобы переставить');
+  if (IN) document.getElementById('leave')?.classList.toggle('hide', !!on);
+  if (on && mode === 'home') UI.toast('Выберите мебель в каталоге или нажмите на свою, чтобы переставить');
+  else if (on) UI.toast(mode === 'edit' ? 'Редактор карты: выберите, что поставить, или нажмите на дерево, предмет улицы или участок' : mode === 'sad' ? 'Выберите дерево, куст или цветы и нажмите на свой участок' : 'Выберите предмет в каталоге или нажмите на свой предмет, чтобы переставить');
 }
 function makeGhost() {
   ghost.clear();
+  if (PL.home) {
+    const o = ROOM.furnModel(PL.type); o.traverse(m => { if (m.isLight) m.visible = false; if (m.isMesh) { m.material = ghostMat; m.castShadow = false; } }); ghost.add(o);
+    const [w, d] = ffp(PL.type, 0); ghostFoot = new THREE.Mesh(new THREE.PlaneGeometry(w - .06, d - .06), footMat); ghostFoot.rotation.x = -Math.PI / 2; ghostFoot.position.y = .1; ghost.add(ghostFoot);
+    ghost.visible = false; return;
+  }
   const sample = PL.it ? { ...PL.it, r: 0 } : { type: PL.type, r: 0 };
   const hs = PL.moving ? S.plots[PL.moving.pi].house : START_HOUSE;
   const o = M.itemModel(sample, hs, 0); o.traverse(m => { if (m.isMesh) { m.material = ghostMat; m.castShadow = false; } });
@@ -611,6 +656,12 @@ function makeGhost() {
   ghost.visible = false;
 }
 function startPlace(type) {
+  if (IN) { // мебель
+    const f = FURN[type]; if (!f) return;
+    if (level().lvl < f.lvl) return UI.toast(tr('{} откроется на {} уровне', tr(f.name), f.lvl), 'bad');
+    if (S.coins < f.price) return UI.toast('Не хватает монет', 'bad');
+    PL = { type, r: 0, moving: null, home: true }; makeGhost(); placeBar(); UI.close(); UI.refresh(); return;
+  }
   const d = ITEMS[type];
   if (!S.admin && level().lvl < d.lvl) return UI.toast(tr('{} откроется на {} уровне', tr(d.name), d.lvl), 'bad');
   if (!S.admin && S.coins < d.price) return UI.toast('Не хватает монет', 'bad');
@@ -623,12 +674,12 @@ function startMove(pi, id) {
   const [w, d] = fp(it.type, it.r); PL.at = toWorld(pi, -COLS / 2 + it.x + Math.floor((w - 1) / 2) + .5, -ROWS / 2 + it.z + Math.floor((d - 1) / 2) + .5);
   makeGhost(); updateGhost(PL.at); placeBar(); syncAll();
 }
-function cancelPlace() { PL = null; moving = null; ghost.visible = false; UI.placeBar(null); syncAll(); UI.refresh(); }
+function cancelPlace() { const h = PL?.home; PL = null; moving = null; ghost.visible = false; UI.placeBar(null); if (h) syncHome(); else syncAll(); UI.refresh(); }
 // постройку сначала ставим «призраком» (PL.at), двигаем пальцем или мышью, а покупаем по OK; дорожки рисуются сразу
 function placeBar() {
   if (!PL) return UI.placeBar(null);
-  const d = ITEMS[PL.type], pin = PL.at && !d.path;
-  const hint = d.path ? tr('проведите по своему участку.') : pin ? tr('перетащите, если нужно, и нажмите OK.') : tr('нажмите на свой участок.');
+  const d = PL.home ? FURN[PL.type] : ITEMS[PL.type], pin = PL.at && !d.path;
+  const hint = d.path ? tr('проведите по своему участку.') : pin ? tr('перетащите, если нужно, и нажмите OK.') : PL.home ? tr('нажмите на свободное место в комнате.') : tr('нажмите на свой участок.');
   UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving ? '' : ` · ${money(d.price)}`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
 }
 function okPlace() { if (PL?.at) { updateGhost(PL.at); commitPlace(); } }
@@ -636,6 +687,15 @@ let ghostAt = null;
 function updateGhost(hit) {
   ghostAt = null;
   if (!PL || !hit) { ghost.visible = false; return; }
+  if (PL.home) { // клетки комнаты
+    const { W, D } = IN.room, [w, d] = ffp(PL.type, PL.r);
+    const cx = Math.floor(hit.x - (ROOM.RX - W / 2)), cz = Math.floor(hit.z - (ROOM.RZ - D / 2));
+    const x = Math.min(W - w, Math.max(0, cx - Math.floor((w - 1) / 2))), z = Math.min(D - d, Math.max(0, cz - Math.floor((d - 1) / 2)));
+    const ok = homeFits(S.home?.items || [], { type: PL.type, x, z, r: PL.r }, PL.moving) && (PL.moving != null || S.coins >= FURN[PL.type].price);
+    const p = ROOM.furnPos(W, D, { x, z }, w, d); ghost.position.set(p.x, .02, p.z); ghost.rotation.y = PL.r * Math.PI / 2; ghost.visible = true;
+    ghostMat.emissive.set(ok ? '#1f6a12' : '#8a1a10'); footMat.color.set(ok ? '#5bd35b' : '#e0503a');
+    ghostAt = { home: true, x, z, ok }; return;
+  }
   const pi = plotAt(hit.x, hit.z);
   if (pi < 0) { ghost.visible = false; return; }
   const [w, d] = fp(PL.type, PL.r), c = cellAt(pi, hit.x, hit.z);
@@ -649,6 +709,14 @@ function updateGhost(hit) {
 }
 function commitPlace() {
   if (!PL || !ghostAt) return false;
+  if (PL.home) {
+    const { x, z, ok } = ghostAt;
+    if (!ok) { UI.toast('Сюда не помещается', 'bad'); return false; }
+    const r = PL.moving != null ? act.furnMove(PL.moving, x, z, PL.r) : act.furnBuy(PL.type, x, z, PL.r);
+    if (r) { UI.toast(r, 'bad'); return false; }
+    if (PL.moving == null) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(FURN[PL.type].price)}`, 'plant');
+    cancelPlace(); return true;
+  }
   const { pi, x, z, ok } = ghostAt;
   if (!ok) { UI.toast(editable(pi) ? 'Сюда не помещается' : 'Это не ваш участок — купите его', 'bad'); return false; }
   if (PL.moving) {
@@ -807,12 +875,13 @@ function onClick(e) {
   setRay(e);
   if (PL) {
     const g = groundHit();
-    if (ITEMS[PL.type].path) { updateGhost(g); commitPlace(); return; }
+    if (!PL.home && ITEMS[PL.type].path) { updateGhost(g); commitPlace(); return; }
     if (g) { PL.at = { x: g.x, z: g.z }; updateGhost(PL.at); placeBar(); }
     return;
   }
   if (editing()) return editClick();
-  if (IN) { // дома: ходим по комнате, к двери — выйти
+  if (IN) { // дома: ходим по комнате, к двери — выйти; в стройке — мебель
+    if (build) { const f = pickFurn(); if (f != null) return UI.open('furn', null, null, f); return; }
     const g = groundHit(); if (!g) return;
     const d = IN.room.doorOut;
     if (Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
@@ -874,10 +943,10 @@ el.addEventListener('contextmenu', e => e.preventDefault());
 el.addEventListener('pointerdown', e => {
   el.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); drag = null; return; }
-  drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false, paint: PL && ITEMS[PL.type].path && !PL.moving && e.button === 0, brush: EDIT?.tool === 'clear' && e.button === 0 };
+  drag = { x: e.clientX, y: e.clientY, b: e.button, moved: false, paint: PL && !PL.home && ITEMS[PL.type].path && !PL.moving && e.button === 0, brush: EDIT?.tool === 'clear' && e.button === 0 };
   if (drag.paint) { setRay(e); updateGhost(groundHit()); if (ghostAt?.ok) commitPlace(); }
   else if (PL?.at && e.button === 0) { // палец или мышь на призраке — тащим его, а не камеру
-    setRay(e); const g = groundHit(), [w, d] = fp(PL.type, PL.r);
+    setRay(e); const g = groundHit(), [w, d] = PL.home ? ffp(PL.type, PL.r) : fp(PL.type, PL.r);
     if (g && ghost.visible && Math.hypot(g.x - ghost.position.x, g.z - ghost.position.z) < Math.max(w, d) / 2 + (e.pointerType === 'touch' ? 1.6 : .9)) drag.ghost = { ox: PL.at.x - g.x, oz: PL.at.z - g.z };
   }
   if (drag.brush) { setRay(e); brushAt(groundHit()); }
@@ -890,7 +959,7 @@ el.addEventListener('pointermove', e => {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
     if (drag.paint) { updateGhost(groundHit()); if (ghostAt?.ok) commitPlace(); return; }
-    if (drag.ghost) { const g = groundHit(); if (g && plotAt(g.x + drag.ghost.ox, g.z + drag.ghost.oz) >= 0) { PL.at = { x: g.x + drag.ghost.ox, z: g.z + drag.ghost.oz }; updateGhost(PL.at); placeBar(); } return; }
+    if (drag.ghost) { const g = groundHit(); if (g && (PL.home || plotAt(g.x + drag.ghost.ox, g.z + drag.ghost.oz) >= 0)) { PL.at = { x: g.x + drag.ghost.ox, z: g.z + drag.ghost.oz }; updateGhost(PL.at); placeBar(); } return; }
     if (drag.brush) { const g = groundHit(); editGhost(g); brushAt(g); return; }
     if (drag.moved) {
       if (drag.b === 2) view.yaw -= dx * .006; // только поворот, наклон не меняется
@@ -955,6 +1024,7 @@ UI.init({
   edit: editApi,
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
+  homeMove, homeRotate, inside: () => !!IN,
   leave: () => { if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
@@ -998,7 +1068,7 @@ bus.addEventListener('players', () => {
   }
   for (const [id, o] of others) if (!live.has(id)) { scene.remove(o.p.root); overlay.remove(o.tag); others.delete(id); }
 });
-bus.addEventListener('change', () => { chunksTick(); syncAll(); views.forEach((v, i) => v.grid.visible = build && editable(i)); });
+bus.addEventListener('change', () => { syncHome(); chunksTick(); syncAll(); views.forEach((v, i) => v.grid.visible = build && editable(i)); });
 checkGoals();
 viewBounds(); chunksTick();
 syncAll();
@@ -1044,4 +1114,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate };

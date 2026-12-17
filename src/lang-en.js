@@ -152,4 +152,9 @@ export default {
   'Разделить': 'Split', 'В дом': 'To house', 'В рюкзак': 'To backpack', 'всё': 'all', 'Склад дома полон': 'House storage is full', 'Склад дома полон — продайте что-нибудь': 'House storage is full — sell something',
   'Нет свободной ячейки': 'No free slot', 'Нечего делить': 'Nothing to split', 'Сюда не положить': 'Can\'t put it here', 'Рюкзак полон': 'Backpack is full',
   'Рейтинг': 'Leaderboard', 'Уровень': 'Level', 'Богатство': 'Wealth', 'Вы': 'You', 'Не подойти — путь загорожен': 'Can\'t get there — the way is blocked',
+  'Гостиная': 'Living room', 'Кухня': 'Kitchen', 'Спальня': 'Bedroom', 'Диван': 'Sofa', 'Кресло': 'Armchair', 'Журнальный столик': 'Coffee table', 'Книжный шкаф': 'Bookcase',
+  'Камин': 'Fireplace', 'Пианино': 'Piano', 'Русская печь': 'Russian stove', 'Кухонный гарнитур': 'Kitchen unit', 'Обеденный стол': 'Dining table', 'Стул': 'Chair', 'Самовар': 'Samovar',
+  'Кровать': 'Bed', 'Тумбочка с лампой': 'Nightstand', 'Шкаф': 'Wardrobe', 'Комод с зеркалом': 'Dresser', 'Сундук': 'Chest', 'Ковёр': 'Rug', 'Круглый коврик': 'Round rug',
+  'Цветок в кадке': 'Potted plant', 'Торшер': 'Floor lamp', 'Нет предмета': 'No such item', 'нажмите на свободное место в комнате.': 'tap a free spot in the room.',
+  'Выберите мебель в каталоге или нажмите на свою, чтобы переставить': 'Pick furniture in the catalog or tap yours to move it',
 };

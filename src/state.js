@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
+import { FURN, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -153,6 +153,24 @@ export function goodsInfo(k) {
 }
 export function helpsLeft(owner) { const h = S.helps[owner]; return h && h.day === today() ? HELPS_PER_DAY - h.n : HELPS_PER_DAY; }
 
+// ---------- дом изнутри: мебель на клетках комнаты ----------
+export const homeLevel = () => Math.max(1, ...S.plots.filter(p => p && p.owner === 'me' && p.house).map(p => p.house.level || 1));
+export const homeSize = () => HOME_SIZE[Math.min(HOME_SIZE.length, homeLevel()) - 1];
+export const ffp = (type, r) => r % 2 ? [FURN[type].d, FURN[type].w] : [FURN[type].w, FURN[type].d];
+// поместится ли предмет: в комнате, не у двери, не поверх другой мебели (ковёр может лежать под мебелью)
+export function homeFits(items, it, ignoreId) {
+  const [W, D] = homeSize(), [w, d] = ffp(it.type, it.r), f = !!FURN[it.type].flat;
+  if (it.x < 0 || it.z < 0 || it.x + w > W || it.z + d > D) return false;
+  const dx = W / 2 - 1; if (it.x < dx + 2 && it.x + w > dx && it.z + d > D - 2) return false; // проход у двери
+  return !items.some(o => { if (o.id === ignoreId || !!FURN[o.type]?.flat !== f) return false; const [ow, od] = ffp(o.type, o.r); return it.x < o.x + ow && o.x < it.x + w && it.z < o.z + od && o.z < it.z + d; });
+}
+function ensureHome() {
+  if (S.home?.items) return S.home;
+  S.home = { nid: 1, items: [] };
+  for (const [type, x, z, r = 0] of HOME_DEFAULT) { const it = { id: S.home.nid++, type, x, z, r }; if (homeFits(S.home.items, it)) S.home.items.push(it); }
+  return S.home;
+}
+
 // ---------- опыт и цели ----------
 function gain(coins, xp) {
   const before = level().lvl;
@@ -212,6 +230,28 @@ export const act = {
       const take = Math.min(left, x.n); x.c -= Math.round(x.c * take / x.n); x.n -= take; left -= take; if (!x.n) a[j] = null;
     }
     it.load = 1; it.t = now(); emit('change'); save(); return null;
+  },
+  // дом: завести обстановку, купить, переставить, продать мебель
+  homeInit() { if (S.home?.items) return null; ensureHome(); emit('change'); save(); return null; },
+  furnBuy(type, x, z, r) {
+    if (!own(FURN, type) || !int(x, z, r) || r < 0 || r > 3) return 'Нельзя';
+    const d = FURN[type], H = ensureHome();
+    if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
+    if (S.coins < d.price) return 'Не хватает монет';
+    const it = { id: H.nid++, type, x, z, r };
+    if (!homeFits(H.items, it)) return 'Здесь не помещается';
+    S.coins -= d.price; H.items.push(it); emit('change'); save(); return null;
+  },
+  furnMove(id, x, z, r) {
+    if (!int(id, x, z, r) || r < 0 || r > 3) return 'Нельзя';
+    const H = ensureHome(), it = H.items.find(o => o.id === id); if (!it) return 'Нет предмета';
+    if (!homeFits(H.items, { ...it, x, z, r }, id)) return 'Здесь не помещается';
+    Object.assign(it, { x, z, r }); emit('change'); save(); return null;
+  },
+  furnSell(id) {
+    if (!int(id)) return 'Нельзя';
+    const H = ensureHome(), i = H.items.findIndex(o => o.id === id); if (i < 0) return 'Нет предмета';
+    const [it] = H.items.splice(i, 1); S.coins += Math.floor(FURN[it.type].price / 2); emit('change'); save(); return null;
   },
   // купить в магазине n штук товара k — в рюкзак
   buy(k, n) {

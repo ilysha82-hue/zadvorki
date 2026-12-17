@@ -1,6 +1,7 @@
 // Иконки для меню: маленькие снимки настоящих 3D-моделей (как в «Зелёном Городе»), один раз на предмет.
 import * as THREE from 'three';
 import * as M from './models.js';
+import { furnModel } from './interior.js';
 import { ITEMS, CROPS, cropBed, START_HOUSE } from './data.js';
 
 const SIZE = 160, cache = new Map();
@@ -27,6 +28,11 @@ function shoot(obj) {
 }
 // что показать на иконке предмета: грядки — с урожаем, плодовые — с плодами
 const SAMPLE = { bed: 'carrot', greenhouse: 'tomato', trellis: 'grape', wetbed: 'lotus' };
+export function furnIcon(type) {
+  const key = 'f:' + type; if (cache.has(key)) return cache.get(key);
+  let url = ''; try { const o = furnModel(type); o.traverse(x => { if (x.isLight) x.visible = false; }); url = shoot(o); } catch { url = ''; }
+  cache.set(key, url); return url;
+}
 export function itemIcon(type) {
   const key = 'i:' + type; if (cache.has(key)) return cache.get(key);
   const d = ITEMS[type]; let url = '';
