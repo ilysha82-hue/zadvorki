@@ -1,7 +1,7 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
-import { ME, logout, top } from './net.js';
+import { ME, logout, top, sendMail } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
 import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
 import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
@@ -68,6 +68,7 @@ export function init(api) {
   $('#prot').onclick = () => A.rotatePlace();
   $('#pok').onclick = () => A.okPlace();
   $('#panel').addEventListener('click', onPanel);
+  $('#panel').addEventListener('input', e => { const k = { mto: 'to', mtext: 'text', mcoins: 'coins', mn: 'n' }[e.target.id]; if (k) mailForm[k] = e.target.value; });
   // перетаскивание вещей между ячейками рюкзака и склада (мышью и пальцем)
   let dg = null, skipClick = 0;
   $('#panel').addEventListener('pointerdown', e => { const c = e.target.closest('.cell.f[data-b]'); if (c) dg = { b: c.dataset.b, i: +c.dataset.i, x: e.clientX, y: e.clientY, src: c, el: null }; });
@@ -100,7 +101,7 @@ export function init(api) {
     if (tool === 'undo') return A.edit.undoClear();
     A.edit.tool(tool === 'plot' ? { tool, kind: v } : tool === 'decor' ? { tool, type: v, r: 0 } : { tool });
   });
-  bus.addEventListener('change', refresh);
+  bus.addEventListener('change', refresh); bus.addEventListener('change', mailCheck);
   bus.addEventListener('level', e => { toast(t('⭐ Новый уровень {}! Подарок {}', e.detail.lvl, coin(e.detail.bonus)), 'big'); renderCatalog(); });
   bus.addEventListener('goal', e => toast(t('✔ Цель выполнена: {} · +{}', t(e.detail.text), coin(e.detail.reward)), 'big'));
   if (!localStorage.getItem('zadvorki-seen')) { localStorage.setItem('zadvorki-seen', '1'); $('#help').showModal(); }
@@ -209,7 +210,20 @@ function topPanel() {
   if (d.place > d.list.length) h += `<div class="rk me"><b>${d.place}</b><span>${S.name || ME.login || ''}</span><em>${ttab === 'lvl' ? '⭐ ' + level().lvl : coin(S.coins)}</em></div>`;
   return h;
 }
-let htab = 'inv', stab = 'buy', isel = null, iother = 'store'; // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
+let htab = 'inv', stab = 'buy', isel = null, iother = 'store';
+// почта: вкладка, черновик письма и выбранный для вложения товар
+let mtab = 'in', mailForm = { to: '', text: '', coins: '', n: '' }, mailAt = null, lastMail = null;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const when = ms => new Date(ms).toLocaleString(LANG === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+function attGrid(b) { // ячейки, из которых можно вложить товар в письмо
+  return `<div class="inv ${b !== 'bag' ? 'big' : ''}">${(box(b) || []).map((x, i) => x ? `<button class="cell f ${mailAt && mailAt.b === b && mailAt.i === i ? 'on' : ''}" data-a="matt" data-mb="${b}" data-v="${i}" title="${t(goodsInfo(x.k).name)}"><span>${goodsInfo(x.k).icon}</span><b>${x.n}</b></button>` : '<div class="cell"></div>').join('')}</div>`;
+}
+// новое письмо пришло — сказать
+export function mailCheck() {
+  const top = Math.max(0, ...(S.mail || []).map(m => m.id));
+  if (lastMail != null && top > lastMail) { const m = S.mail.find(x => x.id === top); if (m && !m.r) toast(t('✉️ Новое письмо от {}', m?.from || '…'), 'big'); }
+  lastMail = top;
+} // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
 // сетка ячеек рюкзака или склада; ячейки можно перетаскивать, нажатие — выбрать
 function invGrid(b) {
   const a = box(b) || [];
@@ -224,7 +238,7 @@ function invBar(boxes, shop) {
 }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
+export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
 // кнопка «Выйти» поверх экрана, пока герой дома
 export function inside(on) {
   let b = $('#leave');
@@ -279,6 +293,21 @@ function render() {
     if (w.rest.length) h += `<div class="state">⏳ ${Object.entries(cnt).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')} · ${t('всё будет готово через {}', fmt(w.left / 1000))}</div><div class="pb"><div style="width:${w.fill * 100}%"></div></div>`;
     if (w.n) h += `<div class="state okk">${t('Готово')}: ${Object.entries(w.out).filter(([, n]) => n).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')}</div><button data-a="wtake" class="ok">🏠 ${t('Забрать на склад')}</button>`;
     h += '<div class="list">' + Object.entries(WINE).map(([k, d]) => { const g = goodsInfo(k), room = WINE_QUEUE - w.rest.length; return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">🍇 ${d.grape} · ${fmt(d.time)} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${grapes < d.grape * n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
+  }
+  else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
+    const list = S.mail || [], un = list.filter(m => !m.r).length;
+    h += `<h2>📮 ${t('Почта')}</h2><div class="ptabs"><button data-a="mtab" data-v="in" class="${mtab === 'in' ? 'on' : ''}">📥 ${t('Входящие')}${un ? ` (${un})` : ''}</button><button data-a="mtab" data-v="new" class="${mtab === 'new' ? 'on' : ''}">✉️ ${t('Написать')}</button></div>`;
+    if (mtab === 'in') {
+      if (!list.length) h += `<div class="ab">${t('Писем пока нет')}</div>`;
+      h += '<div class="mails">' + list.map(m => { const g = m.g && goodsInfo(m.g.k); return `<div class="mail ${m.r ? '' : 'new'}"><div class="mhd"><b>${esc(m.from)}</b><span>${when(m.t)}</span></div>${m.text ? `<div class="mt">${esc(m.text)}</div>` : ''}${m.coins || m.g ? `<div class="row"><span class="att">📎 ${m.coins ? coin(m.coins) : ''} ${g ? g.icon + ' ' + t(g.name) + ' ×' + m.g.n : ''}</span><button data-a="mtake" data-v="${m.id}" class="ok">${t('Забрать')}</button></div>` : `<div class="row"><button data-a="mdel" data-v="${m.id}" class="ghost">🗑 ${t('Удалить')}</button></div>`}</div>`; }).join('') + '</div>';
+    } else {
+      const att = mailAt && box(mailAt.b)?.[mailAt.i]; if (mailAt && !att) mailAt = null;
+      const cost = 5 + Math.max(0, Math.floor(+mailForm.coins || 0));
+      h += `<div class="mf"><label>${t('Кому (ник персонажа)')}<input id="mto" maxlength="30" value="${esc(mailForm.to)}"></label><label>${t('Сообщение')}<textarea id="mtext" maxlength="300" rows="3">${esc(mailForm.text)}</textarea></label><label>${t('Деньги (серебряных)')}<input id="mcoins" type="number" min="0" step="1" value="${esc(mailForm.coins)}"></label></div>`;
+      h += `<h3>📎 ${t('Вложить товар')}</h3><div class="ab">🎒</div>${attGrid('bag')}<div class="ab">🏠</div>${attGrid('store')}`;
+      if (att) h += `<div class="row att">${goodsInfo(att.k).icon} ${t(goodsInfo(att.k).name)}: <input id="mn" type="number" min="1" max="${att.n}" value="${esc(mailForm.n || att.n)}"> / ${att.n}<button data-a="matt0" class="ghost">✕</button></div>`;
+      h += `<div class="row"><button data-a="msend" class="ok" ${S.coins < cost ? 'disabled' : ''}>📮 ${t('Отправить')} · ${coin(cost)}</button></div><div class="ab">${t('Отправка одного письма — {}', coin(5))}</div>`;
+    }
   }
   else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
     h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
@@ -374,7 +403,7 @@ function render() {
 }
 function show(h) {
   // поле имени не должно сбрасываться, пока его печатают
-  const ae = document.activeElement, typing = ae?.id === 'hname' || ae?.id === 'pname' ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
+  const ae = document.activeElement, typing = ['hname', 'pname', 'mto', 'mtext', 'mcoins', 'mn'].includes(ae?.id) ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
   const el = $('#panel'); el.classList.remove('hide'); if (el.dataset.h === h) return; el.innerHTML = h; el.dataset.h = h;
   if (typing && $('#' + typing.id)) { const n = $('#' + typing.id); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
 }
@@ -406,6 +435,20 @@ function onPanel(e) {
   if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
   if (a === 'craft') return err(act.craft(ex, +v));
+  if (a === 'mtab') { mtab = v; if (v === 'in') act.mailRead(); return render(); }
+  if (a === 'mtake') { const r = act.mailTake(+v); if (r && typeof r === 'object') toast(`📎 ${r.coins ? '+' + coin(r.coins) : ''} ${r.g ? goodsInfo(r.g.k).icon + ' ×' + r.g.n + ' 🏠' : ''}`); return err(r); }
+  if (a === 'mdel') return err(act.mailDel(+v));
+  if (a === 'matt') { mailAt = { b: b.dataset.mb, i: +v }; mailForm.n = ''; return render(); }
+  if (a === 'matt0') { mailAt = null; return render(); }
+  if (a === 'msend') {
+    if (!net.on) return toast('Почта работает только в сетевой игре', 'bad');
+    const att = mailAt && box(mailAt.b)?.[mailAt.i], n = att ? Math.min(att.n, Math.max(1, Math.floor(+mailForm.n || att.n))) : 0;
+    b.disabled = true;
+    return sendMail({ to: mailForm.to, text: mailForm.text, coins: Math.floor(+mailForm.coins || 0), box: att ? mailAt.b : null, i: att ? mailAt.i : null, n }).then(j => {
+      if (j.error) { b.disabled = false; return toast(j.error, 'bad'); }
+      toast(t('📮 Письмо отправлено: {}', j.to)); mailForm = { to: mailForm.to, text: '', coins: '', n: '' }; mailAt = null; render();
+    });
+  }
   if (a === 'worder') { const n = +b.dataset.n, r = act.wineOrder(pi, id, v, n); if (!r) toast(`${goodsInfo(v).icon} ×${n} · −${WINE[v].grape * n} 🍇`); return err(r); }
   if (a === 'wtake') { close(); return A.wineTake(pi, id); }
   if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} +1 🏠 · +${r.xp} ⭐`); return err(r); }

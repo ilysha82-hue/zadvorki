@@ -170,6 +170,11 @@ function syncPlot(i) {
     if (v.sign.isSprite) { const w = toWorld(i, v.sign.position.x, v.sign.position.z); v.sign.position.x = w.x; v.sign.position.z = w.z; overlay.add(v.sign); } else v.g.add(v.sign);
     v.signKey = sk;
   }
+  // почтовый ящик справа от калитки — у участков игроков
+  const hasMail = P.owner === 'me' || /^u\d+$/.test(P.owner || '');
+  if (hasMail && !v.mail) { v.mail = M.mailbox(); v.mail.position.set(1.5, 0, PD / 2 + .42); tag(v.mail, { mail: i }); v.g.add(v.mail); }
+  if (!hasMail && v.mail) { v.g.remove(v.mail); v.mail = null; }
+  if (v.mail) v.mail.userData.flag.rotation.z = P.owner === 'me' && (S.mail || []).some(m => !m.r) ? 0 : -Math.PI / 2;
   const seen = new Set(), house = houseTry[i] ? { ...P.house, ...houseTry[i] } : P.house;
   for (const it of P.items) {
     if (moving && moving.pi === i && moving.id === it.id) continue;
@@ -959,7 +964,7 @@ function setRay(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerH
 function groundHit() { return ray.ray.intersectPlane(ground, gp) ? { x: gp.x, z: gp.z } : null; }
 function pickAt() {
   const list = [...bubbles.values()];
-  views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); });
+  views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o);
   for (const h of ray.intersectObjects(list, true)) {
@@ -1003,6 +1008,7 @@ function onClick(e) {
     return;
   }
   const p = pickAt(), g = groundHit();
+  if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
   if (p && p.tree != null) { UI.close(); standUp(H); queueJob({ kind: 'chop', tree: p.tree }); return; }

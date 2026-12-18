@@ -172,4 +172,10 @@ export default {
   'В очереди не больше {}': 'No more than {} in the queue', 'Нужно {} 🍇 винограда': 'You need {} 🍇 grapes', 'Пока ничего не готово': 'Nothing ready yet',
   'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.': 'Makes wine from grapes in storage: 30 and 60 l barrels and bottles.',
   'Нажмите — покачаться. Уют +8.': 'Tap to swing. Cosiness +8.', 'С утками: нажмите — покормить. Уют +12.': 'With ducks: tap to feed them. Cosiness +12.',
+  'Почта': 'Mail', 'Входящие': 'Inbox', 'Написать': 'Write', 'Писем пока нет': 'No letters yet', 'Забрать': 'Take', 'Кому (ник персонажа)': 'To (character name)', 'Сообщение': 'Message',
+  'Деньги (серебряных)': 'Money (silver)', 'Вложить товар': 'Attach goods', 'Отправить': 'Send', 'Отправка одного письма — {}': 'Sending a letter costs {}',
+  'Почта работает только в сетевой игре': 'Mail works only in online play', '📮 Письмо отправлено: {}': '📮 Letter sent: {}', '✉️ Новое письмо от {}': '✉️ New letter from {}',
+  'Нет такого письма': 'No such letter', 'Во вложении ничего нет': 'Nothing attached', 'Сначала заберите вложение': 'Take the attachment first',
+  'Укажите ник получателя': 'Enter the recipient name', 'Нет игрока с таким ником': 'No player with that name', 'Себе отправлять не нужно': 'No need to send to yourself',
+  'Письмо пустое': 'The letter is empty', 'Почтовый ящик получателя переполнен': "The recipient's mailbox is full",
 };

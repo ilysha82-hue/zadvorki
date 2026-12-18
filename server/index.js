@@ -162,7 +162,7 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'wineOrder', 'wineTake', 'load', 'buy', 'chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'wineOrder', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { buy: 200, chop: 1800, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 // какие аргументы — номера участков
@@ -177,6 +177,35 @@ function doAct(u, a, args) {
   if (typeof r === 'string') return { error: r, touched };
   u.last[a] = t; commit(u, v, touched);
   return { ok: true, res: r && typeof r === 'object' ? r : null };
+}
+
+// ---------- почта: письмо, деньги или товар другому игроку по нику; 5 серебряных за письмо ----------
+const MAIL_COST = 5, MAIL_BOX = 40;
+function mailSend(u, b) {
+  if (Date.now() - (u.last.mail || 0) < 2000) return { error: 'Слишком быстро' };
+  const to = String(b.to || '').trim().toLowerCase(); if (!to) return { error: 'Укажите ник получателя' };
+  const all = [...users.values()], r = all.find(o => o.login.toLowerCase() === to) || all.find(o => nameOf(o).toLowerCase() === to);
+  if (!r) return { error: 'Нет игрока с таким ником' };
+  if (r === u) return { error: 'Себе отправлять не нужно' };
+  const text = String(b.text || '').replace(/[<>]/g, '').trim().slice(0, 300), coins = Math.floor(+b.coins || 0), d = u.data;
+  if (!(coins >= 0 && coins <= 1e9)) return { error: 'Нельзя' };
+  let g = null, a = null, i = -1;
+  if (b.box != null) {
+    a = b.box === 'bag' ? d.bag : b.box === 'store' ? d.store : null; i = +b.i;
+    const x = Array.isArray(a) && Number.isInteger(i) && a[i], n = Math.floor(+b.n);
+    if (!x || !(n >= 1 && n <= x.n)) return { error: 'Нельзя' };
+    g = { k: x.k, n, c: n === x.n ? x.c : Math.round(x.c * n / x.n) };
+  }
+  if (!text && !coins && !g) return { error: 'Письмо пустое' };
+  if ((d.coins || 0) < MAIL_COST + coins) return { error: 'Не хватает монет' };
+  if (!Array.isArray(r.data.mail)) r.data.mail = [];
+  if (r.data.mail.length >= MAIL_BOX) return { error: 'Почтовый ящик получателя переполнен' };
+  if (g) { const x = a[i]; x.n -= g.n; x.c -= g.c; if (!x.n) a[i] = null; }
+  d.coins -= MAIL_COST + coins; u.last.mail = Date.now();
+  r.data.mnid = (r.data.mnid || 0) + 1;
+  r.data.mail.unshift({ id: r.data.mnid, from: nameOf(u), t: Date.now(), text, coins, g, r: 0 });
+  userDirty.add(u.id); userDirty.add(r.id);
+  return { ok: true, to: nameOf(r) };
 }
 
 // ---------- редактор карты (только админ) ----------
@@ -314,6 +343,7 @@ http.createServer(async (req, res) => {
     return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) });
   }
   if (p === '/api/top') return send(res, 200, top(u));
+  if (p === '/api/mail') { const r = mailSend(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && Math.abs(b.z) < 300) { u.x = b.x; u.z = b.z; }
     return send(res, 200, sync(u, b));

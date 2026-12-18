@@ -536,6 +536,19 @@ export function swingSeat() {
     return [[k, matSolid]];
   });
 }
+// почтовый ящик у калитки; flag — флажок, поднят, когда есть непрочитанные письма
+export function mailbox() {
+  const g = make('mailbox', () => {
+    const [k] = kits();
+    k.box(.08, .98, .08, '#6b4a33', 0, .49, 0, 0, 0, 0, .01); k.box(.2, .04, .3, '#6b4a33', 0, .96, 0, 0, 0, 0, .01);
+    k.box(.26, .18, .44, '#3d7ac4', 0, 1.07, 0, 0, 0, 0, .02); k.cyl(.13, .13, .44, '#3d7ac4', 0, 1.16, 0, Math.PI / 2, 0, 0, 14);
+    k.box(.24, .26, .02, '#2f6aa8', 0, 1.12, .225, 0, 0, 0, .01); k.box(.1, .02, .02, '#f2e4c6', 0, 1.18, .24, 0, 0, 0, 0); k.ball(.02, '#d8b04a', 0, 1.06, .24, 1, 1, 1, 5);
+    k.box(.16, .04, .005, '#f4f1ea', 0, 1.0, .235, 0, 0, 0, 0);
+    return [[k, matSolid]];
+  });
+  const f = make('mailflag', () => { const [k] = kits(); k.box(.02, .3, .025, '#8a8a8a', 0, .15, 0, 0, 0, 0, 0); k.box(.015, .1, .15, '#d4432f', 0, .26, -.07, 0, 0, 0, .005); return [[k, matSolid]]; });
+  f.position.set(.14, 1.02, .05); g.add(f); g.userData.flag = f; return g;
+}
 // уточка в пруду
 export function duck(c = '#f4f0e6') {
   return make('duck|' + c, () => {

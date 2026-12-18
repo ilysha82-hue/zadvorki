@@ -110,6 +110,8 @@ function wrapActs() {
 }
 // правка карты (только админ): ответ — сразу с изменениями
 export const top = () => call('top');
+// письмо другому игроку: ответ сервера сразу обновляет кошелёк и инвентарь
+export function sendMail(m) { return queue(async () => { const q = req(), j = await call('mail', { ...m, ...q }); if (j.me) apply(j, q); return j; }); }
 export function admin(op, data = {}) {
   pending++;
   return new Promise(ok => queue(async () => {

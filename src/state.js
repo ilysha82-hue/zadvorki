@@ -282,6 +282,22 @@ export const act = {
     let xp = 0; for (const [k, n] of got) { addTo(S.store, k, n, n * RES[k].price); xp += WINE[k].xp * n; }
     it.wo = {}; gain(0, xp); bump('harvest'); emit('change'); save(); return { got, xp };
   },
+  // почта: забрать вложение (деньги — в кошелёк, товар — на склад дома), удалить письмо, отметить прочитанным
+  mailTake(id) {
+    if (!int(id)) return 'Нельзя';
+    const m = (S.mail || []).find(x => x.id === id); if (!m) return 'Нет такого письма';
+    if (!m.coins && !m.g) return 'Во вложении ничего нет';
+    if (m.g && !addTo(S.store, m.g.k, m.g.n, m.g.c)) return 'Склад дома полон — продайте что-нибудь';
+    S.coins += m.coins || 0; const got = { coins: m.coins || 0, g: m.g }; m.coins = 0; m.g = null; m.r = 1;
+    emit('change'); save(); return got;
+  },
+  mailDel(id) {
+    if (!int(id)) return 'Нельзя';
+    const i = (S.mail || []).findIndex(x => x.id === id); if (i < 0) return 'Нет такого письма';
+    if (S.mail[i].coins || S.mail[i].g) return 'Сначала заберите вложение';
+    S.mail.splice(i, 1); emit('change'); save(); return null;
+  },
+  mailRead() { let n = 0; for (const m of S.mail || []) if (!m.r) { m.r = 1; n++; } if (n) { emit('change'); save(); } return null; },
   // дом: завести обстановку, купить, переставить, продать мебель
   homeInit() { if (S.home?.items) return null; ensureHome(); emit('change'); save(); return null; },
   furnBuy(type, x, z, r) {

@@ -270,3 +270,12 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 #leave.hide { display: none; }
 .line .gic { font-size: 26px; } .line .lack { color: #c0453a; font-weight: 800; }
 .line .gbt { display: flex; gap: 4px; } .line .gic .gi { width: 32px; height: 32px; }
+.mails { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; }
+.mail { background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; }
+.mail.new { border-color: #d49a2a; background: #fff8e8; }
+.mail .mhd { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; } .mail .mhd span { color: var(--soft); font-size: 12px; }
+.mail .mt { margin: 4px 0; white-space: pre-wrap; word-break: break-word; }
+.att { font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .att input { width: 70px; }
+.mf label { display: block; font-size: 13px; color: var(--soft); margin: 6px 0; }
+.mf input, .mf textarea, .att input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: #4a3524; }
+.att input { display: inline-block; width: 70px; }
