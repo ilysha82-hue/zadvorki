@@ -522,10 +522,27 @@ export function gnome() {
 export function swing() {
   return make('swing', () => {
     const [k] = kits();
-    for (const s of [-1, 1]) { k.beam([s * .85, 0, -.5], [s * .85, 1.8, 0], .09, '#c08a52'); k.beam([s * .85, 0, .5], [s * .85, 1.8, 0], .09, '#c08a52'); }
-    k.cyl(.06, .06, 1.9, '#a8743f', 0, 1.8, 0, 0, 0, Math.PI / 2, 8);
-    for (const x of [-.35, .35]) for (const s of [-1, 1]) k.cyl(.01, .01, 1.25, '#777', x + s * .2, 1.17, 0, 0, 0, 0, 3);
-    for (const x of [-.35, .35]) k.box(.5, .05, .28, x < 0 ? '#e05a4a' : '#4a8ad0', x, .55, 0, 0, 0, 0, .02);
+    for (const s of [-1, 1]) { k.beam([s * .44, 0, -.42], [s * .42, 1.82, 0], .08, '#c08a52'); k.beam([s * .44, 0, .42], [s * .42, 1.82, 0], .08, '#c08a52'); k.box(.06, .06, .7, '#a8743f', s * .43, .5, 0, 0, 0, 0, .01); }
+    k.cyl(.055, .055, .98, '#a8743f', 0, 1.82, 0, 0, 0, Math.PI / 2, 8);
+    return [[k, matSolid]];
+  });
+}
+// сиденье качелей на цепях: точка подвеса — начало координат, качается вокруг x
+export function swingSeat() {
+  return make('swingseat', () => {
+    const [k] = kits();
+    for (const s of [-1, 1]) { k.cyl(.012, .012, 1.25, '#777', s * .2, -.63, 0, 0, 0, 0, 3); k.torus(.03, .01, '#666', s * .2, -.01, 0, 0, Math.PI / 2, 0); }
+    k.box(.5, .05, .28, '#e05a4a', 0, -1.27, 0, 0, 0, 0, .02);
+    return [[k, matSolid]];
+  });
+}
+// уточка в пруду
+export function duck(c = '#f4f0e6') {
+  return make('duck|' + c, () => {
+    const [k] = kits();
+    k.ball(.12, c, 0, .07, 0, 1, .7, 1.35, 8); k.ball(.07, c === '#8a6a4a' ? '#2f7a4a' : c, 0, .2, .1, 1, 1, 1, 8);
+    k.cone(.03, .08, '#f0a020', 0, .19, .19, Math.PI / 2, 0, 0, 5); k.box(.06, .05, .08, sh(c, .85), 0, .11, -.15, -.5, 0, 0, .02);
+    for (const s of [-1, 1]) k.ball(.012, '#1a1614', s * .045, .22, .15, 1, 1, 1, 4);
     return [[k, matSolid]];
   });
 }
@@ -629,6 +646,7 @@ export function stageOf(prog, isBed) {
 export function itemKey(it, hs, stage) {
   return it.type + '|' + (it.crop?.k || '') + '|' + stage + (it.type === 'house' && hs ? '|' + Object.values(hs).join() : '');
 }
+const shrink = (o, k) => { const g = new THREE.Group(); o.scale.setScalar(k); g.add(o); return g; };
 export function itemModel(it, hs, stage) {
   switch (it.type) {
     case 'house': { const g = new THREE.Group(), o = house(hs || {}); o.scale.setScalar(1.25); o.position.z = -.18; g.add(o); return g; }
@@ -641,8 +659,8 @@ export function itemModel(it, hs, stage) {
     case 'spruce': return spruce();
     case 'berrybush': return berrybush(stage === 1);
     case 'coop': return coop(stage === 1);
-    case 'sheepfold': return sheepfold(stage === 1);
-    case 'winery': return winery(stage === 1);
+    case 'sheepfold': return shrink(sheepfold(stage === 1), .66); // 2×2 клетки
+    case 'winery': return shrink(winery(stage === 1), .72);
     case 'hive': return hive(stage === 1);
     case 'rabbits': return rabbits(stage === 1);
     case 'shed': return shed();
@@ -655,7 +673,7 @@ export function itemModel(it, hs, stage) {
     case 'bench': return bench();
     case 'lantern': return lantern();
     case 'gnome': return gnome();
-    case 'swing': return swing();
+    case 'swing': { const g = swing(), s = swingSeat(); s.position.y = 1.82; g.add(s); g.userData.swingSeat = s; return g; }
     case 'pond': return pond();
     case 'pool': return pool();
     case 'kupel': return kupel();

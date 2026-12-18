@@ -269,3 +269,4 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 #leave { position: fixed; left: 50%; bottom: 100px; transform: translateX(-50%); z-index: 30; color: #4a3524; opacity: 1; padding: 10px 20px; font-size: 16px; font-weight: 800; background: #fffaf0; border: 3px solid var(--line); border-radius: 16px; box-shadow: 0 6px 16px rgba(0, 0, 0, .25); cursor: pointer; }
 #leave.hide { display: none; }
 .line .gic { font-size: 26px; } .line .lack { color: #c0453a; font-weight: 800; }
+.line .gbt { display: flex; gap: 4px; } .line .gic .gi { width: 32px; height: 32px; }

@@ -3,8 +3,8 @@ import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
-import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP, FURN, FURN_CATS, CRAFT } from './data.js';
-import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now } from './state.js';
+import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
+import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -234,7 +234,7 @@ export function inside(on) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft')) render(); }
+export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 function render() {
@@ -272,6 +272,13 @@ function render() {
         : `<div class="state">${g.icon} ${t('{}: готово через {}', t(g.name), fmt(Math.max(0, rc.time * (1 - pr))))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
     }
     h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(rc.time)} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
+  }
+  else if (kind === 'wine') { // винодельня: заказ вина, очередь, готовое
+    const w = wineInfo(it), grapes = haveGoods('grape'), cnt = {}; w.rest.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+    h += `<h2>🍷 ${t('Винодельня')}</h2><div class="ab">🍇 ${t('Виноград на складе и в рюкзаке')}: <b>${grapes}</b> · ${t('в очереди')} ${w.rest.length}/${WINE_QUEUE}</div>`;
+    if (w.rest.length) h += `<div class="state">⏳ ${Object.entries(cnt).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')} · ${t('всё будет готово через {}', fmt(w.left / 1000))}</div><div class="pb"><div style="width:${w.fill * 100}%"></div></div>`;
+    if (w.n) h += `<div class="state okk">${t('Готово')}: ${Object.entries(w.out).filter(([, n]) => n).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')}</div><button data-a="wtake" class="ok">🏠 ${t('Забрать на склад')}</button>`;
+    h += '<div class="list">' + Object.entries(WINE).map(([k, d]) => { const g = goodsInfo(k), room = WINE_QUEUE - w.rest.length; return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">🍇 ${d.grape} · ${fmt(d.time)} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${grapes < d.grape * n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
   }
   else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
     h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
@@ -399,6 +406,8 @@ function onPanel(e) {
   if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
   if (a === 'craft') return err(act.craft(ex, +v));
+  if (a === 'worder') { const n = +b.dataset.n, r = act.wineOrder(pi, id, v, n); if (!r) toast(`${goodsInfo(v).icon} ×${n} · −${WINE[v].grape * n} 🍇`); return err(r); }
+  if (a === 'wtake') { close(); return A.wineTake(pi, id); }
   if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} +1 🏠 · +${r.xp} ⭐`); return err(r); }
   if (a === 'frot') return err(A.homeRotate(ex));
   if (a === 'fsell') { const r = act.furnSell(ex); if (!r) { toast('Продано'); close(); } return err(r); }

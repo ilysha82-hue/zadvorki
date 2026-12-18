@@ -167,4 +167,9 @@ export default {
   'Не хватает: {}': 'Not enough: {}', 'Станок занят': 'The machine is busy', 'Нечего забрать': 'Nothing to take', 'Ещё не готово': 'Not ready yet',
   'Сначала освободите сундук': 'Empty the chest first', 'Сначала заберите сделанное': 'Take the finished goods first',
   'Дров и так хватит надолго': 'There is enough firewood already', 'Нужно полено 🪵 — нарубите дров': 'You need a log 🪵 — chop some wood',
+  'Бутылка вина 0,75 л': 'Bottle of wine 0.75 l', 'Бочка вина 30 л': 'Wine barrel 30 l', 'Бочка вина 60 л': 'Wine barrel 60 l',
+  'Виноград на складе и в рюкзаке': 'Grapes at home and in backpack', 'в очереди': 'queued', 'всё будет готово через {}': 'all done in {}', 'Забрать на склад': 'Take to storage',
+  'В очереди не больше {}': 'No more than {} in the queue', 'Нужно {} 🍇 винограда': 'You need {} 🍇 grapes', 'Пока ничего не готово': 'Nothing ready yet',
+  'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.': 'Makes wine from grapes in storage: 30 and 60 l barrels and bottles.',
+  'Нажмите — покачаться. Уют +8.': 'Tap to swing. Cosiness +8.', 'С утками: нажмите — покормить. Уют +12.': 'With ducks: tap to feed them. Cosiness +12.',
 };

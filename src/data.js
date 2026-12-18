@@ -31,11 +31,21 @@ export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рюкзаке, ячеек в рюкзаке и на складе дома
 // матчбокс — своя картинка (эмодзи спичек нет)
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
+// винодельня: что делает, сколько винограда и секунд на штуку; готовое ждёт в винодельне, пока не заберут
+export const WINE = {
+  winebottle: { grape: 1, time: 120, xp: 3 },
+  wine30: { grape: 8, time: 1200, xp: 22 },
+  wine60: { grape: 15, time: 2100, xp: 40 },
+};
+export const WINE_QUEUE = 20; // заказов в очереди не больше
+const barrelIcon = (big) => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="${big ? 5 : 8}" rx="${big ? 10 : 8}" ry="2.6" fill="#7a4a2a"/><path d="M${big ? 6 : 8} ${big ? 5 : 8}q-2 ${big ? 11 : 9} 0 ${big ? 22 : 18}h${big ? 20 : 16}q2 -${big ? 11 : 9} 0 -${big ? 22 : 18}z" fill="#b0703c"/><rect x="${big ? 5 : 7}" y="${big ? 10 : 12}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><rect x="${big ? 5 : 7}" y="${big ? 20 : 20}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><circle cx="16" cy="${big ? 16 : 16.5}" r="${big ? 3.4 : 2.6}" fill="#7a2048"/><text x="16" y="${big ? 31 : 30}" font-size="${big ? 7 : 6.5}" font-weight="800" text-anchor="middle" fill="#5a1a3a" font-family="sans-serif">${big ? 60 : 30}</text></svg>`;
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
   // сделанное на станках в доме
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
-  still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 } };
+  still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 },
+  // вино с винодельни
+  winebottle: { name: 'Бутылка вина 0,75 л', icon: '🍾', price: 520 }, wine30: { name: 'Бочка вина 30 л', icon: barrelIcon(false), price: 3900 }, wine60: { name: 'Бочка вина 60 л', icon: barrelIcon(true), price: 7600 } };
 // что дают плодовые деревья и животные (для склада дома)
 export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', sheepfold: 'Шерсть', winery: 'Вино' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
@@ -94,8 +104,8 @@ export const ITEMS = {
 
   coop:       { name: 'Курятник', cat: 'animals', price: 400, lvl: 2, w: 2, d: 2, icon: '🐔', prod: { time: 360, coins: 60, xp: 7, icon: '🥚' }, h: 2, desc: 'Куры несут яйца каждые 6 минут.' },
   hive:       { name: 'Улей', cat: 'animals', price: 300, lvl: 4, w: 1, d: 1, icon: '🐝', prod: { time: 900, coins: 96, xp: 11, icon: '🍯' }, boost: { r: 5, tree: 1.2 }, h: 1.5, desc: 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.' },
-  sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 3, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
-  winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 3, d: 3, icon: '🍷', unique: true, prod: { time: 1800, coins: 1100, xp: 30, icon: '🍷', need: { k: 'grape', n: 2 } }, h: 3.2, desc: 'Из 2 гроздей винограда делает вино за 30 минут.' },
+  sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 2, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
+  winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 2, d: 2, icon: '🍷', unique: true, wine: true, h: 2.3, desc: 'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
 
   flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
@@ -106,8 +116,8 @@ export const ITEMS = {
   roses:      { name: 'Розы', cat: 'shrubs', price: 60, lvl: 2, w: 1, d: 1, icon: '🌹', uyut: 3, repeat: true, desc: 'Уют +3.' },
   lantern:    { name: 'Фонарь', cat: 'decor', price: 70, lvl: 2, w: 1, d: 1, icon: '🏮', uyut: 3, desc: 'Уют +3.' },
   gnome:      { name: 'Садовый гном', cat: 'decor', price: 50, lvl: 3, w: 1, d: 1, icon: '🧙', uyut: 3, desc: 'Уют +3.' },
-  swing:      { name: 'Качели', cat: 'decor', price: 220, lvl: 3, w: 2, d: 2, icon: '🎠', uyut: 8, desc: 'Уют +8.' },
-  pond:       { name: 'Пруд', cat: 'decor', price: 400, lvl: 4, w: 3, d: 3, icon: '💧', uyut: 12, desc: 'Уют +12.' },
+  swing:      { name: 'Качели', cat: 'decor', price: 220, lvl: 3, w: 1, d: 1, icon: '🎠', uyut: 8, seat: true, desc: 'Нажмите — покачаться. Уют +8.' },
+  pond:       { name: 'Пруд', cat: 'decor', price: 400, lvl: 4, w: 3, d: 3, icon: '💧', uyut: 12, desc: 'С утками: нажмите — покормить. Уют +12.' },
   gazebo:     { name: 'Беседка', cat: 'decor', price: 650, lvl: 5, w: 3, d: 3, icon: '⛺', uyut: 16, desc: 'Уют +16.' },
   // для общественных участков (ставит только админ)
   store:      { name: 'Деревенский магазин', cat: 'build', price: 0, lvl: 1, w: 5, d: 4, icon: '🏪', unique: true, h: 3.6, pub: true, desc: '' },

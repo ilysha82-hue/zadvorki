@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { homeSize, homeFits, ffp, burning, craftProgress } from './state.js';
+import { homeSize, homeFits, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
@@ -143,7 +143,7 @@ function dropView(i) {
   delete views[i];
   if (hoverPick && hoverPick.pi === i) setHover(null);
 }
-const stageOf = (i, it) => M.stageOf(progress(i, it), !!def(it).bed);
+const stageOf = (i, it) => def(it).wine ? (isMine(i) && wineInfo(it).n ? 1 : 0) : M.stageOf(progress(i, it), !!def(it).bed);
 const tag = (o, data) => o.traverse(m => { if (m.isMesh) m.userData.pick = data; });
 let moving = null; // {pi, id} — предмет в руках при перестановке
 const fenceTry = {}; // примерка ограды до покупки: участок → стиль
@@ -234,13 +234,51 @@ function bubbleMat(icon, ring) {
   return bubbleMats.get(key);
 }
 const bubbles = new Map();
+// колба над винодельней: наполняется снизу вверх по ходу всей очереди, под ней — сколько осталось
+function drawFlask(c, fill, text, done) {
+  c.clearRect(0, 0, 128, 148);
+  const cx = 64, cy = 76, r = 36;
+  const body = () => { c.beginPath(); c.moveTo(cx - 12, 12); c.lineTo(cx - 12, cy - r + 6); c.arc(cx, cy, r, -Math.PI / 2 - 1.23, -Math.PI / 2 + 1.23 + Math.PI * 2 - .0001, false); c.lineTo(cx + 12, cy - r + 6); c.lineTo(cx + 12, 12); };
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(cx, 142, 22, 5, 0, 0, 7); c.fill();
+  body(); c.fillStyle = 'rgba(255,255,255,.92)'; c.fill();
+  c.save(); body(); c.clip(); // вино снизу вверх
+  const top = cy + r - fill * (2 * r + 6);
+  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
+  c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(0, top, 128, 4); c.restore();
+  body(); c.lineWidth = 6; c.strokeStyle = done ? '#5ea65a' : '#7a5a8a'; c.stroke();
+  c.fillStyle = '#c8a070'; c.fillRect(cx - 15, 6, 30, 9); // пробка
+  c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(cx - 18, cy - 4, 5, 13, -.3, 0, 7); c.fill(); // блик
+  c.font = '800 22px Nunito, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const tw = c.measureText(text).width + 16; c.fillStyle = done ? '#5ea65a' : '#4a3524'; c.beginPath(); c.roundRect(cx - tw / 2, 114, tw, 26, 13); c.fill();
+  c.fillStyle = '#fff'; c.fillText(text, cx, 128);
+}
+const clock2 = ms => { const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}` : `${m}:${String(x).padStart(2, '0')}`; };
+function wineFlask(i, it, seen) {
+  const w = wineInfo(it); if (!w.rest.length && !w.n) return;
+  if (moving && moving.pi === i && moving.id === it.id) return;
+  const key = 'w' + i + ':' + it.id; seen.add(key);
+  let b = bubbles.get(key);
+  if (!b || !b.flask) {
+    if (b) overlay.remove(b);
+    const cv = document.createElement('canvas'); cv.width = 128; cv.height = 148;
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    b = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false })); b.center.set(.5, 0); b.renderOrder = 5; b.flask = { cv, tex, sig: '' };
+    overlay.add(b); bubbles.set(key, b);
+  }
+  const done = !w.rest.length, text = done ? '✓ ' + w.n : clock2(w.left) + (w.n ? ' · ' + w.n : ''), sig = text + '|' + Math.round(w.fill * 60);
+  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
+  const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
+  b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(c.x, (def(it).h || 2) + .3, c.z), s: 1.15, ph: it.id * .7 };
+}
 function syncBubbles() {
   const seen = new Set();
   S.plots.forEach((p, i) => {
     if (!p.owner || !views[i]) return;
     const mine = p.owner === 'me', canHelp = !mine && helpsLeft(p.owner) > 0;
     for (const it of p.items) {
-      const d = def(it); if (!d.bed && !d.prod) continue;
+      const d = def(it);
+      if (d.wine && mine) { wineFlask(i, it, seen); continue; }
+      if (!d.bed && !d.prod) continue;
       if (moving && moving.pi === i && moving.id === it.id) continue;
       const pr = progress(i, it); let icon = null, ring, small = false;
       if (pr >= 1 && (mine || canHelp)) { icon = d.bed ? CROPS[it.crop.k].icon : d.prod.icon; ring = mine ? '#5ea65a' : '#4a8ad0'; }
@@ -351,6 +389,7 @@ function idle(w, dt) { for (const l of [...w.p.legs, ...w.p.arms]) l.rotation.x 
 // [x, y сиденья, z, поворот сидящего]; lie — где лежат
 const SEATS = {
   bench: { slots: [[-.42, .43, .02, 0], [.42, .43, .02, 0]] },
+  swing: { slots: [[0, .57, 0, 0]], swing: true },
   pool: { slots: [0, 1, 2].map(i => { const a = i * 2.094 + .5; return [Math.sin(a) * .42, .1, Math.cos(a) * .42, a + Math.PI]; }), lie: [[-.38, .48, .62, 0], [0, .48, .62, 0], [.38, .48, .62, 0]] },
   kupel: { slots: [[-.3, .5, .06, Math.PI / 2], [.3, .5, .06, -Math.PI / 2]], lie: [[.6, 1.02, -.2, Math.PI / 2], [.6, 1.02, .2, Math.PI / 2]] },
 };
@@ -363,12 +402,13 @@ function seatInfo(pi, id) { const it = seatIt(pi, id), s = seatDef(it); if (!s) 
 function sitDown(w, pi, id, pose) {
   const it = seatIt(pi, id), s = seatDef(it); if (!s) return false;
   const k = skey(pi, id), a = seated.get(k) || [], n = s.slots.findIndex((_, i) => !a[i]); if (n < 0) return false;
-  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, pose: s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
+  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, pose: s.swing ? 'swing' : s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
   return true;
 }
 function standUp(w) {
   if (!w.seat) return;
   const a = seated.get(skey(w.seat.pi, w.seat.id)); if (a) a[w.seat.n] = null;
+  const sw = seatO(w.seat.pi, w.seat.id)?.userData.swingSeat; if (sw) sw.rotation.x = 0;
   w.p.root.position.set(w.seat.back.x, 0, w.seat.back.z); w.p.body.rotation.set(0, 0, 0); w.p.body.position.set(0, 0, 0); w.seat = null;
 }
 const sv = new THREE.Vector3();
@@ -379,6 +419,12 @@ function seatPose(w, t) {
   const R = w.p.root, B = w.p.body, L = w.p.legs, A = w.p.arms;
   sv.set(lx, ly, lz); o.updateWorldMatrix(true, false); sv.applyMatrix4(o.matrixWorld);
   const yaw = o.rotation.y + tn; R.rotation.y = yaw;
+  if (s.pose === 'swing') { // качается: сиденье и человечек ходят вокруг перекладины
+    const a = Math.sin(t * 2.3 + s.n) * .55, seat = o.userData.swingSeat; if (seat) seat.rotation.x = a;
+    sv.set(0, 1.82 - 1.25 * Math.cos(a) + .03, -1.25 * Math.sin(a)); sv.applyMatrix4(o.matrixWorld);
+    R.position.set(sv.x, sv.y - .51, sv.z); B.rotation.x = a; B.position.set(0, 0, 0);
+    L[0].rotation.x = L[1].rotation.x = -1.45 - a * .6; A[0].rotation.x = A[1].rotation.x = -2.5; return;
+  }
   if (s.pose === 'sleep') { // спит в кровати на спине, головой к изголовью
     R.position.set(sv.x, sv.y - .1, sv.z); B.rotation.x = -Math.PI / 2; B.position.set(0, Math.sin(t * 1.2) * .006, 0);
     L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -.1; return;
@@ -553,7 +599,12 @@ function finishJob() {
   }
   const it = item(j.pi, j.id); if (!it) return;
   const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
-  if (j.kind === 'harvest') {
+  if (j.kind === 'feed') { FEED = null; UI.floater(wp, '🦆 🍞 💛', 'plant'); return; }
+  if (j.kind === 'wine') {
+    const r = act.wineTake(j.pi, j.id);
+    if (typeof r === 'string') return UI.toast(r, 'bad');
+    UI.floater(wp, `${r.got.map(([k, n]) => `${RES[k].icon.startsWith('<') ? '🛢️' : RES[k].icon} ×${n}`).join(' ')} 🏠 <small>+${r.xp} ⭐</small>`, ''); syncAll();
+  } else if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
     UI.floater(wp, r.store ? `${r.icon} +1 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${money(r.coins)} <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
@@ -572,6 +623,7 @@ function heroTick(dt, t) {
     if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
       const s = Math.max(0, Math.sin(t * 7)), a = -2.6 + s * 2.1; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .25;
       axe.visible = true;
+    } else if (H.job && H.job.kind === 'feed') { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
     if (H.work <= 0) { axe.visible = false; hero.body.rotation.x = 0; if (H.job) finishJob(); }
     return;
@@ -591,6 +643,7 @@ function heroTick(dt, t) {
     const [fw, fd] = fp(it.type, it.r), P = hero.root.position, gap = Math.hypot(Math.max(0, Math.abs(P.x - w.x) - fw / 2), Math.max(0, Math.abs(P.z - w.z) - fd / 2));
     if (gap > 1.25) { H.job = null; return UI.toast('Не подойти — путь загорожен', 'bad'); }
     if (H.job.kind === 'sit' || H.job.kind === 'enter') return finishJob();
+    if (H.job.kind === 'feed') { FEED = H.job.pi + ':' + H.job.id; H.work = 3.5; return; }
     H.work = .6; return;
   }
   if (H.queue.length) return beginJob(H.queue.shift());
@@ -650,21 +703,32 @@ const cars = ROADS.flatMap(z => [[z - .8, 1], [z + .8, -1]]).map(([z, dir], i) =
   return { o, dir, v: 5.5 + Math.random() * 3 };
 });
 const hens = new Map();
+let FEED = null; // какой пруд сейчас кормят (ключ участок:предмет)
 function syncChickens() {
   const seen = new Set();
   S.plots.forEach((p, i) => views[i] && p.items.forEach(it => {
-    if ((it.type !== 'coop' && it.type !== 'sheepfold') || (moving && moving.id === it.id)) return;
+    if ((it.type !== 'coop' && it.type !== 'sheepfold' && it.type !== 'pond') || (moving && moving.id === it.id)) return;
     const key = i + ':' + it.id; seen.add(key);
     const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
     let h = hens.get(key);
-    if (!h) { const sh = it.type === 'sheepfold'; h = (sh ? [0, 1] : ['#f8f4ea', '#c8763a', '#f8f4ea']).map(col => { const o = sh ? M.sheep() : M.chicken(col); o.position.set(c.x, 0, c.z + 1.6); scene.add(o); return { o, tx: c.x, tz: c.z + 1.6, wait: Math.random() * 3, r: sh ? 2.1 : 1.2, v: sh ? .45 : .7 }; }); hens.set(key, h); } // куры у курятника, овцы у овчарни
+    if (!h && it.type === 'pond') { h = ['#f4f0e6', '#8a6a4a', '#f4f0e6'].map((col, j) => { const o = M.duck(col), a = j * 2.1; o.position.set(c.x + Math.cos(a) * .5, .02, c.z + Math.sin(a) * .5); scene.add(o); return { o, tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, r: .15, v: .3, duck: true, key }; }); hens.set(key, h); } // утки в пруду
+    if (!h) { const sh = it.type === 'sheepfold'; h = (sh ? [0, 1] : ['#f8f4ea', '#c8763a', '#f8f4ea']).map(col => { const o = sh ? M.sheep() : M.chicken(col); o.position.set(c.x, 0, c.z + 1.6); scene.add(o); return { o, tx: c.x, tz: c.z + 1.6, wait: Math.random() * 3, r: sh ? 1.5 : 1.2, v: sh ? .45 : .7 }; }); hens.set(key, h); } // куры у курятника, овцы у овчарни
     h.forEach(x => x.c = c);
   }));
   for (const [k, h] of hens) if (!seen.has(k)) { h.forEach(x => scene.remove(x.o)); hens.delete(k); }
 }
 function animHens(dt, t) {
   for (const h of hens.values()) for (const x of h) {
+    if (x.duck && FEED === x.key && x.wait > .5) { // кормят — плывут к берегу, где стоит человечек
+      const P0 = hero.root.position, ax = P0.x - x.c.x, az = P0.z - x.c.z, ad = Math.hypot(ax, az) || 1, j = h.indexOf(x) - 1;
+      x.tx = x.c.x + ax / ad * .75 - az / ad * j * .28; x.tz = x.c.z + az / ad * .75 + ax / ad * j * .28; x.wait = .5;
+    }
     const P = x.o.position, dx = x.tx - P.x, dz = x.tz - P.z, d = Math.hypot(dx, dz);
+    if (x.duck) { // плывёт и покачивается на воде
+      if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v * (FEED === x.key ? 2 : 1)); P.z += dz / d * Math.min(d, dt * x.v * (FEED === x.key ? 2 : 1)); turn(x.o, Math.atan2(dx, dz), dt); }
+      else if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = .2 + Math.random() * .6; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 2 + Math.random() * 4; }
+      P.y = .02 + Math.sin(t * 2.4 + x.tx * 7) * .012; x.o.rotation.x = FEED === x.key && d < .1 ? Math.max(0, Math.sin(t * 6 + x.tx)) * .5 : 0; continue;
+    }
     if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v); P.z += dz / d * Math.min(d, dt * x.v); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = Math.abs(Math.sin(t * 14)) * .03; }
     else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = x.r + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 1 + Math.random() * 3; } }
   }
@@ -953,8 +1017,15 @@ function onClick(e) {
     if (it.type === 'house') return ed ? UI.open('house', p.pi, p.id) : UI.open('plot', p.pi);
     if (d.seat) {
       if (H.seat && H.seat.pi === p.pi && H.seat.id === p.id) { standUp(H); return UI.close(); }
-      if (it.type === 'bench') return goSit(p.pi, p.id, 'sit');
-      return UI.open('seat', p.pi, p.id);
+      return goSit(p.pi, p.id, it.type === 'bench' || it.type === 'swing' ? 'sit' : 'bathe'); // скамейка, качели — сесть; бассейн, купель — сесть и плескаться
+    }
+    if (it.type === 'pond') { // пруд: покормить уток
+      if (blockedFor(hero.root.position, p.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
+      standUp(H); queueJob({ kind: 'feed', pi: p.pi, id: p.id }); UI.close(); return;
+    }
+    if (d.wine && mine) { // винодельня: есть готовое — забрать, иначе окно заказов
+      if (wineInfo(it).n) { queueJob({ kind: 'wine', pi: p.pi, id: p.id }); UI.close(); return; }
+      return UI.open('wine', p.pi, p.id);
     }
     if ((d.bed || d.prod) && ready(p.pi, it)) {
       if (!mine && helpsLeft(S.plots[p.pi].owner) <= 0) return UI.toast('Сегодня вы уже помогли этому соседу', 'bad');
@@ -982,7 +1053,7 @@ function onClick(e) {
   // ходим куда угодно по земле: в обход заборов, реки и построек
   const path = heroPath(g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
 }
-function walkTo(path) { standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; H.exit = false; }
+function walkTo(path) { FEED = null; standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; H.exit = false; }
 function plantJob(pi, id, crop) { queueJob({ kind: 'plant', pi, id, crop }); }
 let SEED = null;
 function setSeed(c) { SEED = c; UI.seedBar(c); }
@@ -1022,7 +1093,7 @@ el.addEventListener('pointermove', e => {
   if (PL) { if (!PL.at) updateGhost(groundHit()); setHover(null); return; }
   if (EDIT || editMove) { editGhost(groundHit()); setHover(null); return; }
   const hp = pickAt(); setHover(hp); el.style.cursor = hp ? 'pointer' : ''; // палец над тем, что можно нажать
-  if (!build && !H.seat && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
+  if (!build && !H.seat && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && def(it).wine && wineInfo(it).n) queueJob({ kind: 'wine', pi: hp.pi, id: hp.id }); else if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
 });
 el.addEventListener('pointerup', e => {
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
@@ -1071,6 +1142,7 @@ UI.init({
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
+  wineTake: (pi, id) => queueJob({ kind: 'wine', pi, id }),
   edit: editApi,
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
@@ -1078,9 +1150,9 @@ UI.init({
   leave: () => { if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
-    const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it));
+    const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it) || def(it).wine && wineInfo(it).n);
     if (!list.length) return UI.toast('Пока ничего не поспело');
-    list.forEach(it => queueJob({ kind: 'harvest', pi, id: it.id })); UI.toast(tr('В очереди: {}', list.length));
+    list.forEach(it => queueJob({ kind: def(it).wine ? 'wine' : 'harvest', pi, id: it.id })); UI.toast(tr('В очереди: {}', list.length));
   },
 });
 // ---------- сетевая игра: что пришло с сервера и другие игроки ----------

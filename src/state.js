@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -160,6 +160,14 @@ function takeGoods(k, n) {
   }
 }
 export { haveGoods };
+// винодельня: wq — очередь заказов, ws — когда начат первый, wo — готовое (ждёт, пока заберут), wt — длина всей очереди (для колбы)
+export function wineInfo(it) {
+  const q = Array.isArray(it?.wq) ? it.wq : [], out = { ...(it?.wo || {}) }; let t = it?.ws, i = 0;
+  while (i < q.length && t != null && now() >= t + WINE[q[i]].time * 1000) { out[q[i]] = (out[q[i]] || 0) + 1; t += WINE[q[i]].time * 1000; i++; }
+  const rest = q.slice(i), left = rest.length ? Math.max(0, t + rest.reduce((a, k) => a + WINE[k].time * 1000, 0) - now()) : 0;
+  return { out, rest, t, left, fill: rest.length ? Math.max(0, Math.min(1, 1 - left / (it.wt || 1))) : 1, n: Object.values(out).reduce((a, b) => a + b, 0) };
+}
+function wineSettle(it) { const w = wineInfo(it); it.wq = w.rest; it.wo = w.out; it.ws = w.rest.length ? w.t : null; if (!w.rest.length) it.wt = 0; return w; }
 // станок: готово ли (0…1), огонь: горит ли
 export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (r.time * 1000)) : -1; };
 export const burning = it => !!it?.fire && it.fire > now();
@@ -250,6 +258,29 @@ export const act = {
       const take = Math.min(left, x.n); x.c -= Math.round(x.c * take / x.n); x.n -= take; left -= take; if (!x.n) a[j] = null;
     }
     it.load = 1; it.t = now(); emit('change'); save(); return null;
+  },
+  // винодельня: заказать n штук вина k (виноград со склада дома, потом из рюкзака)
+  wineOrder(i, id, k, n) {
+    if (!int(i, id, n) || !own(WINE, k) || n < 1 || n > WINE_QUEUE) return 'Нельзя';
+    const it = item(i, id); if (!it || !def(it).wine || S.plots[i].owner !== 'me') return 'Нельзя';
+    const w = wineSettle(it);
+    if (w.rest.length + n > WINE_QUEUE) return t('В очереди не больше {}', WINE_QUEUE);
+    const need = WINE[k].grape * n; if (haveGoods('grape') < need) return t('Нужно {} 🍇 винограда', need);
+    takeGoods('grape', need);
+    if (!it.wq.length) { it.ws = now(); it.wt = 0; }
+    for (let j = 0; j < n; j++) it.wq.push(k);
+    it.wt = (it.wt || 0) + n * WINE[k].time * 1000; emit('change'); save(); return null;
+  },
+  // забрать готовое вино на склад дома
+  wineTake(i, id) {
+    if (!int(i, id)) return 'Нельзя';
+    const it = item(i, id); if (!it || !def(it).wine || S.plots[i].owner !== 'me') return 'Нельзя';
+    const w = wineSettle(it), got = Object.entries(it.wo).filter(([, n]) => n > 0);
+    if (!got.length) return 'Пока ничего не готово';
+    const free = S.store.filter(x => !x).length, need = got.filter(([k]) => !S.store.some(x => x && x.k === k)).length;
+    if (need > free) return 'Склад дома полон — продайте что-нибудь';
+    let xp = 0; for (const [k, n] of got) { addTo(S.store, k, n, n * RES[k].price); xp += WINE[k].xp * n; }
+    it.wo = {}; gain(0, xp); bump('harvest'); emit('change'); save(); return { got, xp };
   },
   // дом: завести обстановку, купить, переставить, продать мебель
   homeInit() { if (S.home?.items) return null; ensureHome(); emit('change'); save(); return null; },
