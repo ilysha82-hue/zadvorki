@@ -3,8 +3,8 @@ import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR } from './layout.js';
-import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
-import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo } from './state.js';
+import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS } from './data.js';
+import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -254,6 +254,14 @@ export const current = () => cur;
 export function tick() { if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
+// животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
+function husbandry(pi, it) {
+  if (!isMine(pi)) return '';
+  const A1 = ANIMALS[it.type], U = UPS[it.type]; let h = '';
+  if (A1) { const n = animals(it), full = n >= A1.max; h += `<div class="line hus"><span class="li">${A1.icon}</span><div><b>${n}/${A1.max}</b><div class="dots">${Array.from({ length: A1.max }, (_, j) => `<i class="${j < n ? 'on' : ''}"></i>`).join('')}</div></div>${full ? '<span class="ab">✔</span>' : `<button data-a="abuy" ${S.coins < A1.price ? 'disabled' : ''}>+1 · ${coin(A1.price)}</button>`}</div>`; }
+  if (U) { const L = bLv(it), pr = U.price[L - 1]; h += `<div class="line hus"><span class="li">🔨</span><div><b>${t('{} ур.', L)} ${'★'.repeat(L)}${'☆'.repeat(3 - L)}</b><div class="ab">${t(U.text[Math.min(1, L - 1)])}</div></div>${pr ? `<button data-a="bup" ${S.coins < pr ? 'disabled' : ''}>${coin(pr)}</button>` : '<span class="ab">✔</span>'}</div>`; }
+  return h ? `<div class="list">${h}</div>` : '';
+}
 function render() {
   const { kind, pi, id, ex } = cur, p = S.plots[pi], it = id != null ? item(pi, id) : null;
   if (id != null && !it) return close();
@@ -291,11 +299,11 @@ function render() {
     h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(craftTime(rc))} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
   }
   else if (kind === 'wine') { // винодельня: заказ вина, очередь, готовое
-    const w = wineInfo(it), grapes = haveGoods('grape'), cnt = {}; w.rest.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
-    h += `<h2>🍷 ${t('Винодельня')}</h2><div class="ab">🍇 ${t('Виноград на складе и в рюкзаке')}: <b>${grapes}</b> · ${t('в очереди')} ${w.rest.length}/${WINE_QUEUE}</div>`;
+    const w = wineInfo(it), cnt = {}; w.rest.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
+    h += `<h2>🍷 ${t('Винодельня')}</h2><div class="ab">${['grape', 'whitegrape', 'goldgrape'].map(k => `${goodsInfo(k).icon} <b>${haveGoods(k)}</b>`).join(' &nbsp; ')} · ${t('в очереди')} ${w.rest.length}/${wineMax(it)}</div>`;
     if (w.rest.length) h += `<div class="state">⏳ ${Object.entries(cnt).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')} · ${t('всё будет готово через {}', fmt(w.left / 1000))}</div><div class="pb"><div style="width:${w.fill * 100}%"></div></div>`;
     if (w.n) h += `<div class="state okk">${t('Готово')}: ${Object.entries(w.out).filter(([, n]) => n).map(([k, n]) => `${goodsInfo(k).icon} ×${n}`).join(' ')}</div><button data-a="wtake" class="ok">🏠 ${t('Забрать на склад')}</button>`;
-    h += '<div class="list">' + Object.entries(WINE).map(([k, d]) => { const g = goodsInfo(k), room = WINE_QUEUE - w.rest.length; return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">🍇 ${d.grape} · ${fmt(d.time)} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${grapes < d.grape * n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
+    h += husbandry(pi, it) + '<div class="list">' + Object.entries(WINE).map(([k, d]) => { const g = goodsInfo(k), room = wineMax(it) - w.rest.length, grapes = haveGoods(d.k); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${goodsInfo(d.k).icon} ${d.grape} · ${fmt(d.time * [1, 1, .8, .6][bLv(it)])} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${grapes < d.grape * n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
   }
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
     const list = S.mail || [], un = list.filter(m => !m.r).length;
@@ -383,12 +391,12 @@ function render() {
       h += `<div class="line ${lock ? 'lock' : ''}">${img(cropIcon(k), c.icon, 'li')}<div><b>${t(c.name)}</b><div class="ab">${fmt(c.time * (def(it).speed || 1))} · ${t('выручка')} ${coin(val.coins)} · ⭐${c.xp}</div></div>
         ${lock ? `<span class="ab">${t('🔒 {} ур.', c.lvl)}</span>` : `<button data-a="plant" data-v="${k}" ${S.coins < c.seed ? 'disabled' : ''}>${coin(c.seed)}</button>`}</div>`;
     }
-    h += '</div>';
+    h += '</div>' + husbandry(pi, it);
   } else if (kind === 'item') {
     const d = def(it), mine = isMine(pi), pr = progress(pi, it);
     h += `<h2>${d.icon} ${t(d.name)}</h2><div class="ab">${ownerName(pi)}</div>`;
     if (d.bed || d.prod) {
-      const what = d.bed ? (it.crop ? t(CROPS[it.crop.k].name) : t('пусто')) : d.prod.icon;
+      const what = d.bed ? (it.crop ? t(pr >= 1 ? goodsInfo(cropKey(it)).name : CROPS[it.crop.k].name) : t('пусто')) : d.prod.icon + (pr >= 1 ? ' ×' + harvestValue(pi, it).n : '');
       if (pr >= 1) {
         const v = harvestValue(pi, it), help = !mine;
         h += `<div class="state okk">${t('Поспело: {}', what)}</div>`;
@@ -402,6 +410,7 @@ function render() {
         h += `<div class="state">${t('Нужно {} × {}', nd.n, c.icon + ' ' + t(c.name))} · ${t('есть {}', have)}</div><button data-a="load" ${have < nd.n ? 'disabled' : ''}>${c.icon} ${t('Загрузить')} ${nd.n} → ${d.prod.icon} ≈ ${coin(harvestValue(pi, it).coins)}</button>`;
       } else if (mine) h += `<div class="state">${t('Грядка пустая')}</div><button data-a="seed">${t('Посадить…')}</button>`;
     } else if (d.uyut) h += `<div class="state">${t('Уют')} +${d.uyut}</div>`;
+    h += husbandry(pi, it);
     if (d.type === 'shed' || it.type === 'shed') h += mine ? `<button data-a="all">🧺 ${t('Собрать всё поспевшее')}</button>` : '';
   } else if (kind === 'seat') {
     const d = def(it), si = A.seatInfo(pi, id);
@@ -411,7 +420,7 @@ function render() {
   } else if (kind === 'bitem') {
     const d = def(it);
     h += `<h2>${d.icon} ${t(d.name)}</h2><div class="row"><button data-a="move">✥ ${t('Переставить')}</button><button data-a="rotate">⟳ ${t('Повернуть')}</button>
-      ${it.type === 'house' ? `<button data-a="house">🎨 ${t('Покрасить')}</button>` : `<button data-a="sell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button>`}</div>`;
+      ${it.type === 'house' ? `<button data-a="house">🎨 ${t('Покрасить')}</button>` : `<button data-a="sell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button>`}</div>${husbandry(pi, it)}`;
   }
   show(h);
 }
@@ -464,7 +473,9 @@ function onPanel(e) {
       toast(t('📮 Письмо отправлено: {}', j.to)); mailForm = { to: mailForm.to, text: '', coins: '', n: '' }; mailAt = null; render();
     });
   }
-  if (a === 'worder') { const n = +b.dataset.n, r = act.wineOrder(pi, id, v, n); if (!r) toast(`${goodsInfo(v).icon} ×${n} · −${WINE[v].grape * n} 🍇`); return err(r); }
+  if (a === 'worder') { const n = +b.dataset.n, r = act.wineOrder(pi, id, v, n); if (!r) toast(`${goodsInfo(v).icon} ×${n} · −${WINE[v].grape * n} ${goodsInfo(WINE[v].k).icon}`); return err(r); }
+  if (a === 'abuy') { const r = act.animalBuy(pi, id); if (!r) toast(`${ANIMALS[item(pi, id).type].icon} +1`); return err(r); }
+  if (a === 'bup') { const r = act.buildUp(pi, id); if (!r) toast(`${def(item(pi, id)).icon} ${t('{} ур.', bLv(item(pi, id)))}`, 'big'); return err(r); }
   if (a === 'wtake') { close(); return A.wineTake(pi, id); }
   if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} +1 🏠 · +${r.xp} ⭐`); return err(r); }
   if (a === 'frot') return err(A.homeRotate(ex));

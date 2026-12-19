@@ -243,16 +243,16 @@ export function trellis(crop, stage) {
     for (let i = 0; i < 7; i++) { const x = -.72 + i * .24; k.beam([x - .12, .35, 0], [x + .12, .2 + H * .95, 0], .03, wood); k.beam([x + .12, .35, 0], [x - .12, .2 + H * .95, 0], .03, wood); }
     k.box(1.85, .07, .1, '#8a6440', 0, .2 + H, 0, 0, 0, 0, .02);
     if (crop && stage > 0) {
-      const top = .3 + (stage === 1 ? .45 : stage === 2 ? 1.0 : 1.5), leafC = crop === 'grape' ? '#5f9a3a' : '#5fa83a';
+      const top = .3 + (stage === 1 ? .45 : stage === 2 ? 1.0 : 1.5), gr = /grape$/.test(crop), leafC = gr ? '#5f9a3a' : '#5fa83a';
       for (const sz of [-1, 1]) for (let i = 0; i < 6; i++) {
         const x = -.75 + i * .3;
         w.cyl(.012, .012, top - .25, '#6a8a3a', x, .25 + (top - .25) / 2, sz * .07, 0, 0, (i % 2 - .5) * .15, 4);
-        for (let y = .4; y < top; y += .22) w.leaf(crop === 'grape' ? .22 : .17, crop === 'grape' ? .22 : .15, leafC, x + (rnd() - .5) * .15, y, sz * .07, sz * -1.2, sz > 0 ? 0 : Math.PI, (rnd() - .5) * 1.5);
+        for (let y = .4; y < top; y += .22) w.leaf(gr ? .22 : .17, gr ? .22 : .15, leafC, x + (rnd() - .5) * .15, y, sz * .07, sz * -1.2, sz > 0 ? 0 : Math.PI, (rnd() - .5) * 1.5);
         if (stage === 3) {
           const y = .55 + rnd() * (top - .7);
           if (crop === 'cucumber') k.cyl(.035, .03, .2, '#3f7f2a', x + .05, y, sz * .14, 0, 0, .15, 7);
           else if (crop === 'peas') { k.box(.05, .17, .03, '#8bc34a', x + .05, y, sz * .13, 0, 0, .2, .02); k.box(.05, .15, .03, '#8bc34a', x - .07, y + .2, sz * .13, 0, 0, -.2, .02); }
-          else for (let j = 0; j < 7; j++) k.ball(.035, '#5b2a6e', x + (j % 3 - 1) * .04, y - Math.floor(j / 3) * .05, sz * .15, 1, 1, 1, 5);
+          else for (let j = 0; j < 7; j++) k.ball(.035, crop === 'goldgrape' ? '#ffc21a' : crop === 'whitegrape' ? '#cfe06a' : '#5b2a6e', x + (j % 3 - 1) * .04, y - Math.floor(j / 3) * .05, sz * .15, 1, 1, 1, 5);
         }
       }
     }
@@ -415,6 +415,14 @@ export function winery(ripe) {
     w.blob(.2, '#4f8f37', 1.3, .25, -1.2); w.blob(.16, '#5c9a3c', -1.35, .2, -1.25);
     if (ripe) { k.box(.5, .05, .35, '#7a5232', .1, .5, 1.25, 0, 0, 0, .01); for (const s of [-1, 1]) k.box(.05, .5, .3, '#6b4a2e', .1 + s * .2, .25, 1.25, 0, 0, 0, 0); for (let i = 0; i < 3; i++) { const x = -.04 + i * .14; k.cyl(.04, .04, .2, '#3a5a2a', x, .63, 1.25, 0, 0, 0, 7); k.cyl(.014, .02, .08, '#3a5a2a', x, .77, 1.25, 0, 0, 0, 5); k.box(.05, .05, .01, '#f2e4c6', x, .62, 1.295, 0, 0, 0, 0); } }
     return [[k, matSolid], [w, matWind], [win, matGlass]];
+  });
+}
+// кролик, что скачет у крольчатника
+export function bunny(c = '#f4f0e8') {
+  return make('bunny|' + c, () => {
+    const [k] = kits(); k.ball(.13, c, 0, .13, 0, 1, .9, 1.25, 8); k.ball(.085, c, 0, .24, .13, 1, 1, 1, 7); k.ball(.045, '#ffffff', 0, .15, -.17, 1, 1, 1, 6);
+    for (const s of [-1, 1]) { k.box(.035, .15, .025, c, s * .035, .36, .11, -.15, 0, s * -.15, .01); k.ball(.013, '#1c1c1c', s * .05, .26, .2, 1, 1, 1, 5); } k.ball(.015, '#e08a9a', 0, .235, .215, 1, 1, 1, 5);
+    return [[k, matSolid]];
   });
 }
 export function chicken(c = '#f8f4ea') {
@@ -722,15 +730,31 @@ export function stageOf(prog, isBed) {
   return prog >= 1 ? 3 : prog < .45 ? 1 : 2;
 }
 export function itemKey(it, hs, stage) {
-  return it.type + '|' + (it.crop?.k || '') + '|' + stage + (it.type === 'house' && hs ? '|' + JSON.stringify(hs) : '');
+  return it.type + '|' + (it.lv || 1) + '|' + (it.crop?.k || '') + (it.crop?.g ? 'g' : '') + '|' + stage + (it.type === 'house' && hs ? '|' + JSON.stringify(hs) : '');
 }
 const shrink = (o, k) => { const g = new THREE.Group(); o.scale.setScalar(k); g.add(o); return g; };
+// что добавляется к постройке с уровнем: 2 — фонарь и гирлянда флажков, 3 — ещё башенка-хранилище
+function upgrades(type, lv) {
+  return make(`up|${type}|${lv}`, () => {
+    const [k, , gl] = kits(), tank = type === 'greenhouse', px = .95, pz = .95;
+    for (const s of [-1, 1]) k.cyl(.03, .04, 1.15, '#6b4a33', s * px, .57, pz, 0, 0, 0, 7);
+    for (let i = 0; i < 9; i++) { const t = (i + .5) / 9, x = -px + t * px * 2, y = 1.1 - Math.sin(t * Math.PI) * .2; k.put(new THREE.ConeGeometry(.07, .15, 3), ['#e8574a', '#f6d34a', '#5ea65a', '#4d8ac9'][i % 4], x, y - .08, pz, Math.PI, 0, 0, 1, 1, .25); k.box(px * 2 / 9 + .01, .015, .015, '#fbf6ea', x, y, pz, 0, 0, -Math.cos(t * Math.PI) * .32, 0); }
+    k.box(.16, .05, .16, '#3a3d40', px, 1.2, pz, 0, 0, 0, .01); gl.box(.12, .15, .12, '#ffe3a6', px, 1.3, pz, 0, 0, 0, 0); k.cone(.13, .1, '#3a3d40', px, 1.43, pz, 0, Math.PI / 4, 0, 4);
+    if (lv >= 3) {
+      const x = -.82, z = -.86, c = tank ? '#5fa8c8' : '#d8d1c3';
+      k.cyl(.2, .2, 1.5, c, x, .85, z, 0, 0, 0, 14); for (const y of [.35, .85, 1.35]) k.cyl(.21, .21, .05, '#8b9096', x, y, z, 0, 0, 0, 14);
+      k.cone(.26, .3, tank ? '#3e6f9a' : '#c0432f', x, 1.75, z, 0, 0, 0, 14); k.ball(.04, '#f6d34a', x, 1.93, z, 1, 1, 1, 8); k.box(.05, 1.4, .05, '#8b9096', x + .22, .8, z + .05, 0, 0, 0, 0);
+    }
+    return [[k, matSolid], [gl, matWin]];
+  });
+}
 export function itemModel(it, hs, stage) {
+  if (it.lv > 1) { const g = new THREE.Group(); g.add(itemModel({ ...it, lv: 1 }, hs, stage), upgrades(it.type, it.lv)); return g; }
   switch (it.type) {
     case 'house': { const g = new THREE.Group(), o = house(hs || {}); o.scale.setScalar(1.25); o.position.z = -.18; g.add(o); return g; }
     case 'bed': return bed(it.crop?.k, stage);
     case 'greenhouse': return greenhouse(it.crop?.k, stage);
-    case 'trellis': return trellis(it.crop?.k, stage);
+    case 'trellis': return trellis(it.crop?.g && stage === 3 ? 'goldgrape' : it.crop?.k, stage);
     case 'wetbed': return wetbed(it.crop?.k, stage);
     case 'apple': case 'cherry': case 'pear': return fruitTree(it.type, stage === 1);
     case 'birch': return birch();

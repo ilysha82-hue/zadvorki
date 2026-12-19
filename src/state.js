@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -121,7 +121,14 @@ export function plotBonus(i) {
   const p = S.plots[i];
   return Math.min(UYUT_CAP, uyut(i)) / 100 + (HOUSE_LEVELS[(p.house?.level || 1) - 1]?.bonus || 0) + (p.items.some(it => def(it).bonus) ? .1 : 0);
 }
-export function speedOf(i, it) { let f = def(it).speed || 1; if (near(i, it, 'speed').length) f *= .7; if (def(it).bed && extOn(S.plots[i].house, 'rain')) f *= .9; return f; }
+// сколько животных в постройке и её уровень (1–3); с 3 уровня у животных копится до 3 сборов
+export const animals = it => ANIMALS[it.type] ? it.n || ANIMALS[it.type].base : 0;
+export const bLv = it => UPS[it.type] ? it.lv || 1 : 0;
+const wineSpeed = it => [1, 1, .8, .6][bLv(it) || 1];
+export const wineMax = it => bLv(it) >= 3 ? WINE_QUEUE * 2 : WINE_QUEUE;
+export const cycles = (i, it) => !ANIMALS[it.type] ? 1 : Math.max(1, Math.min(bLv(it) >= 3 ? 3 : 1, Math.floor((now() - it.t) / (growTime(i, it) * 1000))));
+export const cropKey = it => it.crop?.g ? 'goldgrape' : it.crop?.k;
+export function speedOf(i, it) { let f = def(it).speed || 1; if (bLv(it) >= 2 && !def(it).wine) f *= .8; if (near(i, it, 'speed').length) f *= .7; if (def(it).bed && extOn(S.plots[i].house, 'rain')) f *= .9; return f; }
 export function growTime(i, it) { // секунды
   const d = def(it);
   if (d.bed) return it.crop ? CROPS[it.crop.k].time * speedOf(i, it) : 0;
@@ -138,12 +145,13 @@ export const ready = (i, it) => progress(i, it) >= 1;
 export const timeLeft = (i, it) => Math.max(0, growTime(i, it) * (1 - Math.max(0, progress(i, it))));
 export function harvestValue(i, it) {
   const d = def(it);
-  let base, xp, icon;
-  if (d.bed) { const c = CROPS[it.crop.k]; base = c.sell; xp = c.xp; icon = c.icon; } else { base = d.prod.coins; xp = d.prod.xp; icon = d.prod.icon; }
+  let base, xp, icon, n = 1;
+  if (d.bed) { const c = CROPS[it.crop.k]; base = c.sell; xp = c.xp; icon = c.icon; if (it.crop.g) { base *= 3; icon = RES.goldgrape.icon; } if (bLv(it) >= 3) base *= 1.5; } else { base = d.prod.coins; xp = d.prod.xp; icon = d.prod.icon; }
+  if (ANIMALS[it.type]) { const k = animals(it) / ANIMALS[it.type].base * cycles(i, it); base *= k; xp = Math.round(xp * k); n = animals(it) * cycles(i, it); }
   let m = 1 + plotBonus(i);
   if (d.bed && near(i, it, 'crop').length) m *= 1.2;
   if (d.tree && near(i, it, 'tree').length) m *= 1.2;
-  return { coins: Math.round(base * m), xp, icon };
+  return { coins: Math.round(base * m), xp, icon, n };
 }
 // склад дома: урожай своих грядок, деревьев и животных — key → { n, c } (штук и их цена в монетах)
 // вместимость рюкзака растёт с уровнем персонажа
@@ -170,9 +178,9 @@ function takeGoods(k, n) {
 export { haveGoods };
 // винодельня: wq — очередь заказов, ws — когда начат первый, wo — готовое (ждёт, пока заберут), wt — длина всей очереди (для колбы)
 export function wineInfo(it) {
-  const q = Array.isArray(it?.wq) ? it.wq : [], out = { ...(it?.wo || {}) }; let t = it?.ws, i = 0;
-  while (i < q.length && t != null && now() >= t + WINE[q[i]].time * 1000) { out[q[i]] = (out[q[i]] || 0) + 1; t += WINE[q[i]].time * 1000; i++; }
-  const rest = q.slice(i), left = rest.length ? Math.max(0, t + rest.reduce((a, k) => a + WINE[k].time * 1000, 0) - now()) : 0;
+  const q = Array.isArray(it?.wq) ? it.wq : [], out = { ...(it?.wo || {}) }; let t = it?.ws, i = 0; const sp = it ? wineSpeed(it) * 1000 : 1000;
+  while (i < q.length && t != null && now() >= t + WINE[q[i]].time * sp) { out[q[i]] = (out[q[i]] || 0) + 1; t += WINE[q[i]].time * sp; i++; }
+  const rest = q.slice(i), left = rest.length ? Math.max(0, t + rest.reduce((a, k) => a + WINE[k].time * sp, 0) - now()) : 0;
   return { out, rest, t, left, fill: rest.length ? Math.max(0, Math.min(1, 1 - left / (it.wt || 1))) : 1, n: Object.values(out).reduce((a, b) => a + b, 0) };
 }
 function wineSettle(it) { const w = wineInfo(it); it.wq = w.rest; it.wo = w.out; it.ws = w.rest.length ? w.t : null; if (!w.rest.length) it.wt = 0; return w; }
@@ -309,12 +317,31 @@ export const act = {
     if (!int(i, id, n) || !own(WINE, k) || n < 1 || n > WINE_QUEUE) return 'Нельзя';
     const it = item(i, id); if (!it || !def(it).wine || S.plots[i].owner !== 'me') return 'Нельзя';
     const w = wineSettle(it);
-    if (w.rest.length + n > WINE_QUEUE) return t('В очереди не больше {}', WINE_QUEUE);
-    const need = WINE[k].grape * n; if (haveGoods('grape') < need) return t('Нужно {} 🍇 винограда', need);
-    takeGoods('grape', need);
+    if (w.rest.length + n > wineMax(it)) return t('В очереди не больше {}', wineMax(it));
+    const need = WINE[k].grape * n; if (haveGoods(WINE[k].k) < need) return t('Нужно {} × {}', need, t(goodsInfo(WINE[k].k).name));
+    takeGoods(WINE[k].k, need);
     if (!it.wq.length) { it.ws = now(); it.wt = 0; }
     for (let j = 0; j < n; j++) it.wq.push(k);
-    it.wt = (it.wt || 0) + n * WINE[k].time * 1000; emit('change'); save(); return null;
+    it.wt = (it.wt || 0) + n * WINE[k].time * wineSpeed(it) * 1000; emit('change'); save(); return null;
+  },
+  // купить ещё одно животное; улучшить постройку
+  animalBuy(i, id) {
+    const it = int(i, id) && item(i, id), A = it && ANIMALS[it.type];
+    if (!A || !isMine(i)) return 'Нельзя';
+    if (animals(it) >= A.max) return 'Больше не поместится';
+    if (S.coins < A.price) return 'Не хватает монет';
+    S.coins -= A.price; it.n = animals(it) + 1; return done();
+  },
+  buildUp(i, id) {
+    const it = int(i, id) && item(i, id), U = it && UPS[it.type];
+    if (!U || !isMine(i)) return 'Нельзя';
+    const L = bLv(it), price = U.price[L - 1];
+    if (!price) return 'Уже лучший уровень';
+    if (S.coins < price) return 'Не хватает монет';
+    if (def(it).wine) wineSettle(it);
+    S.coins -= price; it.lv = L + 1;
+    if (def(it).wine && it.wq.length) it.wt = wineInfo(it).left;
+    gain(0, 15); return done();
   },
   // забрать готовое вино на склад дома
   wineTake(i, id) {
@@ -523,7 +550,8 @@ export const act = {
     const seed = isTown(i) ? 0 : c.seed;
     if (!isTown(i) && level().lvl < c.lvl) return t('{} — с {} уровня', t(c.name), c.lvl);
     if (S.coins < seed) return 'Не хватает монет на семена';
-    S.coins -= seed; it.crop = { k, t: now() }; bump('plant'); train('garden', 1); S.lastCrop = k;
+    S.coins -= seed; it.crop = { k, t: now() }; if ((!net.on || net.srv) && GOLD_FROM.includes(k) && Math.random() < GOLD_CHANCE) it.crop.g = 1; bump('plant'); // золотой виноград решает сервер, в одиночной игре — браузер
+    train('garden', 1); S.lastCrop = k;
     return done();
   },
   // сбор у себя или помощь соседу; возвращает {coins, xp, icon} или строку-ошибку
@@ -531,7 +559,7 @@ export const act = {
     if (!int(i, id)) return 'Нельзя';
     const it = item(i, id);
     if (!it || !ready(i, it)) return 'Ещё не поспело';
-    const v = harvestValue(i, it), owner = S.plots[i].owner, key = def(it).bed ? it.crop.k : it.type;
+    const v = harvestValue(i, it), owner = S.plots[i].owner, key = def(it).bed ? cropKey(it) : it.type;
     if (owner === 'me' && slotFor(S.store, key) < 0) return 'Склад дома полон — продайте что-нибудь';
     if (owner !== 'me') {
       if (S.plots[i].closed) return '🔒 Калитка закрыта — сосед не ждёт гостей';
@@ -543,7 +571,7 @@ export const act = {
 
     // сосед сразу пересаживает ту же культуру
     if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else { it.t = now(); if (def(it).prod.need) it.load = 0; } // винодельню — загрузить снова
-    if (owner === 'me') { addTo(S.store, key, 1, v.coins); gain(0, v.xp); v.store = true; } // свой урожай — на склад дома
+    if (owner === 'me') { addTo(S.store, key, v.n, v.coins); gain(0, v.xp); v.store = true; } // свой урожай — на склад дома
     else gain(v.coins, v.xp);
     done();
     return v;

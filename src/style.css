@@ -289,3 +289,5 @@ body.pit #map { display: none; }
 #floor.hide, #leave.hide + #floor { display: none; }
 .hup button { min-width: 64px; }
 #panel .ptabs button { padding: 8px 3px; font-size: 13px; }
+.dots { display: flex; gap: 4px; margin-top: 4px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: #e7dcc8; } .dots i.on { background: var(--ok); }
+#panel .list + .list, #panel button + .list { margin-top: 10px; }

@@ -1,6 +1,7 @@
 // Справочник игры: культуры, предметы участка, соседи, уровни.
 
 // time — секунды роста, seed — цена семян, sell — выручка за грядку
+const grapeIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 8V3" stroke="#7a5232" stroke-width="2" stroke-linecap="round"/><path d="M16 7q5-6 10-3-2 6-10 3z" fill="#5d9a3c"/><g fill="${c}"><circle cx="9" cy="12" r="4"/><circle cx="16" cy="11.5" r="4"/><circle cx="23" cy="12" r="4"/><circle cx="12.5" cy="18" r="4"/><circle cx="19.5" cy="18" r="4"/><circle cx="16" cy="24.5" r="4"/></g><g fill="${hi}"><circle cx="8" cy="11" r="1.3"/><circle cx="15" cy="10.3" r="1.3"/><circle cx="22" cy="11" r="1.3"/><circle cx="11.5" cy="17" r="1.3"/><circle cx="18.5" cy="17" r="1.3"/><circle cx="15" cy="23.5" r="1.3"/></g></svg>`;
 export const CROPS = {
   carrot:     { name: 'Морковь',   icon: '🥕', seed: 10,  sell: 26,  time: 60,   xp: 2,  lvl: 1 },
   cabbage:    { name: 'Капуста',   icon: '🥬', seed: 20,  sell: 55,  time: 180,  xp: 4,  lvl: 1 },
@@ -11,10 +12,26 @@ export const CROPS = {
   // вьющиеся — только на шпалере
   cucumber:   { name: 'Огурцы',    icon: '🥒', seed: 40,  sell: 112, time: 420,  xp: 8,  lvl: 3, bed: 'trellis' },
   peas:       { name: 'Горох',     icon: '🫛', seed: 60,  sell: 172, time: 720,  xp: 12, lvl: 4, bed: 'trellis' },
-  grape:      { name: 'Виноград',  icon: '🍇', seed: 120, sell: 410, time: 1800, xp: 25, lvl: 6, bed: 'trellis' },
+  grape:      { name: 'Красный виноград', icon: '🍇', seed: 120, sell: 410, time: 1800, xp: 25, lvl: 6, bed: 'trellis' },
+  whitegrape: { name: 'Белый виноград', icon: grapeIcon('#b9d45a', '#eef7b8'), seed: 140, sell: 470, time: 2100, xp: 28, lvl: 7, bed: 'trellis' },
   // водные — только на мокрой грядке
   rice:       { name: 'Рис',       icon: '🌾', seed: 70,  sell: 215, time: 900,  xp: 15, lvl: 7, bed: 'wet' },
   lotus:      { name: 'Лотос',     icon: '🪷', seed: 130, sell: 440, time: 2400, xp: 30, lvl: 8, bed: 'wet' },
+};
+// из винограда любого сорта иногда (GOLD_CHANCE) вызревает золотой; посадить его нельзя
+export const GOLD_FROM = ['grape', 'whitegrape'], GOLD_CHANCE = .15;
+// животные: сколько живёт сразу, сколько помещается, цена ещё одного; сбор — по штуке с каждого
+export const ANIMALS = {
+  coop:      { base: 3, max: 6, price: 120, name: 'Курица', icon: '🐔' },
+  sheepfold: { base: 2, max: 6, price: 350, name: 'Овца', icon: '🐑' },
+  rabbits:   { base: 2, max: 6, price: 250, name: 'Кролик', icon: '🐰' },
+};
+// улучшения построек: цены 2 и 3 уровня и что они дают
+const KEEP = ['Растёт на 20% быстрее', 'Копит до 3 сборов'];
+export const UPS = {
+  coop: { price: [500, 1200], text: KEEP }, sheepfold: { price: [900, 2000], text: KEEP }, rabbits: { price: [700, 1600], text: KEEP },
+  greenhouse: { price: [600, 1500], text: ['Растёт на 20% быстрее', 'Урожай дороже на 50%'] },
+  winery: { price: [2000, 4500], text: ['Вино на 20% быстрее', 'Вино на 40% быстрее, очередь 40'] },
 };
 export const BED_KINDS = { soil: 'Огородные', trellis: 'Вьющиеся', wet: 'Водные' };
 export const cropBed = c => c.bed || 'soil';
@@ -40,12 +57,13 @@ export const BAG_CAP = 30, BAG_UP = 5, BAG_SLOTS = 12, STORE_SLOTS = 25; // шт
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
 // винодельня: что делает, сколько винограда и секунд на штуку; готовое ждёт в винодельне, пока не заберут
 export const WINE = {
-  winebottle: { grape: 1, time: 120, xp: 3 },
-  wine30: { grape: 8, time: 1200, xp: 22 },
-  wine60: { grape: 15, time: 2100, xp: 40 },
+  winebottle: { k: 'grape', grape: 1, time: 120, xp: 3 }, wine30: { k: 'grape', grape: 8, time: 1200, xp: 22 }, wine60: { k: 'grape', grape: 15, time: 2100, xp: 40 },
+  whitebottle: { k: 'whitegrape', grape: 1, time: 130, xp: 4 }, white30: { k: 'whitegrape', grape: 8, time: 1300, xp: 25 }, white60: { k: 'whitegrape', grape: 15, time: 2300, xp: 45 },
+  goldbottle: { k: 'goldgrape', grape: 1, time: 300, xp: 12 }, gold30: { k: 'goldgrape', grape: 8, time: 2700, xp: 90 },
 };
 export const WINE_QUEUE = 20; // заказов в очереди не больше
-const barrelIcon = (big) => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="${big ? 5 : 8}" rx="${big ? 10 : 8}" ry="2.6" fill="#7a4a2a"/><path d="M${big ? 6 : 8} ${big ? 5 : 8}q-2 ${big ? 11 : 9} 0 ${big ? 22 : 18}h${big ? 20 : 16}q2 -${big ? 11 : 9} 0 -${big ? 22 : 18}z" fill="#b0703c"/><rect x="${big ? 5 : 7}" y="${big ? 10 : 12}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><rect x="${big ? 5 : 7}" y="${big ? 20 : 20}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><circle cx="16" cy="${big ? 16 : 16.5}" r="${big ? 3.4 : 2.6}" fill="#7a2048"/><text x="16" y="${big ? 31 : 30}" font-size="${big ? 7 : 6.5}" font-weight="800" text-anchor="middle" fill="#5a1a3a" font-family="sans-serif">${big ? 60 : 30}</text></svg>`;
+const barrelIcon = (big, wine = '#8a1f4a') => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="${big ? 5 : 8}" rx="${big ? 10 : 8}" ry="2.6" fill="#7a4a2a"/><path d="M${big ? 6 : 8} ${big ? 5 : 8}q-2 ${big ? 11 : 9} 0 ${big ? 22 : 18}h${big ? 20 : 16}q2 -${big ? 11 : 9} 0 -${big ? 22 : 18}z" fill="#b0703c"/><rect x="${big ? 5 : 7}" y="${big ? 10 : 12}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><rect x="${big ? 5 : 7}" y="${big ? 20 : 20}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><text x="16" y="${big ? 31 : 30}" font-size="${big ? 7 : 6.5}" font-weight="800" text-anchor="middle" fill="#5a1a3a" font-family="sans-serif">${big ? 60 : 30}</text><circle cx="16" cy="${big ? 16 : 17}" r="4.6" fill="#f4e6c8"/><circle cx="16" cy="${big ? 16 : 17}" r="3" fill="${wine}"/></svg>`;
+const bottleIcon = (glass, wine, label) => `<svg class="gi" viewBox="0 0 32 32"><path d="M13.5 3h5v8q5 2.500 5 7v9.500q0 2-2 2h-11q-2 0-2-2V18q0-4.500 5-7z" fill="${glass}"/><path d="M10.500 18q0-3 4-4.500v13.500h-4z" fill="${wine}"/><rect x="13" y="2" width="6" height="5" rx="1" fill="${label}"/><rect x="8.500" y="18.500" width="15" height="7" fill="#fbf4e2"/><circle cx="16" cy="22" r="2.300" fill="${wine}"/></svg>`;
 // руда: камень с цветными самородками
 const oreIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M4 22l3-10 8-6 9 3 5 9-3 8-11 2-9-2z" fill="#6f6a66"/><path d="M7 12l8-6 9 3-6 5-7 1z" fill="#918b86"/><path d="M4 22l7-7 7-1 8 12-11 2-9-2z" fill="#5c5753"/><g fill="${c}"><path d="M9 16l4-2 2 3-3 3-3-1z"/><path d="M18 9l4 0 1 3-3 2-3-2z"/><path d="M19 18l4-1 2 3-3 3-4-2z"/><path d="M12 23l3-1 1 3-4 0z"/></g><g fill="${hi}"><path d="M10 16l3-1 0 2z"/><path d="M19 10l3 0-2 1z"/><path d="M20 19l3-1-1 2z"/></g></svg>`;
 const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15L3 13z" fill="#12b862"/><path d="M9 5l-6 8h8z" fill="#6cf5ac"/><path d="M9 5h14l-2 8H11z" fill="#2fe28a"/><path d="M23 5l6 8h-8z" fill="#0e9a58"/><path d="M11 13h10l-5 15z" fill="#1fd07a"/></svg>';
@@ -66,7 +84,10 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
   still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 },
   // вино с винодельни
-  winebottle: { name: 'Бутылка вина 0,75 л', icon: '🍾', price: 520 }, wine30: { name: 'Бочка вина 30 л', icon: barrelIcon(false), price: 3900 }, wine60: { name: 'Бочка вина 60 л', icon: barrelIcon(true), price: 7600 } };
+  winebottle: { name: 'Бутылка красного вина 0,75 л', icon: bottleIcon('#2f4a2a', '#8a1f4a', '#a8332b'), price: 520 }, wine30: { name: 'Бочка красного вина 30 л', icon: barrelIcon(false), price: 3900 }, wine60: { name: 'Бочка красного вина 60 л', icon: barrelIcon(true), price: 7600 },
+  whitebottle: { name: 'Бутылка белого вина 0,75 л', icon: bottleIcon('#8fa84a', '#e6e08a', '#d9c27a'), price: 590 }, white30: { name: 'Бочка белого вина 30 л', icon: barrelIcon(false, '#e0dc7a'), price: 4450 }, white60: { name: 'Бочка белого вина 60 л', icon: barrelIcon(true, '#e0dc7a'), price: 8700 },
+  goldgrape: { name: 'Золотой виноград', icon: grapeIcon('#f2b21c', '#fff3b0'), price: 1230 },
+  goldbottle: { name: 'Бутылка золотого вина 0,75 л', icon: bottleIcon('#b8860b', '#ffd23a', '#ffe680'), price: 2400 }, gold30: { name: 'Бочка золотого вина 30 л', icon: barrelIcon(false, '#ffc81a'), price: 16000 } };
 // что дают плодовые деревья и животные (для склада дома)
 export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', sheepfold: 'Шерсть', winery: 'Вино' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
@@ -350,7 +371,7 @@ export const FURN = {
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {
   workbench: [{ k: 'planks', need: [['logs', 2]], time: 60, xp: 3 }, { k: 'casket', need: [['planks', 3]], time: 240, xp: 12 }],
-  loom: [{ k: 'cloth', need: [['sheepfold', 2]], time: 180, xp: 10 }, { k: 'plaid', need: [['cloth', 3]], time: 420, xp: 28 }],
+  loom: [{ k: 'cloth', need: [['sheepfold', 3]], time: 180, xp: 10 }, { k: 'plaid', need: [['cloth', 3]], time: 420, xp: 28 }],
   easel: [{ k: 'still', need: [['planks', 1], ['apple', 2]], time: 300, xp: 15 }, { k: 'landscape', need: [['planks', 1], ['cloth', 1]], time: 480, xp: 26 }],
 };
 export const FIRE_TIME = 10 * 60, FIRE_MAX = 30 * 60; // одно полено горит 10 минут, подкинуть можно до получаса

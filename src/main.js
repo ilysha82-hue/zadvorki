@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { animals, cropKey, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -231,7 +231,13 @@ function syncDecor() {
 
 // ---------- значки над поспевшим ----------
 const bubbleMats = new Map();
+// значок-картинка (SVG) дорисовывается поверх пузыря, когда загрузится
+function svgOn(mat, svg) {
+  const im = new Image(); im.onload = () => { const c = mat.map.image.getContext('2d'); c.drawImage(im, 30, 26, 68, 68); mat.map.needsUpdate = true; };
+  im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="68" height="68" '));
+}
 function bubbleMat(icon, ring) {
+  if (icon[0] === '<') { const key = icon + ring; if (!bubbleMats.has(key)) { const m = bubbleMat('', ring).clone(); m.map = canvasTex(128, 148, c => c.drawImage(bubbleMat('', ring).map.image, 0, 0)); bubbleMats.set(key, m); svgOn(m, icon); } return bubbleMats.get(key); }
   const key = icon + ring;
   if (!bubbleMats.has(key)) bubbleMats.set(key, new THREE.SpriteMaterial({ depthWrite: false, map: canvasTex(128, 148, c => {
     c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(64, 140, 22, 6, 0, 0, 7); c.fill();
@@ -289,7 +295,7 @@ function syncBubbles() {
       if (!d.bed && !d.prod) continue;
       if (moving && moving.pi === i && moving.id === it.id) continue;
       const pr = progress(i, it); let icon = null, ring, small = false;
-      if (pr >= 1 && (mine || canHelp)) { icon = d.bed ? CROPS[it.crop.k].icon : d.prod.icon; ring = mine ? '#5ea65a' : '#4a8ad0'; }
+      if (pr >= 1 && (mine || canHelp)) { icon = d.bed ? goodsInfo(cropKey(it)).icon : d.prod.icon; ring = mine ? '#5ea65a' : '#4a8ad0'; }
       else if (mine && pr < 0 && d.prod?.need) { icon = CROPS[d.prod.need.k].icon; ring = '#d49a2a'; small = true; } // винодельня ждёт винограда
       if (!icon) continue;
       const key = i + ':' + it.id; seen.add(key);
@@ -749,11 +755,11 @@ function finishJob() {
   if (j.kind === 'wine') {
     const r = act.wineTake(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater(wp, `${r.got.map(([k, n]) => `${RES[k].icon.startsWith('<') ? '🛢️' : RES[k].icon} ×${n}`).join(' ')} 🏠 <small>+${r.xp} ⭐</small>`, ''); syncAll();
+    UI.floater(wp, `${r.got.map(([k, n]) => `${RES[k].icon} ×${n}`).join(' ')} 🏠 <small>+${r.xp} ⭐</small>`, ''); syncAll();
   } else if (j.kind === 'harvest') {
     const r = act.harvest(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
-    UI.floater(wp, r.store ? `${r.icon} +1 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${money(r.coins)} <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
+    UI.floater(wp, r.store ? `${r.icon} +${r.n || 1} 🏠 <small>+${r.xp} ⭐</small>` : `${r.icon} +${money(r.coins)} <small>+${r.xp} ⭐</small>`, r.store ? '' : 'help');
   } else if (j.kind === 'sit') {
     if (!sitDown(H, j.pi, j.id, j.pose)) UI.toast('Все места заняты', 'bad');
   } else if (j.kind === 'plant') {
@@ -871,12 +877,18 @@ let FEED = null; // какой пруд сейчас кормят (ключ уч
 function syncChickens() {
   const seen = new Set();
   S.plots.forEach((p, i) => views[i] && p.items.forEach(it => {
-    if ((it.type !== 'coop' && it.type !== 'sheepfold' && it.type !== 'pond') || (moving && moving.id === it.id)) return;
+    if ((!animals(it) && it.type !== 'pond') || (moving && moving.id === it.id)) return;
     const key = i + ':' + it.id; seen.add(key);
     const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
     let h = hens.get(key);
     if (!h && it.type === 'pond') { h = ['#f4f0e6', '#8a6a4a', '#f4f0e6'].map((col, j) => { const o = M.duck(col), a = j * 2.1; o.position.set(c.x + Math.cos(a) * .5, .02, c.z + Math.sin(a) * .5); scene.add(o); return { o, tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, r: .15, v: .3, duck: true, key }; }); hens.set(key, h); } // утки в пруду
-    if (!h) { const sh = it.type === 'sheepfold'; h = (sh ? [0, 1] : ['#f8f4ea', '#c8763a', '#f8f4ea']).map(col => { const o = sh ? M.sheep() : M.chicken(col); o.position.set(c.x, 0, c.z + 1.6); scene.add(o); return { o, tx: c.x, tz: c.z + 1.6, wait: Math.random() * 3, r: sh ? 1.5 : 1.2, v: sh ? .45 : .7 }; }); hens.set(key, h); } // куры у курятника, овцы у овчарни
+    if (!h) hens.set(key, h = []);
+    const n = animals(it); // куры, овцы, кролики: столько, сколько куплено
+    while (n && h.length > n) scene.remove(h.pop().o);
+    while (h.length < n) {
+      const j = h.length, o = it.type === 'sheepfold' ? M.sheep() : it.type === 'rabbits' ? M.bunny(['#f4f0e8', '#b8a890', '#8a7a68'][j % 3]) : M.chicken(j % 3 === 1 ? '#c8763a' : '#f8f4ea'), sh = it.type === 'sheepfold', a = j * 2.1;
+      o.position.set(c.x + Math.cos(a) * 1.5, 0, c.z + Math.sin(a) * 1.5); scene.add(o); h.push({ o, tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, r: sh ? 1.5 : 1.2, v: sh ? .45 : .7, hop: it.type === 'rabbits' });
+    }
     h.forEach(x => x.c = c);
   }));
   for (const [k, h] of hens) if (!seen.has(k)) { h.forEach(x => scene.remove(x.o)); hens.delete(k); }
@@ -893,7 +905,7 @@ function animHens(dt, t) {
       else if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = .2 + Math.random() * .6; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 2 + Math.random() * 4; }
       P.y = .02 + Math.sin(t * 2.4 + x.tx * 7) * .012; x.o.rotation.x = FEED === x.key && d < .1 ? Math.max(0, Math.sin(t * 6 + x.tx)) * .5 : 0; continue;
     }
-    if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v); P.z += dz / d * Math.min(d, dt * x.v); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = Math.abs(Math.sin(t * 14)) * .03; }
+    if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v); P.z += dz / d * Math.min(d, dt * x.v); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = x.hop ? Math.abs(Math.sin(t * 9)) * .12 : Math.abs(Math.sin(t * 14)) * .03; }
     else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = x.r + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 1 + Math.random() * 3; } }
   }
 }
