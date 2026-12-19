@@ -130,9 +130,9 @@ export class Kit {
     g.setAttribute('normal', new THREE.Float32BufferAttribute([0, .9, .4, 0, .9, .4, 0, .9, .4, 0, .9, .4, 0, .9, .4, 0, .9, .4], 3)); return this.put(g, color, x, y, z, rx, ry, rz);
   }
   // вставить готовую разноцветную сборку другого Kit со сдвигом и поворотом
-  addKit(other, x = 0, y = 0, z = 0, ry = 0) {
+  addKit(other, x = 0, y = 0, z = 0, ry = 0, rx = 0) {
     if (!other.parts.length) return this;
-    const g = other.geo(); g.applyMatrix4(m4.compose(v.set(x + this.off[0], y + this.off[1], z + this.off[2]), q.setFromEuler(eu.set(0, ry, 0)), sc.set(1, 1, 1)));
+    const g = other.geo(); g.applyMatrix4(m4.compose(v.set(x + this.off[0], y + this.off[1], z + this.off[2]), q.setFromEuler(eu.set(rx, ry, 0)), sc.set(1, 1, 1)));
     this.parts.push(g); return this;
   }
   // брус между двумя точками

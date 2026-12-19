@@ -4,8 +4,8 @@ import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR } from './layout.js';
 import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
-import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
-import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
+import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo } from './state.js';
+import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
 // заменить содержимое, только если оно изменилось: иначе клик, попавший на перерисовку, теряется
@@ -241,10 +241,12 @@ let htry = null; // {pi, h: {ключ: значение}} — примеряем
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
 export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); }
 // кнопка «Выйти» поверх экрана, пока герой дома
-export function inside(on) {
+export function inside(on, floor) {
   let b = $('#leave');
   if (!b) { b = document.createElement('button'); b.id = 'leave'; b.onclick = () => A.leave(); document.body.appendChild(b); }
   b.textContent = '🚪 ' + t('Выйти'); b.classList.toggle('hide', !on);
+  let f = $('#floor'); if (!f) { f = document.createElement('button'); f.id = 'floor'; f.onclick = () => A.goFloor(); document.body.appendChild(f); }
+  f.textContent = floor || ''; f.classList.toggle('hide', !on || !floor);
 }
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); }
@@ -284,9 +286,9 @@ function render() {
     if (it.job) {
       const rc = CRAFT[it.type][it.job.r], g = goodsInfo(rc.k);
       h += pr >= 1 ? `<div class="state okk">${t('Готово: {}', t(g.name))}</div><button data-a="ctake" class="ok">${g.icon} ${t('Забрать в дом')} · ≈ ${coin(RES[rc.k].price)}</button>`
-        : `<div class="state">${g.icon} ${t('{}: готово через {}', t(g.name), fmt(Math.max(0, rc.time * (1 - pr))))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
+        : `<div class="state">${g.icon} ${t('{}: готово через {}', t(g.name), fmt(Math.max(0, craftTime(rc) * (1 - pr))))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
     }
-    h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(rc.time)} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
+    h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(craftTime(rc))} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
   }
   else if (kind === 'wine') { // винодельня: заказ вина, очередь, готовое
     const w = wineInfo(it), grapes = haveGoods('grape'), cnt = {}; w.rest.forEach(k => cnt[k] = (cnt[k] || 0) + 1);
@@ -346,9 +348,9 @@ function render() {
       if (p.items.some(o => o.type === 'shed')) h += `<div class="row"><button data-a="all">🧺 ${t('Собрать всё поспевшее')}</button></div>`;
     }
   } else if (kind === 'house') {
-    const real = p.house, hs = htry && htry.pi === pi ? { ...real, ...htry.h } : real, L = real.level || 1, nx = HOUSE_LEVELS[L], town = isTown(pi), tab = town ? 'look' : htab;
+    const real = p.house, hs = htry && htry.pi === pi ? { ...real, ...htry.h } : real, L = real.level || 1, nx = HOUSE_LEVELS[L], town = isTown(pi), tab = town && htab === 'inv' ? 'look' : htab;
     h += `<h2>${t(HOUSE_LEVELS[L - 1].name)}</h2>`;
-    if (!town) h += `<div class="ptabs"><button data-a="htab" data-v="inv" class="${tab === 'inv' ? 'on' : ''}">📦 ${t('Инвентарь')}</button><button data-a="htab" data-v="look" class="${tab === 'look' ? 'on' : ''}">🎨 ${t('Внешний вид')}</button></div>`;
+    h += `<div class="ptabs">${[['inv', '📦', 'Инвентарь'], ['look', '🎨', 'Внешний вид'], ['up', '🔨', 'Улучшения']].filter(x => !town || x[0] !== 'inv').map(([k, ic, n]) => `<button data-a="htab" data-v="${k}" class="${tab === k ? 'on' : ''}">${ic} ${t(n)}</button>`).join('')}</div>`;
     if (!town && isMine(pi)) h += `<div class="row"><button data-a="enter" class="ok">🚪 ${t('Войти в дом')}</button></div>`;
     if (tab === 'inv') {
       const total = storeTotal(), bn = bagCount();
@@ -356,12 +358,23 @@ function render() {
       h += `<div class="row">${total ? `<button data-a="sellstore">🏠 ${t('Продать всё')} · +${coin(total)}</button>` : ''}${bn ? `<button data-a="unload">🎒 → 🏠 ${t('всё')}</button>` : ''}</div>`;
       return show(h);
     }
+    if (tab === 'up') { // сначала показать на доме, платим по OK
+      const up = htry?.up, lock = nx && !town && level().lvl < nx.lvl;
+      h += '<div class="list">';
+      if (nx) h += `<div class="line hup ${up === 'level' ? 'worn' : ''} ${lock ? 'lock' : ''}"><span class="li">🏠</span><div><b>${t(nx.name)}</b><div class="ab">📈 +${Math.round(nx.bonus * 100)}%${L === 2 ? ` · 🪜 ${t('второй этаж')}` : ''}</div></div><button data-a="hup" data-v="level" ${lock ? 'disabled' : ''}>${lock ? t('🔒 {} ур.', nx.lvl) : town ? t('Показать') : coin(nx.price)}</button></div>`;
+      for (const [k, E] of Object.entries(HOUSE_EXT)) {
+        const has = real.ext?.[k], no = E.need && L < E.need ? t('Двухэтажный дом') : E.flat && real.roof !== 'flat' ? t('Прямая крыша') : '';
+        h += `<div class="line hup ${up === k ? 'worn' : ''} ${no ? 'lock' : ''}"><span class="li">${E.icon}</span><div><b>${t(E.name)}</b><div class="ab">${E.uyut ? `🌸 +${E.uyut}` : t(E.text)}</div></div>${no ? `<span class="ab">🔒 ${no}</span>` : has ? '<span class="ab">✔</span>' : `<button data-a="hup" data-v="${k}">${town ? t('Показать') : coin(E.price)}</button>`}</div>`;
+      }
+      h += '</div>';
+      if (up) { const cost = town ? 0 : up === 'level' ? nx.price : HOUSE_EXT[up].price; h += `<div class="try sticky"><div class="row"><button data-a="hupok" class="ok" ${S.coins < cost ? 'disabled' : ''}>OK · ${cost ? coin(cost) : t('бесплатно')}</button><button data-a="paintcancel">${t('Отмена')}</button></div></div>`; }
+      return show(h);
+    }
     h += `<div class="ab">🎨 ${coin(PAINT_COST)}${HOUSE_LEVELS[L - 1].bonus ? ' · 📈 +' + HOUSE_LEVELS[L - 1].bonus * 100 + '%' : ''}</div>`;
     h += `<h3>${t('Крыша')}</h3><div class="opts">${ROOF_TYPES.map(([k, n]) => `<button data-a="paint" data-k="roof" data-v="${k}" class="${hs.roof === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
     for (const [k, n, list] of [['roofColor', 'Цвет крыши', ROOF_COLORS], ['wall', 'Стены', WALL_COLORS], ['door', 'Дверь', DOOR_COLORS], ['shutters', 'Ставни', SHUTTER_COLORS]])
       h += `<h3>${t(n)}</h3><div class="sw">${list.map(c => `<button data-a="paint" data-k="${k}" data-v="${c}" style="background:${c}" class="${hs[k] === c ? 'on' : ''}"></button>`).join('')}</div>`;
     if (htry && htry.pi === pi) { const n = Object.keys(htry.h).length, cost = town ? 0 : n * PAINT_COST; h += `<div class="try sticky"><div class="row"><button data-a="paintok" class="ok" ${S.coins < cost ? 'disabled' : ''}>OK · ${cost ? coin(cost) : t('бесплатно')}</button><button data-a="paintcancel">${t('Отмена')}</button></div></div>`; }
-    if (nx) h += `<h3>${t('Расширить: {}', t(nx.name))}</h3><div class="ab">${t('Доход участка')} +${nx.bonus * 100}%</div><button data-a="upgrade" ${level().lvl < nx.lvl || S.coins < nx.price ? 'disabled' : ''}>${level().lvl < nx.lvl ? t('🔒 с {} уровня', nx.lvl) : t('Расширить за') + ' ' + coin(nx.price)}</button>`;
   } else if (kind === 'seed') {
     const L = level().lvl;
     h += `<h2>${t('{}: что посадить?', t(def(it).name))}</h2><div class="list">`;
@@ -431,7 +444,7 @@ function onPanel(e) {
   if (a === 'imove') { const r = act.invMove(isel.b, isel.i, iother, -1); if (!r) isel = null; return err(r); }
   if (a === 'unload') { const n = bagCount(), r = act.unload(); if (!r) toast(t('Выложено в дом: {}', n)); return err(r); }
   if (a === 'sellstore') { const r = act.sellStore(); if (r && r.coins != null) toast(t('Продано') + ` · +${coin(r.coins)}`); return err(r); }
-  if (a === 'htab') { htab = v; return render(); }
+  if (a === 'htab') { dropTry(); htab = v; return render(); }
   if (a === 'load') return err(act.load(pi, id));
   if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
@@ -470,7 +483,7 @@ function onPanel(e) {
   if (a === 'fencecancel') { dropTry(); return render(); }
   if (a === 'placehouse') { close(); return A.startPlace('house'); }
   if (a === 'paint') { // сначала примерка, платим по OK
-    const k = b.dataset.k; if (!htry || htry.pi !== pi) { dropTry(); htry = { pi, h: {} }; }
+    const k = b.dataset.k; if (!htry || htry.pi !== pi || htry.up) { dropTry(); htry = { pi, h: {} }; }
     if (S.plots[pi].house[k] === v) delete htry.h[k]; else htry.h[k] = v;
     if (!Object.keys(htry.h).length) { dropTry(); return render(); }
     A.previewHouse(pi, { ...htry.h }); return render();
@@ -482,7 +495,15 @@ function onPanel(e) {
     for (const [k, val] of ch) { const r = act.paint(pi, k, val); if (r) { err(r); break; } }
     A.previewHouse(pi, null); htry = null; toast(t('Дом перекрашен')); return render();
   }
-  if (a === 'upgrade') { const r = act.upgradeHouse(pi); if (!r) toast('🏠 Дом расширен!', 'big'); return err(r); }
+  if (a === 'hup') { // примерка улучшения
+    const real = S.plots[pi].house; if (htry?.up === v) { dropTry(); return render(); }
+    dropTry(); htry = { pi, up: v, h: v === 'level' ? { level: (real.level || 1) + 1 } : { ext: { ...real.ext, [v]: 1 } } };
+    A.previewHouse(pi, { ...htry.h }); return render();
+  }
+  if (a === 'hupok') {
+    const up = htry?.up; if (!up) return; dropTry(); const r = up === 'level' ? act.upgradeHouse(pi) : act.houseExt(pi, up); if (r) { render(); return err(r); }
+    toast(up === 'level' ? '🏠 Дом расширен!' : `${HOUSE_EXT[up].icon} ${t(HOUSE_EXT[up].name)}`, 'big'); return render();
+  }
   if (a === 'seed') return open('seed', pi, id);
   if (a === 'plant') { close(); A.setSeed(v); return A.plant(pi, id, v); }
   if (a === 'slot') { wslot = v; return render(); }

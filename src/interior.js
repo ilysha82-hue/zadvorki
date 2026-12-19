@@ -9,7 +9,8 @@ import { FURN } from './data.js';
 export const RX = 0, RZ = -1000;
 
 // ---------- стены, пол, окна ----------
-export function buildShell(W, D, look = {}) {
+// stairs — есть лестница на другой этаж (ниша справа у передней стены), up — это второй этаж
+export function buildShell(W, D, look = {}, { stairs = false, up = false } = {}) {
   const k = new Kit(.04), win = new Kit(0);
   const obs = []; // стены в мировых координатах [x0, z0, x1, z1]
   const block = (x, z, w, d) => obs.push([RX + x - w / 2, RZ + z - d / 2, RX + x + w / 2, RZ + z + d / 2]);
@@ -20,14 +21,16 @@ export function buildShell(W, D, look = {}) {
     while (x < x1) { const l = 1.4 + ((i * 7 + Math.round(x * 3)) % 4) * .3, a = Math.max(x, x0), b = Math.min(x + l, x1); if (b > a) k.box(b - a - .01, .06, .31, ['#c08a52', '#b47e48', '#c99660', '#ad7a46'][(i + Math.round(x)) & 3], (a + b) / 2, .03, z, 0, 0, 0, 0); x += l; }
   }
   const wall = (x, z, w, d, h = H) => k.box(w, h, d, WALL, x, h / 2, z, 0, 0, 0, .02);
-  wall(0, z0 - .1, W + .4, .2); wall(x0 - .1, 0, .2, D); wall(x1 + .1, 0, .2, D);
+  wall(0, z0 - .1, W + .4, .2); wall(x0 - .1, 0, .2, D); const SZ = stairs ? 3.4 : 0, wz = D - SZ; wall(x1 + .1, z0 + wz / 2, .2, wz);
   const dw = 1.4, lw = -dw / 2 - x0 + .2; // дверь посередине передней (низкой) стены
   wall(x0 - .2 + lw / 2, z1 + .1, lw, .2, .7); wall(x1 + .2 - lw / 2, z1 + .1, lw, .2, .7);
-  block(0, z0 - .1, W + .4, .4); block(x0 - .1, 0, .4, D); block(x1 + .1, 0, .4, D);
+  block(0, z0 - .1, W + .4, .4); block(x0 - .1, 0, .4, D); if (stairs) block(x1 + 1.05, -.7, 2.3, D - 1.4); else block(x1 + .1, 0, .4, D);
+  if (up) { wall(0, z1 + .1, dw + .3, .2, .7); block(0, z1 + .1, dw + .4, .4); }
+  if (stairs) stairwell(k, wall, block, x1, z1, H, up);
   block(x0 - .2 + lw / 2, z1 + .1, lw, .4); block(x1 + .2 - lw / 2, z1 + .1, lw, .4);
-  for (const [x, z, w, d] of [[0, z0 + .02, W, .04], [x0 + .02, 0, .04, D], [x1 - .02, 0, .04, D]]) { k.box(w, .9, d, '#a8763f', x, .45, z, 0, 0, 0, 0); k.box(w + .02, .06, d + .04, '#8a5d31', x, .92, z, 0, 0, 0, 0); k.box(w, .12, d + .02, '#fbf6ea', x, H - .06, z, 0, 0, 0, 0); }
-  k.box(1.3, .03, .7, '#7a4a8a', 0, .07, z1 - .45, 0, 0, 0, .02); // коврик у двери
-  for (const s of [-1, 1]) k.box(.14, .9, .26, '#8a5d31', s * (dw / 2 + .07), .45, z1 + .1, 0, 0, 0, .02);
+  for (const [x, z, w, d] of [[0, z0 + .02, W, .04], [x0 + .02, 0, .04, D], [x1 - .02, z0 + wz / 2, .04, wz]]) { k.box(w, .9, d, '#a8763f', x, .45, z, 0, 0, 0, 0); k.box(w + .02, .06, d + .04, '#8a5d31', x, .92, z, 0, 0, 0, 0); k.box(w, .12, d + .02, '#fbf6ea', x, H - .06, z, 0, 0, 0, 0); }
+  if (!up) k.box(1.3, .03, .7, '#7a4a8a', 0, .07, z1 - .45, 0, 0, 0, .02); // коврик у двери
+  if (!up) for (const s of [-1, 1]) k.box(.14, .9, .26, '#8a5d31', s * (dw / 2 + .07), .45, z1 + .1, 0, 0, 0, .02);
   // окна в задней стене с занавесками и цветами
   const nWin = Math.round(W / 4.5);
   for (let i = 0; i < nWin; i++) {
@@ -40,6 +43,7 @@ export function buildShell(W, D, look = {}) {
     if (i % 2 === 0) { k.cyl(.12, .1, .2, '#c0603a', x - .45, 1.31, z0 + .14, 0, 0, 0, 8); k.ball(.15, '#4f8f37', x - .45, 1.5, z0 + .14, 1, 1, 1, 6); }
   }
   for (const sx of [-1, 1]) for (const zz of [-D / 4, D / 4]) {
+    if (stairs && sx > 0 && zz > 0) continue;
     const x = sx * (W / 2) - sx * .01;
     win.box(.04, 1.1, 1.1, '#cfe9f5', x, 1.85, zz, 0, 0, 0, 0);
     for (const [h, d, dy, dz] of [[.1, 1.3, .6, 0], [.1, 1.3, -.6, 0], [1.3, .1, 0, -.6], [1.3, .1, 0, .6], [1.1, .06, 0, 0]]) k.box(.1, h, d, '#fbf6ea', x - sx * .03, 1.85 + dy, zz + dz, 0, 0, 0, .01);
@@ -55,10 +59,26 @@ export function buildShell(W, D, look = {}) {
   const light = new THREE.PointLight('#fff0d0', 10, 18, 1.4); light.position.set(0, 4, 0); g.add(light);
   return {
     group: g, W, D, obs,
+    stairs: stairs ? { x: RX + x1 + 1, z: RZ + z1 - .7 } : null, up,
     door: { x: RX, z: RZ + z1 - .7 },          // где появиться, войдя
     doorOut: { x: RX, z: RZ + z1 + .6 },        // дойти сюда — выйти
-    bounds: [RX + x0, RZ + z0, RX + x1, RZ + z1 + 1.2],
+    bounds: [RX + x0, RZ + z0, RX + x1 + (stairs ? 2 : 0), RZ + z1 + 1.2],
   };
+}
+// ниша с лестницей: внизу ступени вверх, наверху — проём вниз с перилами
+function stairwell(k, wall, block, x1, z1, H, up) {
+  const cx = x1 + 1, w = 1.6;
+  k.box(1.9, .06, 1.5, '#a9763f', cx, .03, z1 - .7, 0, 0, 0, 0);
+  wall(x1 + 1.9, z1 - 1.7, .2, 3.6); wall(cx, z1 - 3.5, 2, .2); wall(cx, z1 + .1, 2, .2, .7);
+  block(x1 + 1.95, z1 - 1.7, .4, 3.8); block(cx, z1 + .1, 2.2, .4);
+  k.box(.14, .8, 2, '#8a5d31', x1 + .1, .4, z1 - 2.4, 0, 0, 0, .02); k.box(.2, .08, 2.06, '#6b4327', x1 + .1, .84, z1 - 2.4, 0, 0, 0, .02); // перила к комнате
+  k.box(.18, 1.1, .18, '#6b4327', x1 + .1, .55, z1 - 1.4, 0, 0, 0, .02); k.ball(.12, '#8a5d31', x1 + .1, 1.16, z1 - 1.4, 1, 1, 1, 10);
+  for (let i = 0; i < 8; i++) {
+    const z = z1 - 1.52 - i * .25;
+    if (up) k.box(w - i * .04, .02, .22, ['#b9854c', '#a8763f', '#916535', '#78532b', '#5f4122', '#463019', '#2f2011', '#1c130a'][i], cx, .05, z, 0, 0, 0, 0);
+    else { const h = (i + 1) * .27; k.box(w, h, .25, '#e9dfcc', cx, h / 2, z, 0, 0, 0, 0); k.box(w + .02, .05, .29, i % 2 ? '#b47e48' : '#c08a52', cx, h + .02, z + .02, 0, 0, 0, .01); }
+  }
+  if (up) k.box(w + .1, .015, 2.05, '#1c130a', cx, .035, z1 - 2.42, 0, 0, 0, 0);
 }
 // клетка комнаты → мировые координаты центра предмета
 export function furnPos(W, D, it, w, d) { return { x: RX - W / 2 + it.x + w / 2, z: RZ - D / 2 + it.z + d / 2 }; }

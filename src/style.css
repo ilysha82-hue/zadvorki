@@ -285,3 +285,7 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 .skill .li { font-size: 26px; width: 34px; text-align: center; } .skill > div { flex: 1; } .skill em { font: 900 20px 'Nunito Variable', sans-serif; color: #b87a1a; min-width: 26px; text-align: right; }
 body.pit #map { display: none; }
 .fl .gi { width: 1.5em; height: 1.5em; }
+#floor { position: fixed; left: calc(50% + 78px); bottom: 100px; z-index: 30; color: #4a3524; opacity: 1; padding: 10px 14px; font-size: 16px; font-weight: 800; background: #fffaf0; border: 3px solid var(--line); border-radius: 14px; }
+#floor.hide, #leave.hide + #floor { display: none; }
+.hup button { min-width: 64px; }
+#panel .ptabs button { padding: 8px 3px; font-size: 13px; }

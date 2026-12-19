@@ -168,7 +168,7 @@ export const FENCES = {
   iron:   { name: 'Кованая ограда', price: 900 },
 };
 
-export const ROOF_TYPES = [['gable', 'Двускатная'], ['hip', 'Вальмовая']];
+export const ROOF_TYPES = [['gable', 'Двускатная'], ['hip', 'Вальмовая'], ['flat', 'Прямая']];
 export const ROOF_COLORS = ['#4d8ac9', '#7f7b2f', '#d4432f', '#28418d', '#8d4f2f', '#3d7f5b', '#6d6f78'];
 export const WALL_COLORS = ['#f2e4c6', '#faf4ea', '#ecd0a8', '#dfe7ea', '#f4d9d2', '#e3ecd5'];
 export const DOOR_COLORS = ['#2f5f8f', '#4e7a3a', '#a8332b', '#6b4a33', '#2b4a3f', '#d49a2a'];
@@ -177,8 +177,18 @@ export const PAINT_COST = 20;
 export const HOUSE_LEVELS = [
   { name: 'Домик', bonus: 0 },
   { name: 'Дом с мансардой', price: 1500, lvl: 4, bonus: .1 },
-  { name: 'Двухэтажный дом', price: 4000, lvl: 8, bonus: .25 },
+  { name: 'Двухэтажный дом', price: 3000, lvl: 6, bonus: .25 },
 ];
+// пристройки к дому: need — с какого уровня дома, flat — только на прямой крыше; uyut — уют участка
+export const HOUSE_EXT = {
+  balcony:  { name: 'Балкон', icon: '🌇', price: 900, need: 3, uyut: 8 },
+  balcony2: { name: 'Боковой балкон', icon: '🪴', price: 700, need: 3, uyut: 6 },
+  terrace:  { name: 'Терраса на крыше', icon: '⛱️', price: 1400, flat: true, uyut: 12 },
+  cellar:   { name: 'Погреб', icon: '🧺', price: 800, text: 'Склад дома +10 ячеек' },
+  rain:     { name: 'Дождевая бочка', icon: '💧', price: 600, text: 'Грядки растут на 10% быстрее' },
+  solar:    { name: 'Солнечные панели', icon: '☀️', price: 2000, text: 'Станки в доме на 25% быстрее' },
+};
+export const CELLAR_SLOTS = 10;
 export const UYUT_CAP = 50; // уют даёт не больше +50% к доходу
 
 export const xpNeed = l => Math.round(22 * Math.pow(l, 1.55));

@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { homeSize, homeFits, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -612,19 +612,32 @@ function enterHouse(pi) {
   const p = S.plots[pi], it = p.items.find(x => x.type === 'house'); if (!it) return;
   standUp(H); H.queue.length = 0; H.job = null; H.path = [];
   if (!S.home?.items) act.homeInit(); // первый раз — стартовая обстановка
-  const [W, D] = homeSize(), room = ROOM.buildShell(W, D, p.house || {}), furn = new THREE.Group();
-  scene.add(room.group, furn);
-  IN = { pi, room, furn, objs: new Map(), back: { x: hero.root.position.x, z: hero.root.position.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist } };
+  IN = { pi, ...shellFor(pi, 0), back: { x: hero.root.position.x, z: hero.root.position.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist } };
   syncHome();
-  hero.root.position.set(room.door.x, 0, room.door.z); turn(hero.root, Math.PI, 1);
-  view.tx = cur.tx = ROOM.RX; view.tz = cur.tz = ROOM.RZ + .5; view.dist = cur.dist = Math.min(30, room.W * 2.05);
-  UI.close(); UI.inside(true); UI.toast('🏠 ' + tr('Вы дома'));
+  hero.root.position.set(IN.room.door.x, 0, IN.room.door.z); turn(hero.root, Math.PI, 1);
+  view.tx = cur.tx = ROOM.RX + (IN.room.stairs ? 1 : 0); view.tz = cur.tz = ROOM.RZ + .5; view.dist = cur.dist = Math.min(34, (IN.room.W + (IN.room.stairs ? 2 : 0)) * 1.9);
+  UI.close(); UI.inside(true, floorBtn()); UI.toast('🏠 ' + tr('Вы дома'));
 }
+function shellFor(pi, floor) {
+  const [W, D] = homeSize(), room = ROOM.buildShell(W, D, S.plots[pi].house || {}, { stairs: homeFloors() > 1, up: floor > 0 }), furn = new THREE.Group();
+  scene.add(room.group, furn); return { room, furn, objs: new Map(), floor };
+}
+const dropShell = () => { scene.remove(IN.room.group, IN.furn); IN.room.group.traverse(o => o.geometry?.dispose()); };
+// подняться на второй этаж или спуститься
+function setFloor(n) {
+  if (!IN || n === IN.floor || n >= homeFloors()) return;
+  standUp(H); H.queue.length = 0; H.job = null; H.path = []; if (build) setBuild(false); UI.close();
+  dropShell(); Object.assign(IN, shellFor(IN.pi, n)); syncHome();
+  const s = IN.room.stairs; hero.root.position.set(s.x, 0, s.z); hero.root.rotation.y = -Math.PI / 2; view.tx = s.x - 4; UI.inside(true, floorBtn());
+}
+const floorBtn = () => homeFloors() > 1 ? (IN.floor ? '⬇️ 1' : '⬆️ 2') : null;
+function goFloor() { if (!IN?.room.stairs) return; const p = NAV.findPath(hero.root.position, IN.room.stairs); walkTo(p || []); H.exit = 'floor'; }
 // мебель из S.home: модели по местам, сетка ходьбы — стены и мебель (кроме ковров)
 function syncHome() {
   if (!IN) return;
   const { W, D } = IN.room, seen = new Set(), obs = [...IN.room.obs];
   for (const it of S.home?.items || []) {
+    if ((it.f || 0) !== IN.floor) continue; // стоит на другом этаже
     const [w, d] = ffp(it.type, it.r), p = ROOM.furnPos(W, D, it, w, d);
     if (!FURN[it.type].flat) obs.push([p.x - w / 2 + .12, p.z - d / 2 + .12, p.x + w / 2 - .12, p.z + d / 2 - .12]);
     if (PL?.home && PL.moving === it.id) continue; // переставляем — виден только призрак
@@ -696,7 +709,7 @@ function leaveHouse() {
   if (!IN) return;
   standUp(H);
   if (build) setBuild(false);
-  scene.remove(IN.room.group, IN.furn); IN.room.group.traverse(o => o.geometry?.dispose());
+  dropShell();
   hero.root.position.set(IN.back.x, 0, IN.back.z); H.path = []; H.queue.length = 0; H.job = null;
   Object.assign(view, IN.view); Object.assign(cur, IN.view);
   IN = null; UI.inside(false); chunksTick();
@@ -766,6 +779,7 @@ function heroTick(dt, t) {
     return;
   }
   if (stepWalker(H, dt, 4)) return;
+  if (H.exit === 'floor') { H.exit = false; return IN && setFloor(1 - IN.floor); }
   if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
   if (H.job?.kind === 'fish') return cast(H.job);
@@ -955,7 +969,7 @@ function updateGhost(hit) {
     const { W, D } = IN.room, [w, d] = ffp(PL.type, PL.r);
     const cx = Math.floor(hit.x - (ROOM.RX - W / 2)), cz = Math.floor(hit.z - (ROOM.RZ - D / 2));
     const x = Math.min(W - w, Math.max(0, cx - Math.floor((w - 1) / 2))), z = Math.min(D - d, Math.max(0, cz - Math.floor((d - 1) / 2)));
-    const ok = homeFits(S.home?.items || [], { type: PL.type, x, z, r: PL.r }, PL.moving) && (PL.moving != null || S.coins >= FURN[PL.type].price);
+    const ok = homeFits(S.home?.items || [], { type: PL.type, x, z, r: PL.r, f: IN.floor }, PL.moving) && (PL.moving != null || S.coins >= FURN[PL.type].price);
     const p = ROOM.furnPos(W, D, { x, z }, w, d); ghost.position.set(p.x, .02, p.z); ghost.rotation.y = PL.r * Math.PI / 2; ghost.visible = true;
     ghostMat.emissive.set(ok ? '#1f6a12' : '#8a1a10'); footMat.color.set(ok ? '#5bd35b' : '#e0503a');
     ghostAt = { home: true, x, z, ok }; return;
@@ -976,7 +990,7 @@ function commitPlace() {
   if (PL.home) {
     const { x, z, ok } = ghostAt;
     if (!ok) { UI.toast('Сюда не помещается', 'bad'); return false; }
-    const r = PL.moving != null ? act.furnMove(PL.moving, x, z, PL.r) : act.furnBuy(PL.type, x, z, PL.r);
+    const r = PL.moving != null ? act.furnMove(PL.moving, x, z, PL.r) : act.furnBuy(PL.type, x, z, PL.r, IN.floor);
     if (r) { UI.toast(r, 'bad'); return false; }
     if (PL.moving == null) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(FURN[PL.type].price)}`, 'plant');
     cancelPlace(); return true;
@@ -1151,7 +1165,8 @@ function onClick(e) {
     const f = pickFurn(); if (f != null && homeUse(f)) return;
     const g = groundHit(); if (!g) return;
     const d = IN.room.doorOut;
-    if (Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
+    const st = IN.room.stairs; if (st && Math.abs(g.x - st.x) < 1.2 && g.z > st.z - 3 && g.z < st.z + 1.2) return goFloor(); // лестница
+    if (!IN.floor && Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
     const path = NAV.findPath(hero.root.position, g); if (path) { walkTo(path); clickMark(scene, g.x, g.z); } else UI.toast('Туда не пройти', 'bad');
     return;
   }
@@ -1266,7 +1281,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
 function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river || P.side) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
-const clampView = () => { if (MN) { view.tx = Math.min(PX + PITW, Math.max(PX - PITW, view.tx)); view.tz = Math.min(PZ + PITH, Math.max(PZ - PITH, view.tz)); view.pitch = PITCH; view.dist = Math.min(32, Math.max(ZMIN, view.dist)); return; } if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(30, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
+const clampView = () => { if (MN) { view.tx = Math.min(PX + PITW, Math.max(PX - PITW, view.tx)); view.tz = Math.min(PZ + PITH, Math.max(PZ - PITH, view.tz)); view.pitch = PITCH; view.dist = Math.min(32, Math.max(ZMIN, view.dist)); return; } if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(34, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
@@ -1296,7 +1311,7 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 
 // ---------- запуск ----------
 UI.init({
-  focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
+  goFloor, focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
@@ -1307,7 +1322,7 @@ UI.init({
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
   homeMove, homeRotate, inside: () => !!IN,
-  leave: () => { if (MN) { clearMarks(); const p = NAV.findPath(hero.root.position, { x: LADDER.x, z: LADDER.z + .4 }); if (!p) return leaveMine(); walkTo(p); H.exit = true; return; } if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
+  leave: () => { if (MN) { clearMarks(); const p = NAV.findPath(hero.root.position, { x: LADDER.x, z: LADDER.z + .4 }); if (!p) return leaveMine(); walkTo(p); H.exit = true; return; } if (!IN) return; if (IN.floor) return leaveHouse(); const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it) || def(it).wine && wineInfo(it).n);
@@ -1398,4 +1413,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

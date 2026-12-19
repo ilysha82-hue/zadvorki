@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -89,7 +89,7 @@ export function fixPlayer(s) {
   const price = k => RES[k]?.price || 0;
   if (s.logs) { if (Array.isArray(s.bag)) s.bag = Object.fromEntries(s.bag.filter(Boolean).map(x => [x.k, x.n])); s.bag = { ...(s.bag || {}) }; s.bag.logs = (s.bag.logs || 0) + s.logs; }
   delete s.logs; s.hits ??= {};
-  s.bag = slots(s.bag, BAG_SLOTS, price); s.store = slots(s.store, STORE_SLOTS, price);
+  s.bag = slots(s.bag, BAG_SLOTS, price); s.store = slots(s.store, Math.max(STORE_SLOTS, Math.min(STORE_SLOTS + CELLAR_SLOTS, Array.isArray(s.store) ? s.store.length : 0)), price);
   return s;
 }
 fixPlayer(S); S.chop ??= {}; S.dug ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
@@ -113,12 +113,15 @@ export const nextPlotPrice = () => plotPrice(myPlots().length);
 const dist = (a, b) => { const p = itemPos(a), q = itemPos(b); return Math.hypot(p.x - q.x, p.z - q.z); };
 const near = (i, it, key) => S.plots[i].items.filter(o => o !== it && def(o).boost?.[key] && dist(o, it) <= def(o).boost.r + .01);
 
-export function uyut(i) { return S.plots[i].items.reduce((a, it) => a + (def(it).uyut || 0), 0); }
+// пристройка дома участка работает (терраса — только пока крыша прямая); homeExt — есть хоть в одном своём доме
+export const extOn = (h, k) => !!h?.ext?.[k] && (!HOUSE_EXT[k].flat || h.roof === 'flat');
+export const homeExt = k => S.plots.some(p => p && p.owner === 'me' && extOn(p.house, k));
+export function uyut(i) { const h = S.plots[i].house; return S.plots[i].items.reduce((a, it) => a + (def(it).uyut || 0), 0) + Object.keys(HOUSE_EXT).reduce((a, k) => a + (HOUSE_EXT[k].uyut && extOn(h, k) ? HOUSE_EXT[k].uyut : 0), 0); }
 export function plotBonus(i) {
   const p = S.plots[i];
   return Math.min(UYUT_CAP, uyut(i)) / 100 + (HOUSE_LEVELS[(p.house?.level || 1) - 1]?.bonus || 0) + (p.items.some(it => def(it).bonus) ? .1 : 0);
 }
-export function speedOf(i, it) { let f = def(it).speed || 1; if (near(i, it, 'speed').length) f *= .7; return f; }
+export function speedOf(i, it) { let f = def(it).speed || 1; if (near(i, it, 'speed').length) f *= .7; if (def(it).bed && extOn(S.plots[i].house, 'rain')) f *= .9; return f; }
 export function growTime(i, it) { // секунды
   const d = def(it);
   if (d.bed) return it.crop ? CROPS[it.crop.k].time * speedOf(i, it) : 0;
@@ -174,7 +177,8 @@ export function wineInfo(it) {
 }
 function wineSettle(it) { const w = wineInfo(it); it.wq = w.rest; it.wo = w.out; it.ws = w.rest.length ? w.t : null; if (!w.rest.length) it.wt = 0; return w; }
 // станок: готово ли (0…1), огонь: горит ли
-export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (r.time * 1000)) : -1; };
+export const craftTime = r => r.time * (homeExt('solar') ? .75 : 1);
+export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (craftTime(r) * 1000)) : -1; };
 export const burning = it => !!it?.fire && it.fire > now();
 // куда положить k: в ячейку с тем же k, иначе в первую пустую; -1 — некуда
 const slotFor = (a, k) => { const i = a.findIndex(x => x && x.k === k); return i >= 0 ? i : a.indexOf(null); };
@@ -189,13 +193,16 @@ export function helpsLeft(owner) { const h = S.helps[owner]; return h && h.day =
 // ---------- дом изнутри: мебель на клетках комнаты ----------
 export const homeLevel = () => Math.max(1, ...S.plots.filter(p => p && p.owner === 'me' && p.house).map(p => p.house.level || 1));
 export const homeSize = () => HOME_SIZE[Math.min(HOME_SIZE.length, homeLevel()) - 1];
+export const homeFloors = () => homeLevel() >= 3 ? 2 : 1; // второй этаж — в двухэтажном доме; у мебели на нём f = 1
 export const ffp = (type, r) => r % 2 ? [FURN[type].d, FURN[type].w] : [FURN[type].w, FURN[type].d];
 // поместится ли предмет: в комнате, не у двери, не поверх другой мебели (ковёр может лежать под мебелью)
 export function homeFits(items, it, ignoreId) {
   const [W, D] = homeSize(), [w, d] = ffp(it.type, it.r), f = !!FURN[it.type].flat;
   if (it.x < 0 || it.z < 0 || it.x + w > W || it.z + d > D) return false;
-  const dx = W / 2 - 1; if (it.x < dx + 2 && it.x + w > dx && it.z + d > D - 2) return false; // проход у двери
-  return !items.some(o => { if (o.id === ignoreId || !!FURN[o.type]?.flat !== f) return false; const [ow, od] = ffp(o.type, o.r); return it.x < o.x + ow && o.x < it.x + w && it.z < o.z + od && o.z < it.z + d; });
+  const fl = it.f || 0; if (fl >= homeFloors()) return false;
+  if (homeFloors() > 1 && it.x + w > W - 1 && it.z + d > D - 2) return false; // проход к лестнице
+  const dx = W / 2 - 1; if (!fl && it.x < dx + 2 && it.x + w > dx && it.z + d > D - 2) return false; // проход у двери
+  return !items.some(o => { if (o.id === ignoreId || (o.f || 0) !== fl || !!FURN[o.type]?.flat !== f) return false; const [ow, od] = ffp(o.type, o.r); return it.x < o.x + ow && o.x < it.x + w && it.z < o.z + od && o.z < it.z + d; });
 }
 function ensureHome() {
   if (S.home?.items) return S.home;
@@ -338,12 +345,12 @@ export const act = {
   mailRead() { let n = 0; for (const m of S.mail || []) if (!m.r) { m.r = 1; n++; } if (n) { emit('change'); save(); } return null; },
   // дом: завести обстановку, купить, переставить, продать мебель
   homeInit() { if (S.home?.items) return null; ensureHome(); emit('change'); save(); return null; },
-  furnBuy(type, x, z, r) {
-    if (!own(FURN, type) || !int(x, z, r) || r < 0 || r > 3) return 'Нельзя';
+  furnBuy(type, x, z, r, f = 0) {
+    if (!own(FURN, type) || !int(x, z, r, f) || f < 0 || r < 0 || r > 3) return 'Нельзя';
     const d = FURN[type], H = ensureHome();
     if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
     if (S.coins < d.price) return 'Не хватает монет';
-    const it = { id: H.nid++, type, x, z, r };
+    const it = { id: H.nid++, type, x, z, r }; if (f) it.f = f;
     if (!homeFits(H.items, it)) return 'Здесь не помещается';
     S.coins -= d.price; H.items.push(it); emit('change'); save(); return null;
   },
@@ -569,6 +576,20 @@ export const act = {
     if (!int(i) || !editable(i)) return 'Это калитка соседа';
     S.plots[i].closed = !S.plots[i].closed; save(); emit('gate', i); emit('change');
     return null;
+  },
+  // пристройка к дому
+  houseExt(i, k) {
+    const h = S.plots[i]?.house;
+    if (!own(HOUSE_EXT, k) || !h) return 'Нельзя';
+    if (!editable(i)) return 'Это не ваш участок';
+    const E = HOUSE_EXT[k], cost = isTown(i) ? 0 : E.price;
+    if (h.ext?.[k]) return 'Уже построено';
+    if (E.need && (h.level || 1) < E.need) return 'Нужен двухэтажный дом';
+    if (E.flat && h.roof !== 'flat') return 'Нужна прямая крыша';
+    if (S.coins < cost) return 'Не хватает монет';
+    S.coins -= cost; h.ext = { ...h.ext, [k]: 1 };
+    if (k === 'cellar' && !isTown(i) && S.store.length < STORE_SLOTS + CELLAR_SLOTS) S.store = [...S.store, ...Array(CELLAR_SLOTS).fill(null)];
+    if (!isTown(i)) gain(0, 20); return done();
   },
   upgradeHouse(i) {
     const h = S.plots[i]?.house, L = HOUSE_LEVELS[h?.level || 1];
