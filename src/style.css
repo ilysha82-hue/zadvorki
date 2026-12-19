@@ -129,7 +129,7 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 .try .row button.ok { background: var(--ok); color: #fff; border-color: var(--ok); box-shadow: 0 2px 0 #427e3f; }
 
 /* ---------- план посёлка ---------- */
-#map { position: fixed; left: 10px; bottom: 14px; width: 210px; z-index: 2; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 20px rgba(74, 53, 36, .16); transition: transform .25s ease; }
+#map { position: fixed; left: 10px; bottom: 14px; width: 320px; z-index: 2; background: rgba(255, 248, 236, .95); border: 2px solid var(--line); border-radius: 16px; padding: 6px 8px 8px; box-shadow: 0 6px 20px rgba(74, 53, 36, .16); transition: transform .25s ease; }
 #map .mh { display: flex; align-items: center; font-size: 13px; margin-bottom: 4px; }
 #mapt { position: absolute; right: -30px; bottom: 18px; width: 30px; height: 54px; padding: 0; border-radius: 0 12px 12px 0; background: rgba(255, 248, 236, .97); color: var(--soft); border: 2px solid var(--line); border-left: 0; box-shadow: 4px 4px 10px rgba(74, 53, 36, .14); font-size: 13px; line-height: 1; }
 #mapt span { display: inline-block; transition: transform .25s; }
@@ -151,7 +151,8 @@ body:has(#catalog:not(.hide)) #map { display: none; }
 #map .ml { display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11px; font-weight: 800; color: var(--soft); margin-top: 5px; align-items: center; }
 #map .ml i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: -4px; border: 1px solid #8a6f55; }
 #map .ml .me { background: #7cc35a; } #map .ml .nb { background: #ecd7ae; } #map .ml .sl { background: #fffdf6; border-style: dashed; } #map .ml .pb { background: #9fd08a; }
-@media (max-width: 700px) { #map { width: 150px; bottom: 96px; } body:has(#panel:not(.hide)) #map { display: none; } }
+@media (max-width: 1100px) { #map { width: 250px; } }
+@media (max-width: 700px) { #map { width: 200px; bottom: 96px; } body:has(#panel:not(.hide)) #map { display: none; } }
 #top .chip.logs { font-size: 16px; padding: 3px 12px; border-radius: 14px; box-shadow: none; }
 img.ci { display: block; width: 84px; height: 84px; margin: -4px auto -2px; object-fit: contain; filter: drop-shadow(0 3px 3px rgba(74, 53, 36, .22)); }
 .card { flex-basis: 118px; }
@@ -279,3 +280,6 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 .mf label { display: block; font-size: 13px; color: var(--soft); margin: 6px 0; }
 .mf input, .mf textarea, .att input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: #4a3524; }
 .att input { display: inline-block; width: 70px; }
+.skills { display: grid; gap: 8px; }
+.skill { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.skill .li { font-size: 26px; width: 34px; text-align: center; } .skill > div { flex: 1; } .skill em { font: 900 20px 'Nunito Variable', sans-serif; color: #b87a1a; min-width: 26px; text-align: right; }

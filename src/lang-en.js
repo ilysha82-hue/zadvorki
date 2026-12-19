@@ -178,4 +178,13 @@ export default {
   'Нет такого письма': 'No such letter', 'Во вложении ничего нет': 'Nothing attached', 'Сначала заберите вложение': 'Take the attachment first',
   'Укажите ник получателя': 'Enter the recipient name', 'Нет игрока с таким ником': 'No player with that name', 'Себе отправлять не нужно': 'No need to send to yourself',
   'Письмо пустое': 'The letter is empty', 'Почтовый ящик получателя переполнен': "The recipient's mailbox is full",
+  'Умения': 'Skills',
+  'Одежда': 'Clothes',
+  'Садовод': 'Gardener',
+  'Лесоруб': 'Lumberjack',
+  'Плотник': 'Carpenter',
+  'Кузнец': 'Blacksmith',
+  'Шахтёр': 'Miner',
+  'Портной': 'Tailor',
+  '{} ур.': 'lvl {}',
 };

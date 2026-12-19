@@ -2,9 +2,9 @@
 import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSS, FOOTPATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
-import { PUBLIC, DECOR_CATS, BAG_CAP, RES, SHOP, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
-import { net, S, bus, act, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
+import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
+import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
+import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -103,6 +103,7 @@ export function init(api) {
   });
   bus.addEventListener('change', refresh); bus.addEventListener('change', mailCheck);
   bus.addEventListener('level', e => { toast(t('⭐ Новый уровень {}! Подарок {}', e.detail.lvl, coin(e.detail.bonus)), 'big'); renderCatalog(); });
+  bus.addEventListener('skill', e => toast(`${SKILLS[e.detail.k].icon} ${t(SKILLS[e.detail.k].name)}: ${t('{} ур.', e.detail.lvl)}`, 'big'));
   bus.addEventListener('goal', e => toast(t('✔ Цель выполнена: {} · +{}', t(e.detail.text), coin(e.detail.reward)), 'big'));
   if (!localStorage.getItem('zadvorki-seen')) { localStorage.setItem('zadvorki-seen', '1'); $('#help').showModal(); }
   refresh();
@@ -129,7 +130,7 @@ export function updateFloaters(dt, project) {
 
 export function refresh() {
   $('#money').innerHTML = coin(S.coins);
-  const bn = bagCount(); $('#logs').innerHTML = `🎒 ${bn}<small>/${BAG_CAP}</small>`; $('#logs').classList.toggle('full', bn >= BAG_CAP);
+  const bn = bagCount(); $('#logs').innerHTML = `🎒 ${bn}<small>/${bagCap()}</small>`; $('#logs').classList.toggle('full', bn >= bagCap());
   const L = level();
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
   const g = goal();
@@ -264,7 +265,7 @@ function render() {
       <h3>${t('Графика')}</h3><div class="opts">${A.qualities().map(([k, n]) => `<button data-a="gfx" data-v="${k}" class="${A.quality() === k ? 'on' : ''}">${t(n)}</button>`).join('')}</div>`;
   else if (kind === 'bag') {
     const bn = bagCount();
-    h += `<h2>🎒 ${bn}/${BAG_CAP}</h2><div class="pb bagbar"><div style="width:${bn / BAG_CAP * 100}%"></div></div>${invGrid('bag')}${invBar(['bag'])}`;
+    h += `<h2>🎒 ${bn}/${bagCap()}</h2><div class="pb bagbar"><div style="width:${bn / bagCap() * 100}%"></div></div>${invGrid('bag')}${invBar(['bag'])}`;
   }
   else if (kind === 'furn') { // мебель в доме
     const it = S.home?.items.find(o => o.id === ex); if (!it) return close();
@@ -274,7 +275,7 @@ function render() {
   else if (kind === 'chest') { // сундук в доме: 30 ячеек, перекладывать из рюкзака и обратно
     if (!homeItem(ex)) return close();
     const bn = bagCount();
-    h += `<h2>🧰 ${t('Сундук')}</h2>${invGrid('c:' + ex)}<h3>🎒 ${bn}/${BAG_CAP}</h3>${invGrid('bag')}${invBar(['bag', 'c:' + ex])}`;
+    h += `<h2>🧰 ${t('Сундук')}</h2>${invGrid('c:' + ex)}<h3>🎒 ${bn}/${bagCap()}</h3>${invGrid('bag')}${invBar(['bag', 'c:' + ex])}`;
   }
   else if (kind === 'craft') { // станок: рецепты, работа, забрать готовое
     const it = homeItem(ex); if (!it || !CRAFT[it.type]) return close();
@@ -311,7 +312,7 @@ function render() {
   }
   else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
     h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
-    if (stab === 'buy') h += `<div class="goods">${Object.entries(SHOP).map(([k, s]) => { const g = goodsInfo(k); return `<div class="good"><span class="gic">${g.icon}</span><b>${t(g.name)}</b><em>${coin(s.buy)}</em><span class="gbt">${[1, 5, 10].map(n => `<button data-a="sbuy" data-v="${k}" data-n="${n}" ${S.coins < s.buy * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div><div class="ab">🎒 ${bagCount()}/${BAG_CAP}</div>`;
+    if (stab === 'buy') h += `<div class="goods">${Object.entries(SHOP).map(([k, s]) => { const g = goodsInfo(k); return `<div class="good"><span class="gic">${g.icon}</span><b>${t(g.name)}</b><em>${coin(s.buy)}</em><span class="gbt">${[1, 5, 10].map(n => `<button data-a="sbuy" data-v="${k}" data-n="${n}" ${S.coins < s.buy * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div><div class="ab">🎒 ${bagCount()}/${bagCap()}</div>`;
     else { const bn = bagCount(), tot = S.bag.reduce((a, x) => a + (x ? x.c : 0), 0); h += `${invGrid('bag')}${invBar(['bag'], true)}${bn ? `<div class="row"><button data-a="sellbag" class="ok">${t('Продать всё')} · +${coin(tot)}</button></div>` : ''}`; }
   }
   else if (kind === 'decor') {
@@ -351,7 +352,7 @@ function render() {
     if (!town && isMine(pi)) h += `<div class="row"><button data-a="enter" class="ok">🚪 ${t('Войти в дом')}</button></div>`;
     if (tab === 'inv') {
       const total = storeTotal(), bn = bagCount();
-      h += `<h3>🏠</h3>${invGrid('store')}<h3>🎒 ${bn}/${BAG_CAP}</h3>${invGrid('bag')}${invBar(['bag', 'store'])}`;
+      h += `<h3>🏠</h3>${invGrid('store')}<h3>🎒 ${bn}/${bagCap()}</h3>${invGrid('bag')}${invBar(['bag', 'store'])}`;
       h += `<div class="row">${total ? `<button data-a="sellstore">🏠 ${t('Продать всё')} · +${coin(total)}</button>` : ''}${bn ? `<button data-a="unload">🎒 → 🏠 ${t('всё')}</button>` : ''}</div>`;
       return show(h);
     }
@@ -435,6 +436,7 @@ function onPanel(e) {
   if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
   if (a === 'craft') return err(act.craft(ex, +v));
+  if (a === 'ptab') { ptab = v; return render(); }
   if (a === 'mtab') { mtab = v; if (v === 'in') act.mailRead(); return render(); }
   if (a === 'mtake') { const r = act.mailTake(+v); if (r && typeof r === 'object') toast(`📎 ${r.coins ? '+' + coin(r.coins) : ''} ${r.g ? goodsInfo(r.g.k).icon + ' ×' + r.g.n + ' 🏠' : ''}`); return err(r); }
   if (a === 'mdel') return err(act.mailDel(+v));
@@ -561,9 +563,12 @@ function wslotCell(s) {
   return `<button class="slot ${w ? 'f' : ''} ${wslot === s ? 'on' : ''}" data-a="slot" data-v="${s}" title="${t(SLOTS[s])}${w ? ': ' + t(w.name) : ' — ' + t('пусто')}">
     <span class="si ${w ? '' : 'empty'}">${w ? w.icon : SLOT_EMPTY[s]}</span>${w ? `<i style="background:${w.c}"></i>` : ''}</button>`;
 }
+let ptab = 'look'; // вкладка окна персонажа
 function heroPanel() {
   const L = level().lvl, cur = S.wear[wslot];
-  let h = `<h2>🧑‍🌾 ${S.name || ME.login || t('Персонаж')}</h2>
+  const tabs = `<h2>🧑‍🌾 ${S.name || ME.login || t('Персонаж')}</h2><div class="ptabs"><button data-a="ptab" data-v="look" class="${ptab === 'look' ? 'on' : ''}">👕 ${t('Одежда')}</button><button data-a="ptab" data-v="skills" class="${ptab === 'skills' ? 'on' : ''}">⭐ ${t('Умения')}</button></div>`;
+  if (ptab === 'skills') return tabs + '<div class="skills">' + Object.entries(SKILLS).map(([k, s]) => { const o = skillOf(S.skills?.[k]); return `<div class="skill"><span class="li">${s.icon}</span><div><b>${t(s.name)}</b><div class="pb"><div style="width:${o.cur / o.need * 100}%"></div></div></div><em>${o.lvl}</em></div>`; }).join('') + '</div>';
+  let h = tabs + `
     <div class="doll"><div class="col">${LEFT.map(wslotCell).join('')}</div><div class="fig">${figure()}</div><div class="col">${RIGHT.map(wslotCell).join('')}</div></div>
     <h3>${t(SLOTS[wslot])}</h3><div class="list">`;
   if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>${t('Снять')}</b></div><button data-a="unwear" data-v="${wslot}">${t('Снять')}</button></div>`;
@@ -581,14 +586,14 @@ function renderMap() {
   const key = S.plots.map(p => (p.owner || '') + (p.off ? '-' : '') + (p.pub?.name || '')).join() + '|' + nextPlotPrice() + '|' + PLOTS.length;
   if (key === mapKey) return; mapKey = key;
   // границы: улицы и все участки, в том числе новые
-  let MX0 = -CROSS - 4, MX1 = CROSS + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
+  let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
   PLOTS.forEach(P => { if (P.off) return; MX0 = Math.min(MX0, P.x - PW / 2 - 2); MX1 = Math.max(MX1, P.x + PW / 2 + 2); MZ0 = Math.min(MZ0, P.z - PD / 2 - 2); MZ1 = Math.max(MZ1, P.z + PD / 2 + 2); });
   const W = MX1 - MX0, H = MZ1 - MZ0;
   let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   h += `<rect x="${MX0}" y="${MZ0}" width="${W}" height="${H}" fill="#cfe5a8"/>`;
   for (const z of ROADS) h += `<rect x="${MX0}" y="${z - 2.3}" width="${W}" height="4.6" fill="#e9e2d2"/><rect x="${MX0}" y="${z - 1.6}" width="${W}" height="3.2" fill="#8c8f94"/>`;
-  for (const x of [-CROSS, CROSS]) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
-  for (const f of FOOTPATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
+  for (const x of CROSSES) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
+  for (const f of ALL_PATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
   h += `<rect x="${MX0}" y="${RIVER.z0}" width="${W}" height="${RIVER.z1 - RIVER.z0}" fill="#7cc6de"/><rect x="${-QUAY_X}" y="${QUAY - 1}" width="${QUAY_X * 2}" height="2" fill="#e9e2d2"/>`;
   for (const bx of BRIDGES) h += `<rect x="${bx - 1.2}" y="${ROADS[ROADS.length - 1] + 2}" width="2.4" height="${QUAY - ROADS[ROADS.length - 1] - 2}" fill="#e9e2d2"/><rect x="${bx - 1.5}" y="${RIVER.z0 - .8}" width="3" height="${RIVER.z1 - RIVER.z0 + 1.6}" fill="#b8854a"/>`;
   PLOTS.forEach((P, i) => {

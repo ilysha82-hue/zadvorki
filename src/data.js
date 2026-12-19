@@ -28,7 +28,14 @@ export const CATS = [
 // редактор карты: что можно ставить на улице и какие бывают общественные участки
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
-export const BAG_CAP = 30, BAG_SLOTS = 10, STORE_SLOTS = 25; // штук в рюкзаке, ячеек в рюкзаке и на складе дома
+// умения персонажа: растут от своих дел; кузнецу и шахтёру расти не на чем, пока нет кузницы и руды
+export const SKILLS = {
+  garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
+  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' },
+};
+export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor' }; // какой станок какое умение качает
+export function skillOf(xp = 0) { let l = 1; const need = k => 20 + (k - 1) * 20; while (xp >= need(l)) { xp -= need(l); l++; } return { lvl: l, cur: xp, need: need(l) }; }
+export const BAG_CAP = 30, BAG_UP = 5, BAG_SLOTS = 12, STORE_SLOTS = 25; // штук в рюкзаке на 1 уровне, прибавка за уровень, ячеек в рюкзаке и на складе дома
 // матчбокс — своя картинка (эмодзи спичек нет)
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
 // винодельня: что делает, сколько винограда и секунд на штуку; готовое ждёт в винодельне, пока не заберут

@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
 
@@ -12,9 +12,11 @@ export const net = { on: false, skew: 0 };
 export const now = () => Date.now() + net.skew;
 export const TREES = 520; // деревьев в лесу вокруг посёлка (world.js)
 // дубы за поперечными улицами — номера в общем списке зелени world.js; их тоже можно рубить (кусты — нет)
-export const TOWN_OAKS = [588, 619];
+export const TOWN_OAKS = [588, 619], SIDE_TREES = [714, 954]; // SIDE_TREES — лес за окраинами
 export const chopsFor = i => 1 + ((Math.imul(i + 1, 2654435761) >>> 0) % 3); // подходов до падения дерева
-export const choppable = i => Number.isInteger(i) && ((i >= 0 && i < TREES) || (i >= TOWN_OAKS[0] && i < TOWN_OAKS[1]));
+// сколько брёвен даёт подход: 1–3 по номеру дерева и подхода — браузер и сервер считают одинаково
+export const logsFor = (i, hit) => 1 + (((Math.imul(i + 1, 2246822519) ^ Math.imul(hit + 7, 3266489917)) >>> 5) % 3);
+export const choppable = i => Number.isInteger(i) && ((i >= 0 && i < TREES) || (i >= TOWN_OAKS[0] && i < TOWN_OAKS[1]) || (i >= SIDE_TREES[0] && i < SIDE_TREES[1]));
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const int = (...a) => a.every(Number.isInteger);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -140,6 +142,8 @@ export function harvestValue(i, it) {
   return { coins: Math.round(base * m), xp, icon };
 }
 // склад дома: урожай своих грядок, деревьев и животных — key → { n, c } (штук и их цена в монетах)
+// вместимость рюкзака растёт с уровнем персонажа
+export const bagCap = () => BAG_CAP + (level().lvl - 1) * BAG_UP;
 export const bagCount = () => S.bag.reduce((a, x) => a + (x ? x.n : 0), 0);
 export const storeTotal = () => S.store.reduce((a, x) => a + (x ? x.c : 0), 0);
 // ячейки: рюкзак, склад дома или сундук в доме ('c:<id мебели>')
@@ -200,6 +204,12 @@ function ensureHome() {
 }
 
 // ---------- опыт и цели ----------
+// опыт умения; новый уровень — событие skill
+function train(k, n) {
+  S.skills ??= {}; const was = skillOf(S.skills[k]).lvl;
+  S.skills[k] = (S.skills[k] || 0) + n; const lvl = skillOf(S.skills[k]).lvl;
+  if (lvl > was) emit('skill', { k, lvl });
+}
 function gain(coins, xp) {
   const before = level().lvl;
   S.coins += coins; S.xp += xp;
@@ -237,11 +247,11 @@ export const act = {
     if (!choppable(i)) return 'Нельзя';
     S.hits ??= {};
     if (S.chop[i]) return 'Здесь уже пень';
-    const room = BAG_CAP - bagCount(); if (room <= 0 || slotFor(S.bag, 'logs') < 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
+    const room = bagCap() - bagCount(); if (room <= 0 || slotFor(S.bag, 'logs') < 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
     // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
-    const n = Math.min(room, 1 + Math.floor(Math.random() * 3)), hits = (S.hits[i] || 0) + 1, felled = hits >= chopsFor(i);
+    const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits)), felled = hits >= chopsFor(i);
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
-    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; gain(0, 3);
+    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
   },
   // загрузить сырьё в постройку (винодельня ← виноград): берём со склада дома, потом из рюкзака
@@ -348,15 +358,16 @@ export const act = {
     if (craftProgress(it) < 1) return 'Ещё не готово';
     const rc = CRAFT[it.type][it.job.r];
     if (!addTo(S.store, rc.k, 1, RES[rc.k].price)) return 'Склад дома полон — продайте что-нибудь';
+    const sk = CRAFT_SKILL[it.type]; if (sk) train(sk, rc.xp);
     it.job = null; gain(0, rc.xp); bump('craft'); emit('change'); save(); return { k: rc.k, xp: rc.xp };
   },
   // купить в магазине n штук товара k — в рюкзак
   buy(k, n) {
     const g = own(SHOP, k) && SHOP[k]; n = Math.floor(+n);
-    if (!g || !(n >= 1 && n <= BAG_CAP)) return 'Нельзя';
+    if (!g || !(n >= 1 && n <= bagCap())) return 'Нельзя';
     const cost = g.buy * n;
     if (S.coins < cost) return 'Не хватает монет';
-    if (bagCount() + n > BAG_CAP || slotFor(S.bag, k) < 0) return 'Рюкзак полон';
+    if (bagCount() + n > bagCap() || slotFor(S.bag, k) < 0) return 'Рюкзак полон';
     S.coins -= cost; addTo(S.bag, k, n, n * RES[k].price); emit('change'); save(); return { n, cost };
   },
   // продать стопку из ячейки: box — 'bag' или 'store'
@@ -376,11 +387,11 @@ export const act = {
     const d = B[ti], toBag = tb === 'bag' && fb !== 'bag', fromBag = fb === 'bag' && tb !== 'bag';
     if (d && d.k !== s.k) { // поменять местами
       if (n !== s.n) return 'Сюда не положить';
-      if (toBag && bagCount() - d.n + s.n > BAG_CAP) return 'Рюкзак полон';
-      if (fromBag && bagCount() - s.n + d.n > BAG_CAP) return 'Рюкзак полон';
+      if (toBag && bagCount() - d.n + s.n > bagCap()) return 'Рюкзак полон';
+      if (fromBag && bagCount() - s.n + d.n > bagCap()) return 'Рюкзак полон';
       A[fi] = d; B[ti] = s; emit('change'); save(); return null;
     }
-    if (toBag && bagCount() + n > BAG_CAP) return 'Рюкзак полон';
+    if (toBag && bagCount() + n > bagCap()) return 'Рюкзак полон';
     const c = n === s.n ? s.c : Math.round(s.c * n / s.n);
     if (d) { d.n += n; d.c += c; } else B[ti] = { k: s.k, n, c };
     s.n -= n; s.c -= c; if (!s.n) A[fi] = null;
@@ -477,7 +488,7 @@ export const act = {
     const seed = isTown(i) ? 0 : c.seed;
     if (!isTown(i) && level().lvl < c.lvl) return t('{} — с {} уровня', t(c.name), c.lvl);
     if (S.coins < seed) return 'Не хватает монет на семена';
-    S.coins -= seed; it.crop = { k, t: now() }; bump('plant'); S.lastCrop = k;
+    S.coins -= seed; it.crop = { k, t: now() }; bump('plant'); train('garden', 1); S.lastCrop = k;
     return done();
   },
   // сбор у себя или помощь соседу; возвращает {coins, xp, icon} или строку-ошибку
@@ -493,6 +504,7 @@ export const act = {
       const h = S.helps[owner]?.day === today() ? S.helps[owner] : (S.helps[owner] = { day: today(), n: 0 });
       h.n++; v.coins = Math.round(v.coins * HELP_SHARE); v.xp = Math.ceil(v.xp / 2) + 2; bump('help');
     } else bump('harvest');
+    train('garden', v.xp);
 
     // сосед сразу пересаживает ту же культуру
     if (def(it).bed) it.crop = owner !== 'me' ? { k: it.crop.k, t: now() } : null; else { it.t = now(); if (def(it).prod.need) it.load = 0; } // винодельню — загрузить снова

@@ -654,6 +654,11 @@ function heroTick(dt, t) {
   if (H.queue.length) return beginJob(H.queue.shift());
   idle(H, dt);
 }
+// снять дерево с рубки: остальная очередь остаётся
+function unqueueTree(i) {
+  H.queue = H.queue.filter(j => j.tree !== i);
+  if (H.job?.tree === i) { H.job = null; H.work = 0; H.path = []; axe.visible = false; hero.body.rotation.x = 0; }
+}
 function queueJob(j) {
   if (queued(j)) return;
   H.queue.push(j);
@@ -1011,7 +1016,7 @@ function onClick(e) {
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
-  if (p && p.tree != null) { UI.close(); standUp(H); queueJob({ kind: 'chop', tree: p.tree }); return; }
+  if (p && p.tree != null) { UI.close(); if (queued({ tree: p.tree })) return unqueueTree(p.tree); standUp(H); queueJob({ kind: 'chop', tree: p.tree }); return; } // второй клик по дереву снимает его с рубки
   if (p && p.gate != null) {
     const r = act.toggleGate(p.gate);
     if (r) return UI.toast(S.plots[p.gate].closed ? 'Калитка соседа закрыта' : 'Калитка соседа открыта — можно зайти');
@@ -1111,7 +1116,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // камеру можно увести до опушки леса
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
-function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
+function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river || P.side) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
 const clampView = () => { if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(30, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
@@ -1229,7 +1234,7 @@ function frame() {
   keyCam(dt); placeCam(dt); watchFps(dt);
   heroTick(dt, t);
   npcs.forEach(n => npcTickWalk(n, dt));
-  for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 95) c.o.position.x = -95; if (c.o.position.x < -95) c.o.position.x = 95; }
+  for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }

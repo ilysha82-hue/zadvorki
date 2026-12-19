@@ -56,7 +56,20 @@ export const QUAY = RIVER.z1 + 2.5;                 // набережная: о�
 export const QUAY_X = 46;                           // набережная тянется от −QUAY_X до QUAY_X
 for (const x of RIVER_COLS) PLOTS.push({ x, z: SOUTH + EDGE + PD / 2, f: -1, river: 'a' });
 for (const x of RIVER_COLS) PLOTS.push({ x, z: QUAY + .7 + PD / 2, f: -1, river: 'b' });
-export const STATIC = PLOTS.length; // участки посёлка без редактора: исходные и Заречье
+// ---------- окраины: по три колонки участков слева и справа, за ними ещё по одной поперечной улице ----------
+// Лес их не видит (как и Заречье). Пять мест у x ±57 не заняты намеренно: там на сервере стоят участки из редактора
+// (сквер, парк, магазин, площадка и свободный), а на северных углах — рощицы.
+export const CROSS2 = 95.5;
+export const CROSSES = [-CROSS2, -CROSS, CROSS, CROSS2];
+{
+  const rows = BANDS.flatMap((b, i) => KINDS[b.kind].depth === 2 ? [[i, -1], [i, 1]] : [[i, 1]]);
+  const skip = new Set(['-57:1', '57:1', '57:2', '-57:3:-1', '-86:0:-1', '86:0:-1']);
+  for (const [b, f] of rows) for (const s of [-1, 1]) for (const c of s < 0 && b === 2 ? [73.4, 86] : [57, 73, 86]) {
+    const x = s * c; if (skip.has(`${x}:${b}`) || skip.has(`${x}:${b}:${f}`)) continue;
+    PLOTS.push({ x, z: f > 0 ? ROADS[b + 1] - EDGE - PD / 2 : ROADS[b] + EDGE + PD / 2, f, side: true });
+  }
+}
+export const STATIC = PLOTS.length; // участки посёлка без редактора: исходные, Заречье и окраины
 // поляна за рекой без деревьев: ряд B с запасом
 export const CLEARING = { x0: -QUAY_X - 1, x1: QUAY_X + 1, z0: RIVER.z1, z1: QUAY + .7 + PD + 3 };
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
@@ -64,15 +77,18 @@ export const addPlot = p => { PLOTS.push({ x: p.x, z: p.z, f: p.f, extra: true }
 // пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
 export const LINES = ROADS.flatMap(z => [z - SIDE, z + SIDE]);
 export const FOOTPATHS = BANDS.flatMap((b, i) => KINDS[b.kind].cols.map(x => ({ x, z0: ROADS[i] + SIDE, z1: ROADS[i + 1] - SIDE, band: i })));
+// дорожки между колонками на окраинах (слева в полосе 2 проход занят участком из редактора)
+export const SIDE_PATHS = BANDS.flatMap((b, i) => [-65, 65].filter(x => !(x < 0 && i === 2)).map(x => ({ x, z0: ROADS[i] + SIDE, z1: ROADS[i + 1] - SIDE, band: i })));
+export const ALL_PATHS = [...FOOTPATHS, ...SIDE_PATHS];
 export const SEGS = [
   ...LINES.map(z => ({ h: true, z, x0: -150, x1: 150 })), // тротуары тянутся вдоль всей улицы
-  ...[-CROSS, CROSS].map(x => ({ h: false, x, z0: LINES[0], z1: LINES[LINES.length - 1] })),
-  ...FOOTPATHS.map(p => ({ h: false, x: p.x, z0: p.z0, z1: p.z1 })),
+  ...CROSSES.map(x => ({ h: false, x, z0: LINES[0], z1: LINES[LINES.length - 1] })),
+  ...ALL_PATHS.map(p => ({ h: false, x: p.x, z0: p.z0, z1: p.z1 })),
   // Заречье: дорожки к мостикам и через них, набережная
   ...BRIDGES.map(x => ({ h: false, x, z0: SOUTH + SIDE, z1: QUAY })),
   { h: true, z: QUAY, x0: -QUAY_X, x1: QUAY_X },
   // зебры: у каждой дорожки через обе соседние улицы
-  ...FOOTPATHS.flatMap(p => [p.z0 - SIDE, p.z1 + SIDE].map(rz => ({ h: false, x: p.x, z0: rz - SIDE, z1: rz + SIDE, zebra: rz }))),
+  ...ALL_PATHS.flatMap(p => [p.z0 - SIDE, p.z1 + SIDE].map(rz => ({ h: false, x: p.x, z0: rz - SIDE, z1: rz + SIDE, zebra: rz }))),
 ];
 export const ZEBRAS = SEGS.filter(s => s.zebra != null).map(s => ({ x: s.x, z: s.zebra }));
 
@@ -164,8 +180,8 @@ export function plotFree(x, z, f) {
   if (!ROADS.some(rz => Math.abs(rz - f * (EDGE + PD / 2) - z) < .01)) return false; // калитка на тротуар
   if (ROADS.some(rz => Math.abs(z - rz) < PD / 2 + EDGE - .01)) return false;
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
-  if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
-  if (FOOTPATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
+  if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && CROSSES.some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
+  if (ALL_PATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
   if (riverHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
@@ -174,8 +190,8 @@ export function streetFree(x, z, w, d) {
   if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > MAP_X + 10 || z < MAP_Z0 - 10 || z > MAP_Z1 + 10) return false;
   const hw = w / 2, hd = d / 2, Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
-  if (z + hd > Z0 && z - hd < Z1 && [-CROSS, CROSS].some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
-  if (FOOTPATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
+  if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
+  if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
   if (riverHit(x, z, hw, hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }

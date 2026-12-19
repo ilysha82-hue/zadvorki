@@ -4,8 +4,8 @@ import { Kit, matSolid, matWind, srand, rnd, waterize } from './kit.js';
 import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
-import { choppable } from './state.js';
-import { ROADS, CROSS, FOOTPATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit } from './layout.js';
+import { choppable, TREES, SIDE_TREES } from './state.js';
+import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -27,9 +27,11 @@ lawnTex.repeat.set(3, 2);
 // Лес и зелень перечислены по номерам (forest.trees): номера зависят только от исходных участков.
 export function buildWorld(scene0) {
   const scene = new THREE.Group(); scene0.add(scene);
-  const blockers = PLOTS.filter(p => (p.extra || p.river) && !p.off);
+  const blockers = PLOTS.filter(p => (p.extra || p.river || p.side) && !p.off);
   // занято: участки из редактора и Заречья, река с набережной, поляна за рекой
   const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r)
+    || (z > ROADS[0] - r && z < ROADS[ROADS.length - 1] + r && Math.abs(Math.abs(x) - CROSS2) < 3.2 + r) // новые поперечные улицы и дорожки окраин
+    || SIDE_PATHS.some(f => Math.abs(x - f.x) < 1.3 + r && z > f.z0 - r && z < f.z1 + r)
     || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }));
@@ -48,23 +50,23 @@ export function buildWorld(scene0) {
       flat(400, 1.4, '#d9d3c6', 0, z + s * (RW / 2 + .7), .05, walk);
       k.box(400, .12, .14, '#e8e4da', 0, .06, z + s * (RW / 2 + .02), 0, 0, 0, .02); // бордюр
     }
-    for (let x = -150; x < 150; x += 3.2) k.box(1.5, .012, .1, '#f2efe4', x, .03, z, 0, 0, 0, 0);
+    for (let x = -182.4; x < 182; x += 3.2) k.box(1.5, .012, .1, '#f2efe4', x, .03, z, 0, 0, 0, 0);
   }
   // пешеходные дорожки внутри полос и зебры на переходах
   const alley = tex(noise(30, 1500), [1, 6]);
-  for (const f of FOOTPATHS) { const L = f.z1 - f.z0 - 1.4; flat(2.4, L, '#d9d3c6', f.x, (f.z0 + f.z1) / 2, .04, alley); }
+  for (const f of ALL_PATHS) { const L = f.z1 - f.z0 - 1.4; flat(2.4, L, '#d9d3c6', f.x, (f.z0 + f.z1) / 2, .04, alley); }
   const zseen = new Set();
   for (const zb of ZEBRAS) { const key = zb.x + ':' + zb.z; if (zseen.has(key)) continue; zseen.add(key); for (let dz = -1.3; dz <= 1.31; dz += .65) k.box(2.4, .012, .34, '#f2efe4', zb.x, .03, zb.z + dz, 0, 0, 0, 0); }
   // поперечные улицы: между крайними улицами, тротуары не заходят на проезжую часть
-  for (const x of [-CROSS, CROSS]) {
+  for (const x of CROSSES) {
     flat(4, Z1 - Z0, '#6a6d72', x, (Z0 + Z1) / 2, .021, tex(noise(70, 9000), [1, (Z1 - Z0) / 4]));
     for (let i = 0; i + 1 < ROADS.length; i++) { const z0 = ROADS[i] + SIDE + .7, z1 = ROADS[i + 1] - SIDE - .7; for (const s of [-1, 1]) flat(1.2, z1 - z0, '#d9d3c6', x + s * 2.6, (z0 + z1) / 2, .045); }
   }
   // фонари у бордюра, не напротив калиток и дорожек
   const gates = PLOTS.map((p, i) => p.off ? null : gateOut(i)).filter(Boolean);
-  for (const z of ROADS) for (const s of [-1, 1]) for (let n = 0, x = -44; x <= 44; x += 8.8, n++) {
+  for (const z of ROADS) for (const s of [-1, 1]) for (let n = 5, x = -88; x <= 88.1; x += 8.8, n++) {
     const lz = z + s * (RW / 2 + .35), lineZ = z + s * SIDE;
-    if (gates.some(g => Math.abs(g.z - lineZ) < .5 && Math.abs(g.x - x) < 2.2) || FOOTPATHS.some(f => Math.abs(f.x - x) < 2)) continue;
+    if (gates.some(g => Math.abs(g.z - lineZ) < .5 && Math.abs(g.x - x) < 2.2) || ALL_PATHS.some(f => Math.abs(f.x - x) < 2)) continue;
     if ((n + (s > 0 ? 1 : 0)) % 2 || blocked(x, lz, .5)) continue; // через один, вразбежку по сторонам
     k.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, lz, 0, 0, 0, 7); k.box(.1, .06, .5, '#3a3d40', x, 2.38, lz - s * .2, 0, 0, 0, .01); k.box(.16, .08, .26, '#fff1c4', x, 2.32, lz - s * .4, 0, 0, 0, .02);
   }
@@ -162,8 +164,17 @@ export function buildWorld(scene0) {
       const r = .45 + rnd() * .3; T.push({ i: T.length, x, z, kind: 'bush', v: i % 3, s: r / .45, ry: 0, town: true });
     }
     for (const t of town) T.push({ ...t, i: T.length, town: true });
+    // лес за новыми окраинами: дописан в конец списка, старые номера не меняются
+    srand(4242);
+    for (let tries = 0, from = T.length; T.length < from + 240 && tries < 6000; tries++) {
+      const x = (rnd() > .5 ? 1 : -1) * (100 + rnd() * 62), z = Z0 - 60 + rnd() * (Z1 - Z0 + 120), r = rnd(), v = Math.floor(rnd() * 3), s = .8 + rnd() * .5, ry = rnd() * 6.28;
+      if (ROADS.some(rz => Math.abs(z - rz) < RW / 2 + 2.8) || riverHit(x, z, 1.4, 1.4) || T.some(t => (t.x - x) ** 2 + (t.z - z) ** 2 < 6.5)) continue;
+      const kind = r < .45 ? 'fir' : r < .72 ? 'birch' : 'oak';
+      T.push({ i: T.length, x, z, kind, v, s: (kind === 'fir' ? 2.2 : 2) * s, ry });
+    }
     forest.can = t => choppable(t.i) && t.kind !== 'bush'; // лес и дубы за поперечными улицами
     if (T.filter(t => t.town && t.kind !== 'bush').some(t => !choppable(t.i))) console.warn('TOWN_OAKS в state.js не совпадает с world.js');
+    if (T.length !== SIDE_TREES[1] || T.findIndex((t, i) => i > TREES && t.kind !== 'bush' && !t.town) !== SIDE_TREES[0]) console.warn('SIDE_TREES в state.js не совпадает с world.js', T.findIndex((t, i) => i > TREES && t.kind !== 'bush' && !t.town), T.length);
     // по три варианта каждой породы; деревья — экземпляры (InstancedMesh), чтобы их можно было рубить и убирать по одному
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pv = new THREE.Vector3(), sv = new THREE.Vector3();
     const matOf = t => m4.compose(pv.set(t.x, 0, t.z), q.setFromAxisAngle(up, t.ry), t.kind === 'bush' && !t.flat ? sv.set(t.s, t.s, t.s) : sv.setScalar(t.s));
@@ -194,12 +205,12 @@ export function buildWorld(scene0) {
 
   // кочки травы
   const tuft = new THREE.ConeGeometry(.06, .26, 4); tuft.translate(0, .13, 0);
-  const im = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ color: '#79ad4a', roughness: .9 }), 2500);
+  const im = new THREE.InstancedMesh(tuft, new THREE.MeshStandardMaterial({ color: '#79ad4a', roughness: .9 }), 3400);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), c = new THREE.Color(), v = new THREE.Vector3(), sc = new THREE.Vector3();
   let n = 0;
   const free = (x, z) => offRoad(x, z, .3) && !blocked(x, z);
-  while (n < 2500) {
-    const x = (Math.random() - .5) * 180, z = ROADS[0] - 40 + Math.random() * (ROADS[ROADS.length - 1] - ROADS[0] + 80);
+  while (n < 3400) {
+    const x = (Math.random() - .5) * 240, z = ROADS[0] - 40 + Math.random() * (ROADS[ROADS.length - 1] - ROADS[0] + 80);
     if (!free(x, z)) continue;
     const s = .6 + Math.random();
     m4.compose(v.set(x, 0, z), q.setFromEuler(e.set((Math.random() - .5) * .4, Math.random() * 3, (Math.random() - .5) * .4)), sc.set(s, s, s));
