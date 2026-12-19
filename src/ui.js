@@ -2,7 +2,7 @@
 import { itemIcon, cropIcon, img, furnIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES } from './layout.js';
+import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR } from './layout.js';
 import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, WINE_QUEUE } from './data.js';
 import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, now, wineInfo } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
@@ -92,7 +92,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -586,7 +586,7 @@ function renderMap() {
   const key = S.plots.map(p => (p.owner || '') + (p.off ? '-' : '') + (p.pub?.name || '')).join() + '|' + nextPlotPrice() + '|' + PLOTS.length;
   if (key === mapKey) return; mapKey = key;
   // границы: улицы и все участки, в том числе новые
-  let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = ROADS[0] - 4, MZ1 = ROADS[ROADS.length - 1] + 4;
+  let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = PITDOOR.z - 8, MZ1 = ROADS[ROADS.length - 1] + 4;
   PLOTS.forEach(P => { if (P.off) return; MX0 = Math.min(MX0, P.x - PW / 2 - 2); MX1 = Math.max(MX1, P.x + PW / 2 + 2); MZ0 = Math.min(MZ0, P.z - PD / 2 - 2); MZ1 = Math.max(MZ1, P.z + PD / 2 + 2); });
   const W = MX1 - MX0, H = MZ1 - MZ0;
   let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
@@ -604,6 +604,7 @@ function renderMap() {
       <rect class="gt" x="${g.x - 1.2}" y="${g.z - P.f * 1.1 - .5}" width="2.4" height="1"/>
       <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : o === 'town' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">${neighbor(i).icon}</text>` : ''}</g>`;
   });
+  h += `<g class="mp pit" data-pit="1"><title>${t('Шахта')}</title><circle cx="${PITDOOR.x}" cy="${PITDOOR.z - 1}" r="6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${PITDOOR.x}" y="${PITDOOR.z + 1.6}" style="font-size:7px">⛏</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;
 }

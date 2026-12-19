@@ -283,3 +283,5 @@ i.mc.s { background: radial-gradient(circle at 35% 30%, #ffffff, #d4d8de 45%, #8
 .skills { display: grid; gap: 8px; }
 .skill { display: flex; align-items: center; gap: 10px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 8px 12px; }
 .skill .li { font-size: 26px; width: 34px; text-align: center; } .skill > div { flex: 1; } .skill em { font: 900 20px 'Nunito Variable', sans-serif; color: #b87a1a; min-width: 26px; text-align: right; }
+body.pit #map { display: none; }
+.fl .gi { width: 1.5em; height: 1.5em; }

@@ -29,6 +29,16 @@ export function buildRoom(b, rects) {
   for (let j = d; j <= e; j++) grid.fill(0, j * NX + a, j * NX + c + 1);
   for (const r of rects) rect(...r);
 }
+// шахта: w×h клеток со стороной c, левый верхний угол (x0, z0); open(i) — есть ли проход. У стен — полоса в полметра
+export function buildPit(x0, z0, w, h, c, open) {
+  X0 = x0; Z0 = z0; grid.fill(1); const n = c / CELL, ok = (a, b) => a >= 0 && b >= 0 && a < w && b < h && open(b * w + a);
+  for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) {
+    if (!ok(a, b)) continue;
+    const l = ok(a - 1, b) ? 0 : 1, r = ok(a + 1, b) ? 0 : 1, t = ok(a, b - 1) ? 0 : 1, d = ok(a, b + 1) ? 0 : 1;
+    for (let j = b * n + t; j < (b + 1) * n - d; j++) grid.fill(0, j * NX + a * n + l, j * NX + (a + 1) * n - r);
+  }
+}
+export const block = (x, z, hw, hd) => rect(x - hw, z - hd, x + hw, z + hd);
 export function build(obs) {
   X0 = -170; Z0 = -140; grid.fill(0);
   // река: от берега до берега, кроме мостиков

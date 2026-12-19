@@ -12,12 +12,14 @@ import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
 import { homeSize, homeFits, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1 } from './layout.js';
-import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net } from './state.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT } from './layout.js';
+import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
 import * as ROOM from './interior.js';
 import * as UI from './ui.js';
+import { buildMine } from './mine.js';
+import { PITW, PITH, PCELL, PX, PZ, LADDER, pitPos, pxz, pidx, isOpen, exposed, diggable, digTime } from './pit.js';
 import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
 // ---------- сцена ----------
@@ -36,7 +38,7 @@ scene.fog = new THREE.Fog('#dde9d6', 70, 150);
 const overlay = new THREE.Scene(); // значки и таблички рисуются поверх, мимо затенения
 const sun = new THREE.DirectionalLight('#ffe9c6', 3.0); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .035;
-scene.add(sun, sun.target, new THREE.HemisphereLight('#dcefff', '#a8b07a', 1.25));
+const hemi = new THREE.HemisphereLight('#dcefff', '#a8b07a', 1.25); scene.add(sun, sun.target, hemi);
 const SUN = new THREE.Vector3(-24, 36, -8);
 const cam = new THREE.PerspectiveCamera(30, 1, 1, 400);
 const HOME = myPlots()[0] ?? MY_PLOT, home = PLOTS[HOME]; // свой участок: в сетевой игре его выдаёт сервер
@@ -198,7 +200,7 @@ const syncAll = () => { views.forEach((v, i) => syncPlot(i)); syncDecor(); syncB
 const LOAD_R = 70, KEEP_R = 100; // ближе LOAD_R — подгрузить, дальше KEEP_R — выгрузить
 let near = new Set();
 function chunksTick() {
-  if (IN) return; // дома посёлок не трогаем
+  if (IN || MN) return; // дома и в шахте посёлок не трогаем
   const x = cur.tx, z = cur.tz, keep = new Set(chunksNear(x, z, KEEP_R));
   const next = new Set(chunksNear(x, z, LOAD_R)); for (const c of near) if (keep.has(c)) next.add(c);
   near = next;
@@ -317,7 +319,8 @@ function dressHero() {
   hero.root.remove(old); hero.root.add(np.body); hero.body = np.body; hero.legs = np.legs; hero.arms = np.arms;
 }
 const axe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .7, '#8a5f3a', 0, -.35, 0, 0, 0, 0, 6); k.box(.05, .16, .2, '#9aa3a8', 0, -.66, .1, 0, 0, 0, .01); const m = k.mesh(); m.visible = false; return m; })();
-function holdAxe() { hero.arms[1].add(axe); axe.position.set(0, -.45, 0); axe.rotation.set(Math.PI / 2, 0, 0); }
+const pickaxe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .8, '#8a5f3a', 0, -.38, 0, 0, 0, 0, 6); for (const s of [-1, 1]) { k.box(.06, .07, .24, '#8b9399', 0, -.72, s * .12, s * -.3, 0, 0, .01); k.cone(.04, .16, '#aab2b8', 0, -.67, s * .3, s * 1.25, 0, 0, 5); } const m = k.mesh(); m.visible = false; return m; })();
+function holdAxe() { for (const t of [axe, pickaxe]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } }
 holdAxe();
 bus.addEventListener('wear', () => { dressHero(); holdAxe(); });
 scene.add(hero.root);
@@ -474,11 +477,81 @@ function navBuild(ignore) {
     for (const it of p.items || []) { if (ignore && ignore.pi === i && ignore.id === it.id) continue; if (moving && moving.pi === i && moving.id === it.id) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z); obstacle(it.type, it.r, w.x, w.z, out); }
   });
   for (const d of Object.values(S.decor || {})) obstacle(d.type, d.r, d.x, d.z, out);
+  out.rects.push([PITDOOR.x - 4.6, PITDOOR.z - 5, PITDOOR.x + 4.6, PITDOOR.z + .8], [PITDOOR.x + 1.4, PITDOOR.z + 1.6, PITDOOR.x + 2.5, PITDOOR.z + 3]); // скала у входа в шахту, вагонетка
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
   NAV.build(out);
 }
 // путь героя: к точке или к предмету (встать вплотную) или к дереву
-function heroPath(goal, hint, ignore) { if (!IN) navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+function heroPath(goal, hint, ignore) { if (!IN && !MN) navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+// ---------- шахта ----------
+// MN = { pit, back, view, marks: Set клеток на вырубку, env } — пока герой под землёй
+let MN = null;
+const pitNav = () => { NAV.buildPit(PX - (PITW + 1) * PCELL / 2, PZ - (PITH + 1) * PCELL / 2, PITW, PITH, PCELL, i => isOpen(S.dug, i)); NAV.block(PX - 3.1, PZ + 3.2, 1, .7); };
+function enterMine() {
+  if (IN || MN) return;
+  standUp(H); H.queue.length = 0; H.job = null; H.path = []; if (build) setBuild(false);
+  const P = hero.root.position;
+  MN = { pit: buildMine(scene, () => S.dug, renderer.capabilities.getMaxAnisotropy()), back: { x: P.x, z: P.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist }, marks: new Set(), wait: 0,
+    env: { fog: scene.fog, bg: scene.background, sun: sun.intensity, sunC: sun.color.clone(), hemi: hemi.intensity } };
+  scene.fog = new THREE.Fog('#0a0705', 26, 58); scene.background = new THREE.Color('#0a0705'); sun.intensity = .75; sun.color.set('#9fb0d8'); hemi.intensity = .62;
+  pitNav(); P.set(LADDER.x, 0, LADDER.z + .9); hero.root.rotation.y = 0;
+  view.tx = cur.tx = PX; view.tz = cur.tz = PZ; view.dist = cur.dist = Math.min(view.dist, 24); view.yaw = cur.yaw = 0;
+  if (net.on) { NET.wantChunks([...near, ...chunksNear(PX, PZ, 60)]); NET.kick(); } // и те, кто копает рядом
+  document.body.classList.add('pit'); UI.close(); UI.inside(true); UI.toast('⛏️ ' + tr('Вы в шахте'));
+}
+function leaveMine() {
+  if (!MN) return;
+  const { pit, back, env } = MN; pit.dispose(); standUp(H); dropTools();
+  H.path = []; H.queue.length = 0; H.job = null; H.work = 0; H.exit = false;
+  scene.fog = env.fog; scene.background = env.bg; sun.intensity = env.sun; sun.color.copy(env.sunC); hemi.intensity = env.hemi;
+  hero.root.position.set(back.x, 0, back.z); Object.assign(view, MN.view); Object.assign(cur, MN.view);
+  MN = null; document.body.classList.remove('pit'); UI.inside(false); chunksTick();
+}
+const dropTools = () => { axe.visible = pickaxe.visible = false; hero.body.rotation.x = 0; };
+function stopDig() { if (H.job?.kind === 'dig') { MN?.pit.stop(H.job.cell); H.job = null; H.work = 0; H.path = []; dropTools(); } }
+// отметить клетку на вырубку или снять отметку
+function markCell(i, on) {
+  if (on === MN.marks.has(i) || (on && !diggable(S.dug, i))) return;
+  if (on) { if (MN.marks.size >= 250) return; if (!H.job) H.path = []; H.exit = false; MN.marks.add(i); MN.wait = 0; }
+  else { MN.marks.delete(i); if (H.job?.cell === i) stopDig(); }
+  MN.pit.setMarks(MN.marks);
+}
+// быстро протянули мышью — отметить и клетки между
+function markLine(a, b, on) {
+  let [x, z] = pxz(a); const [bx, bz] = pxz(b); // ступеньками, без диагоналей: иначе в клетку не пройти
+  markCell(a, on);
+  while (x !== bx || z !== bz) { if (Math.abs(bx - x) >= Math.abs(bz - z)) x += Math.sign(bx - x); else z += Math.sign(bz - z); markCell(pidx(x, z), on); }
+}
+function clearMarks() { if (!MN) return; stopDig(); MN.marks.clear(); MN.pit.setMarks(MN.marks); }
+// из отмеченных берём ближайшую, до которой есть проход
+function nextDig(dt) {
+  if (!MN.marks.size || (MN.wait -= dt) > 0) return false;
+  const P = hero.root.position, h = PCELL / 2;
+  const list = [...MN.marks].filter(i => exposed(S.dug, i)).map(i => { const c = pitPos(i); return { i, c, d: Math.hypot(c.x - P.x, c.z - P.z) }; }).sort((a, b) => a.d - b.d);
+  for (const { i, c } of list.slice(0, 6)) {
+    const path = NAV.findPath(P, (x, z) => { const dx = Math.abs(x - c.x), dz = Math.abs(z - c.z); return (dx < h - .2 && dz < h + .85) || (dz < h - .2 && dx < h + .85); }, c);
+    if (path) { H.job = { kind: 'dig', cell: i }; H.path = path; return true; }
+  }
+  MN.wait = .7; return false;
+}
+function finishDig(j) {
+  const c = pitPos(j.cell), r = act.dig(j.cell);
+  if (typeof r === 'string') { MN.pit.stop(j.cell); if (diggable(S.dug, j.cell)) clearMarks(); return UI.toast(r, 'bad'); }
+  MN.pit.collapse(j.cell); UI.floater({ x: c.x, y: 1.6, z: c.z }, `${r.n ? goodsInfo(r.k).icon + ' +' + r.n + ' 🎒 ' : ''}<small>+${r.xp} ⭐</small>`, 'plant');
+}
+// клетки вырублены (нами или другими) или осыпались
+bus.addEventListener('dug', e => {
+  if (!MN) return;
+  for (const i of e.detail) if (isOpen(S.dug, i)) { MN.marks.delete(i); if (H.job?.cell === i) stopDig(); }
+  MN.pit.refresh(e.detail); MN.pit.setMarks(MN.marks); pitNav();
+});
+function pitClick() {
+  const i = MN.pit.pick(ray); UI.close();
+  if (i >= 0) return markCell(i, !MN.marks.has(i));
+  const g = groundHit(); if (i === -2 || !g) return; clearMarks();
+  if (Math.hypot(g.x - LADDER.x, g.z - LADDER.z + .4) < 1.1) return UI.leave();
+  const path = NAV.findPath(hero.root.position, g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
+}
 // ---------- внутри дома ----------
 let IN = null; // { pi, room, back: {x, z}, view } — пока герой дома
 function enterHouse(pi) {
@@ -580,6 +653,7 @@ function itemGoal(pi, it) {
   return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
 }
 function beginJob(j) {
+  if (j.kind === 'pit') { const path = heroPath({ ...PITFRONT }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.tree != null) {
     const t = forest.trees[j.tree]; if (!t || t.chopped) return;
     const path = heroPath((x, z) => Math.hypot(x - t.x, z - t.z) <= 1.3, t);
@@ -594,6 +668,7 @@ function beginJob(j) {
 }
 function finishJob() {
   const j = H.job; H.job = null;
+  if (j.kind === 'dig') return finishDig(j);
   if (j.kind === 'enter') return enterHouse(j.pi);
   if (j.kind === 'chop') {
     const t = forest.trees[j.tree], r = act.chop(j.tree);
@@ -628,14 +703,23 @@ function heroTick(dt, t) {
     if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
       const s = Math.max(0, Math.sin(t * 7)), a = -2.6 + s * 2.1; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .25;
       axe.visible = true;
+    } else if (H.job && H.job.kind === 'dig') { // замах киркой; на каждый удар клетка вздрагивает и сыплется
+      const ph = t * 8, s = Math.max(0, Math.sin(ph)), a = -2.7 + s * 2.2; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .22; pickaxe.visible = true;
+      const b = Math.floor((ph - 1.2) / (Math.PI * 2)); if (b !== H.beat) { H.beat = b; MN.pit.hit(H.job.cell, 1 - Math.max(0, H.work) / H.total, hero.root.position); }
     } else if (H.job && H.job.kind === 'feed') { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
-    if (H.work <= 0) { axe.visible = false; hero.body.rotation.x = 0; if (H.job) finishJob(); }
+    if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
     return;
   }
   if (stepWalker(H, dt, 4)) return;
-  if (H.exit) { H.exit = false; return leaveHouse(); } // дошёл до двери изнутри
+  if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
+  if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
+  if (H.job?.kind === 'dig') {
+    if (!diggable(S.dug, H.job.cell)) { H.job = null; return; }
+    const c = pitPos(H.job.cell); turn(hero.root, Math.atan2(c.x - hero.root.position.x, c.z - hero.root.position.z), 1);
+    H.work = H.total = digTime(H.job.cell); return;
+  }
   if (H.job && H.job.kind === 'chop') {
     const tr = forest.trees[H.job.tree]; if (!tr || tr.chopped) { H.job = null; return; }
     turn(hero.root, Math.atan2(tr.x - hero.root.position.x, tr.z - hero.root.position.z), 1);
@@ -651,6 +735,7 @@ function heroTick(dt, t) {
     if (H.job.kind === 'feed') { FEED = H.job.pi + ':' + H.job.id; H.work = 3.5; return; }
     H.work = .6; return;
   }
+  if (MN && nextDig(dt)) return;
   if (H.queue.length) return beginJob(H.queue.shift());
   idle(H, dt);
 }
@@ -752,6 +837,7 @@ const ghost = new THREE.Group(); scene.add(ghost); ghost.visible = false;
 let ghostFoot = null;
 let buildMode = 'build'; // build — «Стройка», sad — «Сад»
 function setBuild(on, mode = 'build') {
+  if (MN && on) return UI.toast('Сначала выйдите из шахты', 'bad');
   if (IN && on) mode = 'home'; // дома — каталог мебели
   if (on && build && mode !== buildMode) cancelPlace();
   if (on && mode === 'edit' && !S.admin) return;
@@ -972,6 +1058,7 @@ function pickAt() {
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o);
+  list.push(world.pit);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1002,6 +1089,7 @@ function onClick(e) {
     if (g) { PL.at = { x: g.x, z: g.z }; updateGhost(PL.at); placeBar(); }
     return;
   }
+  if (MN) return pitClick();
   if (editing()) return editClick();
   if (IN) { // дома: ходим по комнате, к двери — выйти; в стройке — мебель
     if (build) { const f = pickFurn(); if (f != null) return UI.open('furn', null, null, f); return; }
@@ -1014,6 +1102,7 @@ function onClick(e) {
   }
   const p = pickAt(), g = groundHit();
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
+  if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
   if (p && p.tree != null) { UI.close(); if (queued({ tree: p.tree })) return unqueueTree(p.tree); standUp(H); queueJob({ kind: 'chop', tree: p.tree }); return; } // второй клик по дереву снимает его с рубки
@@ -1082,11 +1171,13 @@ el.addEventListener('pointerdown', e => {
     if (g && ghost.visible && Math.hypot(g.x - ghost.position.x, g.z - ghost.position.z) < Math.max(w, d) / 2 + (e.pointerType === 'touch' ? 1.6 : .9)) drag.ghost = { ox: PL.at.x - g.x, oz: PL.at.z - g.z };
   }
   if (drag.brush) { setRay(e); brushAt(groundHit()); }
+  if (MN && e.button === 0 && e.pointerType !== 'touch') { setRay(e); const i = MN.pit.pick(ray); if (i >= 0) { drag.dig = { on: !MN.marks.has(i), last: i }; UI.close(); markCell(i, drag.dig.on); } } // протянуть мышью — отметить полосу клеток
 });
 el.addEventListener('pointermove', e => {
   const pp = ptrs.get(e.pointerId); if (pp) { pp.x = e.clientX; pp.y = e.clientY; }
   if (ptrs.size === 2) { const [a, b] = [...ptrs.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch) view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist * pinch / d)); pinch = d; return; }
   setRay(e);
+  if (MN && (!drag || drag.dig)) { const i = MN.pit.pick(ray); MN.pit.hover(i); el.style.cursor = i >= 0 ? 'crosshair' : ''; if (drag?.dig && i >= 0) { markLine(drag.dig.last, i, drag.dig.on); drag.dig.last = i; } return; }
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.moved && Math.hypot(dx, dy) > 6) drag.moved = true;
@@ -1109,7 +1200,7 @@ el.addEventListener('pointermove', e => {
 el.addEventListener('pointerup', e => {
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
   if (drag?.brush) flushBrush();
-  if (drag && !drag.moved && !drag.paint && !drag.brush && !drag.ghost) { if (drag.b === 0) onClick(e); else if (drag.b === 2 && PL) cancelPlace(); else if (drag.b === 2 && (EDIT || editMove)) editTool(null); }
+  if (drag && !drag.moved && !drag.paint && !drag.brush && !drag.ghost && !drag.dig) { if (drag.b === 0) onClick(e); else if (drag.b === 2 && PL) cancelPlace(); else if (drag.b === 2 && (EDIT || editMove)) editTool(null); }
   drag = null;
 });
 el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist * Math.pow(1.0015, e.deltaY))); e.preventDefault(); }, { passive: false });
@@ -1117,7 +1208,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
 function viewBounds() { BX = 88; BZ0 = ROADS[0] - 22; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river || P.side) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 14); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
-const clampView = () => { if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(30, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
+const clampView = () => { if (MN) { view.tx = Math.min(PX + PITW, Math.max(PX - PITW, view.tx)); view.tz = Math.min(PZ + PITH, Math.max(PZ - PITH, view.tz)); view.pitch = PITCH; view.dist = Math.min(32, Math.max(ZMIN, view.dist)); return; } if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1], view.tz)); view.pitch = PITCH; view.dist = Math.min(30, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
@@ -1147,7 +1238,7 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 
 // ---------- запуск ----------
 UI.init({
-  focusPlot,
+  focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
@@ -1158,7 +1249,7 @@ UI.init({
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
   homeMove, homeRotate, inside: () => !!IN,
-  leave: () => { if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
+  leave: () => { if (MN) { clearMarks(); const p = NAV.findPath(hero.root.position, { x: LADDER.x, z: LADDER.z + .4 }); if (!p) return leaveMine(); walkTo(p); H.exit = true; return; } if (!IN) return; const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
     const list = S.plots[pi].items.filter(it => (def(it).bed || def(it).prod) && ready(pi, it) || def(it).wine && wineInfo(it).n);
@@ -1196,6 +1287,7 @@ bus.addEventListener('players', () => {
       o = { p, path: [], walk: 0, speed: 1, wk, tag: tg }; others.set(pl.id, o);
     }
     const P = o.p.root.position, to = { x: pl.x, z: pl.z };
+    if (to.z < -1000) { if (Math.hypot(P.x - to.x, P.z - to.z) > 25) P.set(to.x, 0, to.z); else o.path = [to]; continue; } // под землёй — напрямик
     if (Math.hypot(P.x - to.x, P.z - to.z) > 25) { P.set(to.x, 0, to.z); o.path = []; }
     else if (Math.hypot(P.x - to.x, P.z - to.z) > .3) { const pi = plotAt(to.x, to.z); o.path = pi >= 0 ? route(P, pi, atCell(cellAt(pi, to.x, to.z))) : route(P, -1, null, null, to); if (!o.path?.length) o.path = [to]; }
   }
@@ -1232,7 +1324,7 @@ function frame() {
   if ((mapT -= dt) < 0) { mapT = .15; if (!net.on && Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
-  heroTick(dt, t);
+  { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   animHens(dt, t); animBubbles(t);
@@ -1248,4 +1340,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

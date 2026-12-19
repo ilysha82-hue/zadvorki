@@ -28,7 +28,7 @@ export const CATS = [
 // редактор карты: что можно ставить на улице и какие бывают общественные участки
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
-// умения персонажа: растут от своих дел; кузнецу и шахтёру расти не на чем, пока нет кузницы и руды
+// умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте; кузнецу расти не на чем, пока нет кузницы
 export const SKILLS = {
   garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
   smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' },
@@ -46,7 +46,13 @@ export const WINE = {
 };
 export const WINE_QUEUE = 20; // заказов в очереди не больше
 const barrelIcon = (big) => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="${big ? 5 : 8}" rx="${big ? 10 : 8}" ry="2.6" fill="#7a4a2a"/><path d="M${big ? 6 : 8} ${big ? 5 : 8}q-2 ${big ? 11 : 9} 0 ${big ? 22 : 18}h${big ? 20 : 16}q2 -${big ? 11 : 9} 0 -${big ? 22 : 18}z" fill="#b0703c"/><rect x="${big ? 5 : 7}" y="${big ? 10 : 12}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><rect x="${big ? 5 : 7}" y="${big ? 20 : 20}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><circle cx="16" cy="${big ? 16 : 16.5}" r="${big ? 3.4 : 2.6}" fill="#7a2048"/><text x="16" y="${big ? 31 : 30}" font-size="${big ? 7 : 6.5}" font-weight="800" text-anchor="middle" fill="#5a1a3a" font-family="sans-serif">${big ? 60 : 30}</text></svg>`;
+// руда: камень с цветными самородками
+const oreIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M4 22l3-10 8-6 9 3 5 9-3 8-11 2-9-2z" fill="#6f6a66"/><path d="M7 12l8-6 9 3-6 5-7 1z" fill="#918b86"/><path d="M4 22l7-7 7-1 8 12-11 2-9-2z" fill="#5c5753"/><g fill="${c}"><path d="M9 16l4-2 2 3-3 3-3-1z"/><path d="M18 9l4 0 1 3-3 2-3-2z"/><path d="M19 18l4-1 2 3-3 3-4-2z"/><path d="M12 23l3-1 1 3-4 0z"/></g><g fill="${hi}"><path d="M10 16l3-1 0 2z"/><path d="M19 10l3 0-2 1z"/><path d="M20 19l3-1-1 2z"/></g></svg>`;
+const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15L3 13z" fill="#12b862"/><path d="M9 5l-6 8h8z" fill="#6cf5ac"/><path d="M9 5h14l-2 8H11z" fill="#2fe28a"/><path d="M23 5l6 8h-8z" fill="#0e9a58"/><path d="M11 13h10l-5 15z" fill="#1fd07a"/></svg>';
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
+  // добыто в шахте
+  stone: { name: 'Камень', icon: '🪨', price: 4 }, copperore: { name: 'Медная руда', icon: oreIcon('#e8763a', '#f9b48a'), price: 12 }, ironore: { name: 'Железная руда', icon: oreIcon('#9fb4cc', '#dbe6f2'), price: 15 },
+  goldore: { name: 'Золотая руда', icon: oreIcon('#ffcc33', '#fff0a8'), price: 32 }, emerald: { name: 'Изумруд', icon: GEM_ICON, price: 90 },
   // сделанное на станках в доме
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },

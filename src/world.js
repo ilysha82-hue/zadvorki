@@ -5,7 +5,7 @@ import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
 import { choppable, TREES, SIDE_TREES } from './state.js';
-import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit } from './layout.js';
+import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, PITDOOR } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -32,7 +32,7 @@ export function buildWorld(scene0) {
   const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r)
     || (z > ROADS[0] - r && z < ROADS[ROADS.length - 1] + r && Math.abs(Math.abs(x) - CROSS2) < 3.2 + r) // новые поперечные улицы и дорожки окраин
     || SIDE_PATHS.some(f => Math.abs(x - f.x) < 1.3 + r && z > f.z0 - r && z < f.z1 + r)
-    || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
+    || pitHit(x, z, r) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }));
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
@@ -62,6 +62,9 @@ export function buildWorld(scene0) {
     flat(4, Z1 - Z0, '#6a6d72', x, (Z0 + Z1) / 2, .021, tex(noise(70, 9000), [1, (Z1 - Z0) / 4]));
     for (let i = 0; i + 1 < ROADS.length; i++) { const z0 = ROADS[i] + SIDE + .7, z1 = ROADS[i + 1] - SIDE - .7; for (const s of [-1, 1]) flat(1.2, z1 - z0, '#d9d3c6', x + s * 2.6, (z0 + z1) / 2, .045); }
   }
+  // вход в шахту: тропинка от тротуара и скала с порталом
+  { const a = PITDOOR.z + .8, b = Z0 - SIDE - .7; flat(2.2, b - a, '#b59468', PITDOOR.x, (a + b) / 2, .035, alley); }
+  const pit = M.mineGate(); pit.position.set(PITDOOR.x, 0, PITDOOR.z); pit.traverse(o => { if (o.isMesh) o.userData.pick = { pit: 1 }; }); scene.add(pit);
   // фонари у бордюра, не напротив калиток и дорожек
   const gates = PLOTS.map((p, i) => p.off ? null : gateOut(i)).filter(Boolean);
   for (const z of ROADS) for (const s of [-1, 1]) for (let n = 5, x = -88; x <= 88.1; x += 8.8, n++) {
@@ -217,5 +220,5 @@ export function buildWorld(scene0) {
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
   im.receiveShadow = true; scene.add(im);
-  return { forest, root: scene, water };
+  return { forest, root: scene, water, pit };
 }

@@ -2,6 +2,7 @@
 import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
 import { PLOTS, canPlace, itemPos } from './layout.js';
 import { t } from './i18n.js';
+import { diggable, exposed, dropOf } from './pit.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
@@ -91,7 +92,7 @@ export function fixPlayer(s) {
   s.bag = slots(s.bag, BAG_SLOTS, price); s.store = slots(s.store, STORE_SLOTS, price);
   return s;
 }
-fixPlayer(S); S.chop ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
+fixPlayer(S); S.chop ??= {}; S.dug ??= {}; S.gone ??= {}; S.decor ??= {}; // брёвна и срубленные деревья (номер → когда)
 export const REGROW = 10 * 60 * 1000, LOG_PRICE = 12;
 let saveT = 0;
 export function save() { if (net.on) return; clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } }, 300); }
@@ -253,6 +254,17 @@ export const act = {
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+  },
+  // шахта: вырубить клетку, к которой есть проход; S.dug — общие выработки (клетка → когда)
+  dig(i) {
+    if (!diggable(S.dug, i)) return 'Здесь уже вырублено';
+    if (!exposed(S.dug, i)) return 'Сюда пока не добраться';
+    const d = dropOf(i), room = bagCap() - bagCount(), fits = d && room > 0 && slotFor(S.bag, d.k) >= 0;
+    if (d?.ore && !fits) return 'Рюкзак полон — выложите добычу дома'; // земля рубится и с полным рюкзаком, камень просто остаётся
+    const n = fits ? Math.min(room, d.n) : 0, xp = d?.ore ? 4 : 1;
+    S.dug[i] = now(); if (n) addTo(S.bag, d.k, n, n * RES[d.k].price);
+    bump('dig'); train('miner', xp); gain(0, xp); checkGoals(); save(); emit('dug', [i]); emit('change');
+    return { k: n ? d.k : null, n, xp };
   },
   // загрузить сырьё в постройку (винодельня ← виноград): берём со склада дома, потом из рюкзака
   load(i, id) {

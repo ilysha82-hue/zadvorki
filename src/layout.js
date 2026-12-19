@@ -72,6 +72,10 @@ export const CROSSES = [-CROSS2, -CROSS, CROSS, CROSS2];
 export const STATIC = PLOTS.length; // участки посёлка без редактора: исходные, Заречье и окраины
 // поляна за рекой без деревьев: ряд B с запасом
 export const CLEARING = { x0: -QUAY_X - 1, x1: QUAY_X + 1, z0: RIVER.z1, z1: QUAY + .7 + PD + 3 };
+// вход в шахту: скала с порталом в северо-восточном лесу, дорожка от тротуара; портал смотрит на улицу
+export const PITDOOR = { x: 80, z: ROADS[0] - 12 };
+export const PITFRONT = { x: PITDOOR.x, z: PITDOOR.z + 2.6 };
+export const pitHit = (x, z, hw = 0, hd = hw) => Math.abs(x - PITDOOR.x) < 5.6 + hw && z - hd < ROADS[0] - EDGE && z + hd > PITDOOR.z - 5.5;
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
 export const addPlot = p => { PLOTS.push({ x: p.x, z: p.z, f: p.f, extra: true }); return PLOTS.length - 1; };
 // пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
@@ -182,7 +186,7 @@ export function plotFree(x, z, f) {
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && CROSSES.some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
-  if (riverHit(x, z, PW / 2, PD / 2)) return false;
+  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
 // можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
@@ -192,7 +196,7 @@ export function streetFree(x, z, w, d) {
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
   if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
-  if (riverHit(x, z, hw, hd)) return false;
+  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }
 
