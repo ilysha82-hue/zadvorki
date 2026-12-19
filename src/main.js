@@ -12,13 +12,14 @@ import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
 import { homeSize, homeFits, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT } from './layout.js';
-import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo } from './state.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
+import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
 import * as ROOM from './interior.js';
 import * as UI from './ui.js';
 import { buildMine } from './mine.js';
+import { clickMark, ripple, tickRings, rod, ROD, bobber, line, setLine, fishes } from './fishing.js';
 import { PITW, PITH, PCELL, PX, PZ, LADDER, pitPos, pxz, pidx, isOpen, exposed, diggable, digTime } from './pit.js';
 import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t часто — время или текстура
 
@@ -320,7 +321,7 @@ function dressHero() {
 }
 const axe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .7, '#8a5f3a', 0, -.35, 0, 0, 0, 0, 6); k.box(.05, .16, .2, '#9aa3a8', 0, -.66, .1, 0, 0, 0, .01); const m = k.mesh(); m.visible = false; return m; })();
 const pickaxe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .8, '#8a5f3a', 0, -.38, 0, 0, 0, 0, 6); for (const s of [-1, 1]) { k.box(.06, .07, .24, '#8b9399', 0, -.72, s * .12, s * -.3, 0, 0, .01); k.cone(.04, .16, '#aab2b8', 0, -.67, s * .3, s * 1.25, 0, 0, 5); } const m = k.mesh(); m.visible = false; return m; })();
-function holdAxe() { for (const t of [axe, pickaxe]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } }
+function holdAxe() { for (const t of [axe, pickaxe]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } hero.arms[1].add(rod); rod.position.set(0, -.45, 0); rod.rotation.set(-1.05, 0, 0); }
 holdAxe();
 bus.addEventListener('wear', () => { dressHero(); holdAxe(); });
 scene.add(hero.root);
@@ -483,6 +484,58 @@ function navBuild(ignore) {
 }
 // путь героя: к точке или к предмету (встать вплотную) или к дереву
 function heroPath(goal, hint, ignore) { if (!IN && !MN) navBuild(ignore); return NAV.findPath(hero.root.position, goal, hint); }
+// ---------- рыбалка ----------
+// F — заброшенная удочка: { x, z, phase: cast → wait → bite → pull, t, wait, k }; клюнуло — надо успеть кликнуть
+let F = null;
+scene.add(bobber, line, ...Object.values(fishes));
+const biteMark = new THREE.Sprite(bubbleMat('❗', '#e0483a')); biteMark.center.set(.5, 0); biteMark.visible = false; overlay.add(biteMark);
+const BITE = 1.6;
+function goFish(g) {
+  const path = heroPath((x, z) => { const d = Math.hypot(x - g.x, z - g.z); return d < 6 && d > 1.1 && z > RIVER.z0 - 1.9 && z < RIVER.z1 + 1.9; }, g);
+  if (!path) return UI.toast('Не подойти — путь загорожен', 'bad');
+  if (bagFull()) return UI.toast('Рюкзак полон — выложите добычу дома', 'bad');
+  walkTo(path); H.job = { kind: 'fish', x: g.x, z: g.z }; ripple(scene, g.x, g.z, .7);
+}
+const cast = j => { F = { job: j, x: j.x, z: j.z, phase: 'cast', t: 0 }; };
+function stopFish() { F = null; rod.visible = bobber.visible = line.visible = biteMark.visible = false; for (const k in fishes) fishes[k].visible = false; hero.body.rotation.x = 0; }
+function hookFish() { F.phase = 'pull'; F.t = 0; F.k = fishFor(F.x, F.z); ripple(scene, F.x, F.z, 1.4); }
+const tip = new THREE.Vector3(), hook = new THREE.Vector3();
+function fishTick(dt, t) {
+  const P = hero.root.position, [L, R] = hero.arms; F.t += dt;
+  turn(hero.root, Math.atan2(F.x - P.x, F.z - P.z), dt);
+  let a = -1.3 + Math.sin(t * 1.4) * .03;
+  if (F.phase === 'cast') a = F.t < .35 ? -1.3 - F.t / .35 * 1.25 : -2.55 + Math.min(1, (F.t - .35) / .2) * 1.25;
+  if (F.phase === 'bite') a += Math.sin(t * 34) * .06;
+  if (F.phase === 'pull') a = -1.3 - Math.min(1, F.t / .5) * .7;
+  R.rotation.x = a; L.rotation.x = a + .12; L.rotation.z = 0; hero.body.rotation.x = F.phase === 'pull' ? -.12 : .03; for (const l of hero.legs) l.rotation.x *= .8;
+  rod.visible = line.visible = true; hero.root.updateMatrixWorld(true); rod.localToWorld(tip.set(0, -ROD, 0));
+  bobber.visible = F.phase !== 'pull'; biteMark.visible = F.phase === 'bite';
+  let sag = .5;
+  if (F.phase === 'cast') { // поплавок летит дугой от кончика удилища
+    const k = Math.min(1, Math.max(0, (F.t - .4) / .5)); hook.set(tip.x + (F.x - tip.x) * k, tip.y * (1 - k) + .06 * k + Math.sin(k * Math.PI) * 1.1, tip.z + (F.z - tip.z) * k); if (!k) hook.y -= .4; sag = .1;
+    if (k >= 1) { F.phase = 'wait'; F.t = 0; F.wait = 3 + Math.random() * 5; F.nib = .8 + Math.random(); ripple(scene, F.x, F.z); }
+  } else if (F.phase === 'wait') {
+    hook.set(F.x, .05 + Math.sin(t * 2.1) * .025, F.z);
+    if (F.t > F.nib) { F.nib = F.t + 1.2 + Math.random() * 1.6; ripple(scene, F.x, F.z, .5); }
+    if (F.t > F.wait) { F.phase = 'bite'; F.t = 0; F.nib = 0; }
+  } else if (F.phase === 'bite') { // клюёт: поплавок уходит под воду
+    hook.set(F.x + Math.sin(t * 17) * .05, -.06 + Math.sin(t * 13) * .07, F.z); sag = .12;
+    if (F.t > F.nib) { F.nib = F.t + .3; ripple(scene, F.x, F.z, 1.1); }
+    const s = 1 + Math.sin(t * 12) * .1; biteMark.position.set(F.x, .5, F.z); biteMark.scale.set(1.15 * s, 1.33 * s, 1);
+    if (F.t > BITE) { UI.floater({ x: F.x, y: .6, z: F.z }, '🐟 💨'); F.phase = 'wait'; F.t = 0; F.wait = 3 + Math.random() * 5; F.nib = .6; }
+  } else { // рыба выходит из воды и летит к герою
+    const k = Math.min(1, F.t / .75), e = k * k * (3 - 2 * k), f = fishes[F.k]; f.visible = true;
+    hook.set(F.x + (tip.x - F.x) * e * .75, .1 + (tip.y * .62) * e + Math.sin(k * Math.PI) * .5, F.z + (tip.z - F.z) * e * .75); f.position.copy(hook); f.rotation.set(0, Math.atan2(F.x - P.x, F.z - P.z), Math.sin(t * 26) * .35 * (1 - k * .5)); sag = .05;
+    if (F.t > 1.15) {
+      f.visible = false; const j = F.job, r = act.fish(F.x, F.z);
+      if (typeof r === 'string') { H.job = null; stopFish(); return UI.toast(r, 'bad'); }
+      UI.floater({ x: P.x, y: 2, z: P.z }, `${goodsInfo(r.k).icon} +1 🎒 <small>+${r.xp} ⭐</small>`, 'plant');
+      if (bagFull()) { H.job = null; stopFish(); return UI.toast('Рюкзак полон — выложите добычу дома', 'bad'); }
+      return cast(j); // закидываем снова, пока не уйдёт
+    }
+  }
+  bobber.position.copy(hook); setLine(tip, hook, sag);
+}
 // ---------- шахта ----------
 // MN = { pit, back, view, marks: Set клеток на вырубку, env } — пока герой под землёй
 let MN = null;
@@ -550,7 +603,7 @@ function pitClick() {
   if (i >= 0) return markCell(i, !MN.marks.has(i));
   const g = groundHit(); if (i === -2 || !g) return; clearMarks();
   if (Math.hypot(g.x - LADDER.x, g.z - LADDER.z + .4) < 1.1) return UI.leave();
-  const path = NAV.findPath(hero.root.position, g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
+  const path = NAV.findPath(hero.root.position, g); if (path) { walkTo(path); clickMark(scene, g.x, g.z); } else UI.toast('Туда не пройти', 'bad');
 }
 // ---------- внутри дома ----------
 let IN = null; // { pi, room, back: {x, z}, view } — пока герой дома
@@ -697,6 +750,7 @@ function finishJob() {
   }
 }
 function heroTick(dt, t) {
+  if (F) { if (H.job !== F.job || H.path.length || H.queue.length) stopFish(); else return fishTick(dt, t); }
   if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else return seatPose(H, t); }
   if (H.work > 0) {
     H.work -= dt;
@@ -714,6 +768,7 @@ function heroTick(dt, t) {
   if (stepWalker(H, dt, 4)) return;
   if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
+  if (H.job?.kind === 'fish') return cast(H.job);
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'dig') {
     if (!diggable(S.dug, H.job.cell)) { H.job = null; return; }
@@ -1097,10 +1152,12 @@ function onClick(e) {
     const g = groundHit(); if (!g) return;
     const d = IN.room.doorOut;
     if (Math.abs(g.x - d.x) < 1.2 && g.z > d.z - 1.4) return UI.leave();
-    const path = NAV.findPath(hero.root.position, g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
+    const path = NAV.findPath(hero.root.position, g); if (path) { walkTo(path); clickMark(scene, g.x, g.z); } else UI.toast('Туда не пройти', 'bad');
     return;
   }
   const p = pickAt(), g = groundHit();
+  if (F?.phase === 'bite') { const b = project(F.x, .6, F.z); if (Math.hypot(e.clientX - b.x, e.clientY - b.y) < 110 || (g && waterAt(g.x, g.z))) return hookFish(); } // клюёт — подсечь
+  if (F?.phase === 'pull' && g && waterAt(g.x, g.z)) return;
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
@@ -1151,7 +1208,8 @@ function onClick(e) {
     if (blockedFor(hero.root.position, pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
   } else UI.close();
   // ходим куда угодно по земле: в обход заборов, реки и построек
-  const path = heroPath(g); if (path) walkTo(path); else UI.toast('Туда не пройти', 'bad');
+  if (!build && waterAt(g.x, g.z)) return goFish(g); // река — закинуть удочку
+  const path = heroPath(g); if (path) { walkTo(path); clickMark(scene, g.x, g.z); } else UI.toast('Туда не пройти', 'bad');
 }
 function walkTo(path) { FEED = null; standUp(H); H.queue.length = 0; H.job = null; H.work = 0; H.path = path; H.exit = false; }
 function plantJob(pi, id, crop) { queueJob({ kind: 'plant', pi, id, crop }); }
@@ -1194,8 +1252,8 @@ el.addEventListener('pointermove', e => {
   }
   if (PL) { if (!PL.at) updateGhost(groundHit()); setHover(null); return; }
   if (EDIT || editMove) { editGhost(groundHit()); setHover(null); return; }
-  const hp = pickAt(); setHover(hp); el.style.cursor = hp ? 'pointer' : ''; // палец над тем, что можно нажать
-  if (!build && !H.seat && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && def(it).wine && wineInfo(it).n) queueJob({ kind: 'wine', pi: hp.pi, id: hp.id }); else if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
+  const hp = pickAt(); setHover(hp); const hg = !hp && !IN && !build && groundHit(); el.style.cursor = hp || (hg && waterAt(hg.x, hg.z)) ? 'pointer' : ''; // палец над тем, что можно нажать
+  if (!build && !H.seat && !F && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && def(it).wine && wineInfo(it).n) queueJob({ kind: 'wine', pi: hp.pi, id: hp.id }); else if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
 });
 el.addEventListener('pointerup', e => {
   ptrs.delete(e.pointerId); if (ptrs.size < 2) pinch = 0;
@@ -1327,7 +1385,7 @@ function frame() {
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  animHens(dt, t); animBubbles(t);
+  tickRings(dt); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
@@ -1340,4 +1398,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

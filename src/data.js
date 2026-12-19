@@ -31,7 +31,7 @@ export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте; кузнецу расти не на чем, пока нет кузницы
 export const SKILLS = {
   garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
-  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' },
+  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' },
 };
 export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor' }; // какой станок какое умение качает
 export function skillOf(xp = 0) { let l = 1; const need = k => 20 + (k - 1) * 20; while (xp >= need(l)) { xp -= need(l); l++; } return { lvl: l, cur: xp, need: need(l) }; }
@@ -49,10 +49,18 @@ const barrelIcon = (big) => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16
 // руда: камень с цветными самородками
 const oreIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M4 22l3-10 8-6 9 3 5 9-3 8-11 2-9-2z" fill="#6f6a66"/><path d="M7 12l8-6 9 3-6 5-7 1z" fill="#918b86"/><path d="M4 22l7-7 7-1 8 12-11 2-9-2z" fill="#5c5753"/><g fill="${c}"><path d="M9 16l4-2 2 3-3 3-3-1z"/><path d="M18 9l4 0 1 3-3 2-3-2z"/><path d="M19 18l4-1 2 3-3 3-4-2z"/><path d="M12 23l3-1 1 3-4 0z"/></g><g fill="${hi}"><path d="M10 16l3-1 0 2z"/><path d="M19 10l3 0-2 1z"/><path d="M20 19l3-1-1 2z"/></g></svg>`;
 const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15L3 13z" fill="#12b862"/><path d="M9 5l-6 8h8z" fill="#6cf5ac"/><path d="M9 5h14l-2 8H11z" fill="#2fe28a"/><path d="M23 5l6 8h-8z" fill="#0e9a58"/><path d="M11 13h10l-5 15z" fill="#1fd07a"/></svg>';
+// рыба: туловище, спинка, брюшко, плавники; bars — полосы окуня, spots — пятна щуки
+const fishIcon = (long, body, back, belly, fin, extra) => { const a = long ? 5 : 8, y = long ? 11 : 8, b = long ? 21 : 24; return `<svg class="gi" viewBox="0 0 32 32"><path d="M22 16l8-${long ? 5 : 7}-2 ${long ? 5 : 7} 2 ${long ? 5 : 7}z" fill="${fin}"/><path d="M${long ? 18 : 11} ${y + 1}l${long ? 4 : 3}-${long ? 3 : 5} 5 ${long ? 4 : 7}z" fill="${fin}"/><path d="M${long ? 14 : 12} ${b - 2}l2 5 4-5z" fill="${fin}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q20 ${b} ${long ? 14 : 13} ${b}T1.5 16z" fill="${body}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q14 ${y + 3} 1.5 16z" fill="${back}"/><path d="M4 18Q9 ${b} 14 ${b}T22 18.5Q13 ${b - 2} 4 18z" fill="${belly}"/>${extra}<circle cx="6.5" cy="15" r="1.7" fill="#fff"/><circle cx="6.3" cy="15" r=".9" fill="#1c1c1c"/></svg>`; };
+// рыба в реке: у берега чаще карась, на глубине — щука
+export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 } };
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
   // добыто в шахте
   stone: { name: 'Камень', icon: '🪨', price: 4 }, copperore: { name: 'Медная руда', icon: oreIcon('#e8763a', '#f9b48a'), price: 12 }, ironore: { name: 'Железная руда', icon: oreIcon('#9fb4cc', '#dbe6f2'), price: 15 },
   goldore: { name: 'Золотая руда', icon: oreIcon('#ffcc33', '#fff0a8'), price: 32 }, emerald: { name: 'Изумруд', icon: GEM_ICON, price: 90 },
+  // поймано в реке
+  crucian: { name: 'Карась', icon: fishIcon(false, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', ''), price: 10 },
+  perch: { name: 'Окунь', icon: fishIcon(false, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', '<g stroke="#34461c" stroke-width="1.5" stroke-linecap="round"><path d="M11 11v6M14.5 10.5v7M18 12v5"/></g>'), price: 18 },
+  pike: { name: 'Щука', icon: fishIcon(true, '#7c9a5a', '#4b6b3c', '#e6ecc8', '#b5703a', '<g fill="#dbe6a4"><circle cx="11" cy="15.5" r=".9"/><circle cx="14" cy="17" r=".9"/><circle cx="17" cy="15.5" r=".9"/><circle cx="20" cy="16.6" r=".8"/></g>'), price: 45 },
   // сделанное на станках в доме
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },

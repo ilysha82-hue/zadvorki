@@ -198,4 +198,9 @@ export default {
   'Железная руда': 'Iron ore',
   'Золотая руда': 'Gold ore',
   'Изумруд': 'Emerald',
+  'Рыбак': 'Fisher',
+  'Карась': 'Crucian carp',
+  'Окунь': 'Perch',
+  'Щука': 'Pike',
+  'Здесь не порыбачить': 'No fishing here',
 };

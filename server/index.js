@@ -169,9 +169,9 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'wineOrder', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'wineOrder', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { buy: 200, chop: 1800, dig: 1300, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+const GAP = { buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 // какие аргументы — номера участков
 const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0] };
 function doAct(u, a, args) {

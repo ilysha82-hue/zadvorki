@@ -1,6 +1,6 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE } from './data.js';
-import { PLOTS, canPlace, itemPos } from './layout.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH } from './data.js';
+import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 
@@ -241,6 +241,14 @@ export function checkGoals() {
 function done(msg) { checkGoals(); save(); emit('change'); return msg || null; }
 const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
 
+// какая рыба клюнет: зависит от числа уже пойманных и места, поэтому браузер и сервер получают одно и то же
+export function fishFor(x, z) {
+  const deep = 1 - Math.abs(z - (RIVER.z0 + RIVER.z1) / 2) / ((RIVER.z1 - RIVER.z0) / 2); // 0 у берега, 1 на середине
+  let h = Math.imul((S.st.fish || 0) + 1, 2654435761) ^ Math.imul(Math.round(x * 4) + 911, 1597334677) ^ Math.imul(Math.round(z * 4) + 37, 3812015801);
+  h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  const pike = .06 + .2 * deep; return h < pike ? 'pike' : h < pike + .34 ? 'perch' : 'crucian';
+}
+export const bagFull = () => bagCount() >= bagCap() || (!S.bag.includes(null) && !S.bag.some(x => FISH[x.k]));
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
   // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
@@ -254,6 +262,14 @@ export const act = {
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+  },
+  // рыбалка: вытащить рыбу из точки реки
+  fish(x, z) {
+    if (typeof x !== 'number' || typeof z !== 'number' || !waterAt(x, z)) return 'Здесь не порыбачить';
+    const k = fishFor(x, z), xp = FISH[k].xp;
+    if (bagCount() >= bagCap() || slotFor(S.bag, k) < 0) return 'Рюкзак полон — выложите добычу дома';
+    addTo(S.bag, k, 1, RES[k].price); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k, n: 1, xp };
   },
   // шахта: вырубить клетку, к которой есть проход; S.dug — общие выработки (клетка → когда)
   dig(i) {

@@ -206,6 +206,8 @@ export function riverHit(x, z, hw, hd) {
   if (Math.abs(z - QUAY) < .65 + hd && Math.abs(x) < QUAY_X + hw) return true;
   return BRIDGES.some(bx => Math.abs(x - bx) < 1.2 + hw && z + hd > SOUTH + SIDE && z - hd < QUAY);
 }
+// открытая вода реки: сюда можно закинуть удочку (под мостиком — нет)
+export const waterAt = (x, z) => z > RIVER.z0 + .35 && z < RIVER.z1 - .35 && Math.abs(x) < 165 && !BRIDGES.some(b => Math.abs(x - b) < 1.45);
 // высота земли под ногами: на мостиках настил горбиком
 export function groundY(x, z) {
   const L = RIVER.z1 - RIVER.z0 + 2, t = (z - RIVER.z0 + 1) / L;
