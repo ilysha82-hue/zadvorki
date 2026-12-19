@@ -51,5 +51,10 @@ export function cropIcon(k) {
   } catch { url = ''; }
   cache.set(key, url); return url;
 }
+export function petIcon(k) {
+  const key = 'p:' + k; if (cache.has(key)) return cache.get(key);
+  let url = ''; try { url = shoot(M.pet(k)); } catch { url = ''; }
+  cache.set(key, url); return url;
+}
 // картинка или запасной значок-эмодзи
 export const img = (url, emo, cls) => url ? `<img class="${cls}" src="${url}" alt="" draggable="false">` : `<span class="${cls}">${emo}</span>`;

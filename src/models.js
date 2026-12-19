@@ -417,6 +417,32 @@ export function winery(ripe) {
     return [[k, matSolid], [w, matWind], [win, matGlass]];
   });
 }
+// питомец: [тело, светлое, тёмное, масштаб]; ноги и хвост — отдельно, чтобы бегал и вилял
+const PET = { cat: ['#8f8a86', '#f4f0e8', '#5d5956', .8], dog: ['#c98a4a', '#f6ead2', '#7a4a26', 1], raccoon: ['#8d9094', '#e9e9e6', '#33353a', .88], fox: ['#e2702c', '#fbf3e6', '#3a2a24', .95] };
+export function pet(kind) {
+  const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
+  const body = P('body', k => {
+    k.ball(.15, c, 0, .31, -.02, .95, .95, 1.65, 10); k.ball(.1, lt, 0, .27, .13, .95, 1, 1.1, 8);
+    k.ball(.135, c, 0, .47, .27, 1.08, .95, 1, 10);
+    k.ball(.068, kind === 'raccoon' || kind === 'fox' || kind === 'dog' ? lt : c, 0, .43, .39, 1, .8, kind === 'fox' ? 1.7 : 1.3, 8); k.ball(.024, '#241c1a', 0, .445, kind === 'fox' ? .5 : .47, 1.2, .9, 1, 6);
+    for (const x of [-1, 1]) {
+      if (kind === 'raccoon') k.ball(.045, dk, x * .06, .485, .365, 1.2, .85, .8, 7);
+      k.ball(.021, '#161616', x * .058, .495, .39, 1, 1.1, .7, 6); k.ball(.007, '#ffffff', x * .054, .503, .404, 1, 1, 1, 4);
+      if (kind === 'dog') k.box(.07, .15, .035, dk, x * .135, .5, .25, 0, 0, x * .25, .02);
+      else if (kind === 'raccoon') { k.ball(.05, dk, x * .095, .59, .24, 1, 1, .5, 7); k.ball(.03, lt, x * .095, .59, .255, 1, 1, .5, 6); }
+      else { k.cone(.055, .14, c, x * .085, .62, .25, 0, 0, x * -.15, 4); k.cone(.03, .08, kind === 'fox' ? dk : '#e8a9a4', x * .085, .615, .268, 0, 0, x * -.15, 4); }
+    }
+    k.torus(.1, .018, { cat: '#d4432f', dog: '#3d7ac4', raccoon: '#f0b429', fox: '#4e9a5a' }[kind], 0, .39, .19, Math.PI / 2 - .5, 0, 0); k.ball(.022, '#ffd23a', 0, .345, .29, 1, 1, 1, 6);
+    if (kind === 'cat') for (const z of [-.12, 0, .1]) k.box(.2, .02, .035, dk, 0, .452, z, 0, 0, 0, .008);
+  });
+  const legs = [[-.075, .15], [.075, .15], [-.075, -.17], [.075, -.17]].map(([x, z]) => { const o = P('leg', k => { k.cyl(.035, .03, .24, c, 0, -.1, 0, 0, 0, 0, 7); k.ball(.04, kind === 'cat' || kind === 'dog' ? lt : dk, 0, -.2, .012, 1, .7, 1.25, 7); }); o.position.set(x, .225, z); return o; });
+  const tail = P('tail', k => {
+    if (kind === 'cat') { for (let i = 0; i < 7; i++) k.ball(.034, i > 5 ? lt : c, 0, .03 + i * .045, -i * .022 + (i > 4 ? (i - 4) * .02 : 0), 1, 1.2, 1, 6); }
+    else if (kind === 'dog') for (let i = 0; i < 5; i++) k.ball(.04 - i * .003, i > 3 ? lt : c, 0, .03 + i * .045, -.03 - Math.sin(i * .7) * .05, 1, 1.1, 1, 6);
+    else for (let i = 0; i < 6; i++) k.ball(.05 + Math.sin((i + 1) / 7 * Math.PI) * .04, kind === 'raccoon' ? (i % 2 ? dk : c) : i > 4 ? lt : c, 0, .01 + i * .018, -.04 - i * .062, 1, 1, .95, 8);
+  });
+  tail.position.set(0, .36, -.25); g.scale.setScalar(s); g.userData = { body, legs, tail }; return g;
+}
 // кролик, что скачет у крольчатника
 export function bunny(c = '#f4f0e8') {
   return make('bunny|' + c, () => {

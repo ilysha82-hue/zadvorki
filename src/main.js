@@ -10,7 +10,7 @@ import { uTime, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { animals, cropKey, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { animals, cropKey, petReady, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -893,6 +893,37 @@ function syncChickens() {
   }));
   for (const [k, h] of hens) if (!seen.has(k)) { h.forEach(x => scene.remove(x.o)); hens.delete(k); }
 }
+// питомцы: свой и других игроков; бегут за хозяином, стоят рядом и виляют хвостом
+const pets = new Map(); let petBub = null, petHop = 0;
+function petsTick(dt, t) {
+  const want = [['me', S.pet?.k, hero.root.position, hero.root.rotation.y]]; others.forEach((o, id) => want.push([id, o.petK, o.p.root.position, o.p.root.rotation.y]));
+  const seen = new Set();
+  for (const [id, k, P, ry] of want) {
+    if (!k) continue; seen.add(id);
+    let p = pets.get(id); if (p && p.k !== k) { scene.remove(p.o); p = null; }
+    if (!p) { p = { o: M.pet(k), k, walk: 0, run: false }; p.o.position.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); if (id === 'me') tag(p.o, { pet: 1 }); scene.add(p.o); pets.set(id, p); }
+    const Q = p.o.position, dx = P.x - Q.x, dz = P.z - Q.z, d = Math.hypot(dx, dz), u = p.o.userData;
+    if (d > 14) { Q.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); continue; }
+    p.run = d > (p.run ? 1 : 1.7);
+    if (p.run) { const sp = Math.min(d - .9, dt * Math.min(5.5, 1.2 + d * 1.3)); Q.x += dx / d * Math.max(0, sp); Q.z += dz / d * Math.max(0, sp); p.walk += dt * 13; }
+    if (d > .2) turn(p.o, Math.atan2(dx, dz), dt * (p.run ? 1 : .3));
+    u.legs.forEach((l, j) => { l.rotation.x = p.run ? Math.sin(p.walk + (j % 3 ? Math.PI : 0)) * .7 : l.rotation.x * Math.max(0, 1 - dt * 10); });
+    u.tail.rotation.y = Math.sin(t * (p.run ? 12 : 6)) * .45;
+    if (id === 'me' && petHop > 0) petHop -= dt;
+    Q.y = (IN || MN ? P.y : groundY(Q.x, Q.z)) + (p.run ? Math.abs(Math.sin(p.walk)) * .05 : id === 'me' && petHop > 0 ? Math.abs(Math.sin(petHop * 9)) * .25 : 0);
+  }
+  for (const [id, p] of pets) if (!seen.has(id)) { scene.remove(p.o); pets.delete(id); }
+  // находка: подарок над головой
+  const me = pets.get('me'), on = !!me && petReady() && !IN && !MN;
+  if (on && !petBub) { petBub = new THREE.Sprite(bubbleMat('🎁', '#e0902a')); petBub.center.set(.5, 0); petBub.renderOrder = 6; petBub.userData.pick = { pet: 1 }; overlay.add(petBub); }
+  if (petBub) { petBub.visible = on; if (on) { petBub.position.set(me.o.position.x, me.o.position.y + .95 + Math.sin(t * 3) * .07, me.o.position.z); petBub.scale.set(.8, .93, 1); } }
+}
+function petClick() {
+  const p = pets.get('me'); if (!p) return; const P = p.o.position;
+  if (!petReady()) { petHop = .7; return UI.floater({ x: P.x, y: 1.1, z: P.z }, '❤️', 'plant'); }
+  const r = act.petGift(); if (typeof r === 'string') return UI.toast(r, 'bad');
+  petHop = .7; UI.floater({ x: P.x, y: 1.3, z: P.z }, r.k === 'coins' ? `+${money(r.n)}` : `${goodsInfo(r.k).icon} +${r.n} 🎒`, 'plant');
+}
 function animHens(dt, t) {
   for (const h of hens.values()) for (const x of h) {
     if (x.duck && FEED === x.key && x.wait > .5) { // кормят — плывут к берегу, где стоит человечек
@@ -1135,7 +1166,7 @@ ray.camera = cam;
 function setRay(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, cam); }
 function groundHit() { return ray.ray.intersectPlane(ground, gp) ? { x: gp.x, z: gp.z } : null; }
 function pickAt() {
-  const list = [...bubbles.values()];
+  const list = [...bubbles.values()]; if (petBub?.visible) list.push(petBub);
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o);
@@ -1147,6 +1178,7 @@ function pickAt() {
     if (p.id != null) { const it = item(p.pi, p.id); if (!it || def(it).path) continue; }
     return p;
   }
+  const my = pets.get('me'); if (my && ray.intersectObject(my.o, true).length) return { pet: 1 }; // питомец не заслоняет грядки
   return null;
 }
 // подсветка под курсором
@@ -1186,6 +1218,7 @@ function onClick(e) {
   if (F?.phase === 'bite') { const b = project(F.x, .6, F.z); if (Math.hypot(e.clientX - b.x, e.clientY - b.y) < 110 || (g && waterAt(g.x, g.z))) return hookFish(); } // клюёт — подсечь
   if (F?.phase === 'pull' && g && waterAt(g.x, g.z)) return;
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
+  if (p && p.pet) return petClick();
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
@@ -1371,6 +1404,7 @@ bus.addEventListener('players', () => {
       const tg = label(pl.name, '#5a3a8a'); tg.position.y = 2.3; p.root.add(tg);
       o = { p, path: [], walk: 0, speed: 1, wk, tag: tg }; others.set(pl.id, o);
     }
+    o.petK = pl.pet;
     const P = o.p.root.position, to = { x: pl.x, z: pl.z };
     if (to.z < -1000) { if (Math.hypot(P.x - to.x, P.z - to.z) > 25) P.set(to.x, 0, to.z); else o.path = [to]; continue; } // под землёй — напрямик
     if (Math.hypot(P.x - to.x, P.z - to.z) > 25) { P.set(to.x, 0, to.z); o.path = []; }
@@ -1412,7 +1446,7 @@ function frame() {
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  tickRings(dt); animHens(dt, t); animBubbles(t);
+  tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });

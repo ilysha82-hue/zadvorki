@@ -33,6 +33,17 @@ export const UPS = {
   greenhouse: { price: [600, 1500], text: ['Растёт на 20% быстрее', 'Урожай дороже на 50%'] },
   winery: { price: [2000, 4500], text: ['Вино на 20% быстрее', 'Вино на 40% быстрее, очередь 40'] },
 };
+// заказы жителей: три сразу, новый — через ORDER_WAIT после сданного, ORDER_SKIP — после отказа; за каждый пятый подарок
+export const ORDER_WAIT = 90e3, ORDER_SKIP = 5 * 60e3, ORDER_GIFT = 5;
+export const FOLK = [['👵', 'Баба Валя'], ['👨‍🌾', 'Пётр Иванович'], ['👩‍🍳', 'Повариха Зина'], ['🧔', 'Кузнец Фома'], ['👧', 'Алёнка'], ['👨‍🏫', 'Учитель'], ['👩‍⚕️', 'Фельдшер'], ['🧑‍✈️', 'Лётчик']];
+// питомцы: бегают за хозяином и раз в PET_TIME приносят находку, каждый свою
+export const PETS = {
+  cat:     { name: 'Кот',   icon: '🐈', price: 500,  lvl: 2, finds: ['crucian', 'perch', 'pike'] },
+  dog:     { name: 'Пёс',   icon: '🐕', price: 800,  lvl: 3, finds: ['logs'] },
+  raccoon: { name: 'Енот',  icon: '🦝', price: 2000, lvl: 5, finds: ['stone', 'copperore', 'ironore', 'emerald'] },
+  fox:     { name: 'Лиса',  icon: '🦊', price: 4000, lvl: 8, finds: ['coins'] },
+};
+export const PET_TIME = 10 * 60e3;
 export const BED_KINDS = { soil: 'Огородные', trellis: 'Вьющиеся', wet: 'Водные' };
 export const cropBed = c => c.bed || 'soil';
 

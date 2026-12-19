@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, GOLD_FROM, GOLD_CHANCE } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -247,6 +247,7 @@ export const GOALS = [
   { text: 'Купите второй участок', done: () => myPlots().length >= 2, reward: 300 },
   { text: 'Расширьте дом до мансарды', done: () => S.plots.some((p, i) => isMine(i) && p.house?.level >= 2), reward: 400 },
   { text: 'Поставьте теплицу', done: () => count('greenhouse') >= 1, reward: 500 },
+  { text: 'Выполните заказ жителя', done: () => st('order') >= 1, reward: 100 },
 ];
 export const goal = () => GOALS[S.goal];
 export function checkGoals() {
@@ -264,6 +265,38 @@ export function fishFor(x, z) {
   const pike = .06 + .2 * deep; return h < pike ? 'pike' : h < pike + .34 ? 'perch' : 'crucian';
 }
 export const bagFull = () => bagCount() >= bagCap() || (!S.bag.includes(null) && !S.bag.some(x => FISH[x.k]));
+// ---------- заказы жителей ----------
+// что игрок может добыть или вырастить сам: [товар, цена штуки, больше скольких не просят]
+export function orderPool() {
+  const L = level().lvl, out = [], mine = new Set(S.plots.flatMap(p => p && p.owner === 'me' ? p.items.map(it => it.type) : []));
+  const beds = new Set([...mine].map(k => ITEMS[k]?.bed).filter(Boolean)), home = new Set((S.home?.items || []).map(o => o.type));
+  for (const [k, c] of Object.entries(CROPS)) if (c.lvl <= L && beds.has(cropBed(c))) out.push([k, c.sell, 5]);
+  for (const k of mine) { const d = ITEMS[k]; if (d?.prod && !d.wine && PRODUCE[k]) out.push([k, d.prod.coins / (ANIMALS[k]?.base || 1), ANIMALS[k] ? 12 : 4]); }
+  const res = (k, n, lvl = 1) => L >= lvl && out.push([k, RES[k].price, n]);
+  res('logs', 15); res('crucian', 5); res('perch', 4, 2); res('stone', 15, 3); res('copperore', 8, 4); res('ironore', 8, 4); res('pike', 3, 4); res('goldore', 5, 7);
+  for (const k of home) for (const r of CRAFT[k] || []) res(r.k, 4);
+  if (mine.has('winery')) { res('winebottle', 8); res('whitebottle', 6, 7); res('goldbottle', 1, 9); }
+  return out;
+}
+function makeOrder(busy) {
+  const R = Math.random, L = level().lvl, sum = (60 + L * 45) * (.7 + R() * .8); let pool = orderPool().filter(([k, c]) => c <= sum * 1.3 && !busy.has(k));
+  if (!pool.length) pool = [['logs', RES.logs.price, 15]];
+  const kinds = pool.length > 1 && R() < .45 ? 2 : 1, need = []; let v = 0;
+  for (let i = 0; i < kinds; i++) { const [[k, c, cap]] = pool.splice(Math.floor(R() * pool.length), 1), n = Math.max(1, Math.min(cap, Math.round(sum / kinds / c))); need.push([k, n]); v += n * c; }
+  return { w: Math.floor(R() * FOLK.length), need, c: Math.round(v * (1.7 + R() * .5) / 5) * 5, xp: 5 + L * 2 };
+}
+export const orderOk = o => !!o && o.need.every(([k, n]) => haveGoods(k) >= n);
+export const orderGift = () => 100 + level().lvl * 20;
+// ---------- питомец ----------
+export const petReady = () => !!S.pet?.k && now() >= S.pet.t + PET_TIME;
+// что принёс: зависит от числа прошлых находок, поэтому браузер и сервер получают одно и то же
+export function petFind() {
+  const n = st('pet') + 1; let h = Math.imul(n, 2654435761) ^ Math.imul(S.pet.t % 1e6 | 0, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  if (S.pet.k === 'cat') return h < .55 ? ['crucian', 2] : h < .85 ? ['perch', 1] : ['pike', 1];
+  if (S.pet.k === 'dog') return ['logs', 3 + Math.floor(h * 4)];
+  if (S.pet.k === 'raccoon') return h < .4 ? ['stone', 5] : h < .7 ? ['copperore', 3] : h < .93 ? ['ironore', 3] : ['emerald', 1];
+  return ['coins', 60 + Math.floor(h * 90)];
+}
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
   // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
@@ -323,6 +356,45 @@ export const act = {
     if (!it.wq.length) { it.ws = now(); it.wt = 0; }
     for (let j = 0; j < n; j++) it.wq.push(k);
     it.wt = (it.wt || 0) + n * WINE[k].time * wineSpeed(it) * 1000; emit('change'); save(); return null;
+  },
+  // заказы: появление новых решает сервер (в одиночной игре — браузер)
+  orderNew() {
+    if (net.on && !net.srv) return null;
+    const O = S.ord ??= { list: [null, null, null], at: [0, 0, 0] };
+    for (let j = 0; j < 3; j++) if (!O.list[j] && now() >= O.at[j]) O.list[j] = makeOrder(new Set(O.list.flatMap(o => o ? o.need.map(q => q[0]) : [])));
+    save(); emit('change'); return null;
+  },
+  orderGive(j) {
+    const o = int(j) && S.ord?.list[j]; if (!o) return 'Нельзя';
+    if (!orderOk(o)) return 'Пока не хватает товара';
+    for (const [k, n] of o.need) takeGoods(k, n);
+    S.ord.list[j] = null; S.ord.at[j] = now() + ORDER_WAIT; bump('order');
+    const gift = st('order') % ORDER_GIFT ? 0 : orderGift();
+    gain(o.c + gift, o.xp); done(); return { coins: o.c, xp: o.xp, gift };
+  },
+  orderSkip(j) {
+    if (!int(j) || !S.ord?.list[j]) return 'Нельзя';
+    S.ord.list[j] = null; S.ord.at[j] = now() + ORDER_SKIP; return done();
+  },
+  // питомец: купить или позвать другого (k = null — никого), забрать находку в рюкзак
+  petPick(k) {
+    if (k === null) { if (S.pet) S.pet.k = null; return done(); }
+    if (!own(PETS, k)) return 'Нельзя';
+    const d = PETS[k], P = S.pet || { k: null, own: [], t: now() };
+    if (!P.own.includes(k)) {
+      if (level().lvl < d.lvl) return t('🔒 {} ур.', d.lvl);
+      if (S.coins < d.price) return 'Не хватает монет';
+      S.coins -= d.price; P.own.push(k);
+    }
+    if (!P.k) P.t = now(); // пока питомца не было, он ничего не искал
+    P.k = k; S.pet = P; return done();
+  },
+  petGift() {
+    if (!petReady()) return 'Ещё ищет';
+    let [k, n] = petFind();
+    if (k === 'coins') gain(n, 2);
+    else { n = Math.min(n, bagCap() - bagCount()); if (n <= 0 || slotFor(S.bag, k) < 0) return 'Рюкзак полон — выложите добычу дома'; addTo(S.bag, k, n, n * RES[k].price); gain(0, 2); }
+    S.pet.t = now(); bump('pet'); done(); return { k, n };
   },
   // купить ещё одно животное; улучшить постройку
   animalBuy(i, id) {

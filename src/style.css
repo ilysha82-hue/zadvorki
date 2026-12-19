@@ -291,3 +291,13 @@ body.pit #map { display: none; }
 #panel .ptabs button { padding: 8px 3px; font-size: 13px; }
 .dots { display: flex; gap: 4px; margin-top: 4px; } .dots i { width: 9px; height: 9px; border-radius: 50%; background: #e7dcc8; } .dots i.on { background: var(--ok); }
 #panel .list + .list, #panel button + .list { margin-top: 10px; }
+#dock button { position: relative; } #obn { position: absolute; top: -7px; right: -5px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: #d4432f; color: #fff; font: 900 13px/22px 'Nunito Variable', sans-serif; text-align: center; } #obn.hide { display: none; }
+.ord .face { font-size: 34px; width: 44px; text-align: center; } .ord > div { flex: 1; } .ord.wait { opacity: .6; min-height: 56px; }
+.ond { display: flex; flex-wrap: wrap; gap: 6px; margin: 3px 0; } .ond span { background: #f3e9db; border-radius: 9px; padding: 2px 8px; font-weight: 800; white-space: nowrap; } .ond .got { background: #dff0d2; color: #3f7d2f; } #panel .ond .gi, .finds .gi { width: 20px; height: 20px; }
+.obt { display: grid; gap: 6px; } .ogift { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 2px 0 8px; font-weight: 800; } .ogift .dots { margin: 0; } .ogift .dots i { width: 13px; height: 13px; }
+.finds { margin-top: 2px; }
+@media (max-width: 420px) { #dock { gap: 5px; } #dock button { width: 66px; font-size: 11px; } }
+#panel .line button:disabled { background: #e4dccd; color: #a39681; box-shadow: 0 3px 0 #cfc4b0; }
+#panel .line button.ghost { background: #f3e9db; color: var(--ink); box-shadow: 0 2px 0 var(--line); }
+#panel .obt button { padding: 5px 10px; }
+@media (max-width: 420px) { #top { gap: 4px !important; } #top .chip { flex: 0 0 auto; padding: 4px 7px; font-size: 13px; } #top #lvl .xb { display: none; } #top .sp { flex: 1 1 0; min-width: 0; } #top > button { padding: 3px 6px; } }
