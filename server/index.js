@@ -185,9 +185,9 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'forage', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { water: 500, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+const GAP = { water: 500, forage: 600, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };
 // какие аргументы — номера участков
 const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0], houseExt: [0], animalBuy: [0], buildUp: [0], water: [0] };

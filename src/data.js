@@ -65,7 +65,7 @@ export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте, кузнец — от ковки
 export const SKILLS = {
   garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
-  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' }, cook: { name: 'Повар', icon: '👨‍🍳' },
+  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' }, cook: { name: 'Повар', icon: '👨‍🍳' }, forager: { name: 'Грибник', icon: '🍄' },
 };
 const barIcon = (c, hi, lo) => `<svg class="gi" viewBox="0 0 32 32"><path d="M3 22l5-10h16l5 10-3 4H6z" fill="${lo}"/><path d="M8 12h16l5 10H3z" fill="${c}"/><path d="M10 9h12l2 3H8z" fill="${hi}"/><path d="M9.500 14h6l-2 5h-6z" fill="#fff" opacity=".4"/></svg>`;
 export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor', kitchen: 'cook' }; // какой станок какое умение качает
@@ -116,6 +116,10 @@ const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15
 const fishIcon = (long, body, back, belly, fin, extra) => { const a = long ? 5 : 8, y = long ? 11 : 8, b = long ? 21 : 24; return `<svg class="gi" viewBox="0 0 32 32"><path d="M22 16l8-${long ? 5 : 7}-2 ${long ? 5 : 7} 2 ${long ? 5 : 7}z" fill="${fin}"/><path d="M${long ? 18 : 11} ${y + 1}l${long ? 4 : 3}-${long ? 3 : 5} 5 ${long ? 4 : 7}z" fill="${fin}"/><path d="M${long ? 14 : 12} ${b - 2}l2 5 4-5z" fill="${fin}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q20 ${b} ${long ? 14 : 13} ${b}T1.5 16z" fill="${body}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q14 ${y + 3} 1.5 16z" fill="${back}"/><path d="M4 18Q9 ${b} 14 ${b}T22 18.5Q13 ${b - 2} 4 18z" fill="${belly}"/>${extra}<circle cx="6.5" cy="15" r="1.7" fill="#fff"/><circle cx="6.3" cy="15" r=".9" fill="#1c1c1c"/></svg>`; };
 // рыба в реке: у берега чаще карась, на глубине — щука
 export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 } };
+// лесные находки (где и когда растут — wild.js)
+const shroomIcon = (cap, hi, stem) => `<svg class="gi" viewBox="0 0 32 32"><path d="M12 16h8l2 11q-6 4-12 0z" fill="${stem}"/><path d="M2 18Q3 4 16 4t14 14q-14 5-28 0z" fill="${cap}"/><path d="M7 13q3-6 9-6-5 3-6 7z" fill="${hi}"/></svg>`;
+const berryIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 12Q8 2 3 8q4 7 13 4zM16 12q4-11 12-8 0 8-12 8z" fill="#5d9d47"/><g fill="${c}"><circle cx="10" cy="17" r="6"/><circle cx="22" cy="17" r="6"/><circle cx="16" cy="24" r="6"/></g><g fill="${hi}"><circle cx="8.500" cy="15" r="1.600"/><circle cx="20.500" cy="15" r="1.600"/><circle cx="14.500" cy="22" r="1.600"/></g></svg>`;
+const CONE_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M15 2h2v5h-2z" fill="#5a3a22"/><path d="M16 5q11 5 9 14-2 8-9 11-7-3-9-11Q5 10 16 5z" fill="#935c30"/><path d="M8 13q4 4 8 0 4 4 8 0M7 19q4.500 4 9 0 4.500 4 9 0M9.500 25q3 3 6.500 0 3.500 3 6.500 0" fill="none" stroke="#5a3418" stroke-width="1.800" stroke-linecap="round"/></svg>';
 export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
   // добыто в шахте
   stone: { name: 'Камень', icon: '🪨', price: 4 }, copperore: { name: 'Медная руда', icon: oreIcon('#e8763a', '#f9b48a'), price: 12 }, ironore: { name: 'Железная руда', icon: oreIcon('#9fb4cc', '#dbe6f2'), price: 15 },
@@ -124,6 +128,12 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   crucian: { name: 'Карась', icon: fishIcon(false, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', ''), price: 10 },
   perch: { name: 'Окунь', icon: fishIcon(false, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', '<g stroke="#34461c" stroke-width="1.5" stroke-linecap="round"><path d="M11 11v6M14.5 10.5v7M18 12v5"/></g>'), price: 18 },
   pike: { name: 'Щука', icon: fishIcon(true, '#7c9a5a', '#4b6b3c', '#e6ecc8', '#b5703a', '<g fill="#dbe6a4"><circle cx="11" cy="15.5" r=".9"/><circle cx="14" cy="17" r=".9"/><circle cx="17" cy="15.5" r=".9"/><circle cx="20" cy="16.6" r=".8"/></g>'), price: 45 },
+  // собрано в лесу
+  chanterelle: { name: 'Лисички', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M2 9q6-5 14-4t14 4q-7 6-9 11-1 7-5 9-4-2-5-9Q9 15 2 9z" fill="#f2a21f"/><path d="M2 9q6-5 14-4t14 4q-13 5-28 0z" fill="#ffc95a"/></svg>', price: 14 },
+  bolete: { name: 'Подберёзовики', icon: shroomIcon('#8a5a34', '#b98658', '#eee6d8'), price: 14 }, porcini: { name: 'Белый гриб', icon: shroomIcon('#6e3d1c', '#a5673a', '#f2dfb4'), price: 85 },
+  wildberry: { name: 'Земляника', icon: berryIcon('#e02f35', '#ff9a92'), price: 12 }, blueberry: { name: 'Черника', icon: berryIcon('#3d4fa8', '#9aa9ea'), price: 12 },
+  cranberry: { name: 'Клюква', icon: berryIcon('#b5152c', '#f58a94'), price: 12 }, cone: { name: 'Шишки', icon: CONE_ICON, price: 10 },
+  oyster: { name: 'Вешенки', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M14 30q-3-10 2-14 5 5 3 14z" fill="#e9e4da"/><path d="M3 20q0-8 8-8 7 1 6 7-7 4-14 1z" fill="#a9b0bd"/><path d="M14 13q1-9 9-8 8 2 6 9-8 4-15-1z" fill="#c3c8d2"/><path d="M15 24q1-7 8-7 6 1 5 7-7 3-13 0z" fill="#8f97a6"/></svg>', price: 60 },
   // сделанное на станках в доме
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
@@ -451,6 +461,8 @@ export const BUFFS = {
   crop: { name: 'Щедрый урожай', icon: '🌱', text: '+15%' }, xp: { name: 'Смекалка', icon: '⭐', text: '+25%' },
 };
 export const BUFF_MAX = 60, COOK_MAX = 5;
+const BOWL = (c, d) => `<svg class="gi" viewBox="0 0 32 32"><path d="M3 15q1 13 13 13t13-13z" fill="#d8674a"/><ellipse cx="16" cy="15" rx="13" ry="5" fill="#f3e6cf"/><ellipse cx="16" cy="15" rx="11" ry="3.800" fill="${c}"/><g fill="${d}"><ellipse cx="11" cy="14.500" rx="2.600" ry="1.400"/><ellipse cx="18" cy="16" rx="2.800" ry="1.400"/><ellipse cx="21" cy="13.500" rx="2.200" ry="1.200"/></g></svg>`;
+const JAR = c => `<svg class="gi" viewBox="0 0 32 32"><path d="M8 8h16q3 3 3 7v11q0 4-4 4H9q-4 0-4-4V15q0-4 3-7z" fill="${c}"/><rect x="8" y="3" width="16" height="6" rx="2" fill="#e8c34a"/><rect x="9" y="16" width="14" height="8" rx="1.500" fill="#fbf4e2"/><circle cx="16" cy="20" r="2.500" fill="${c}"/><path d="M8 12q-1 2-1 6" stroke="#fff" stroke-opacity=".6" stroke-width="1.600" fill="none" stroke-linecap="round"/></svg>`;
 export const DISHES = {
   shchi:    { name: 'Щи', icon: '🍲', buff: 'walk', min: 10, need: [['cabbage', 2], ['carrot', 2]], time: 60, xp: 5 },
   ukha:     { name: 'Уха', icon: '🥣', buff: 'work', min: 10, need: [['crucian', 2], ['perch', 1], ['carrot', 1]], time: 90, xp: 6 },
@@ -462,6 +474,12 @@ export const DISHES = {
   pie:      { name: 'Яблочный пирог', icon: '🥧', buff: 'xp', min: 20, fire: true, need: [['apple', 2], ['coop', 2], ['hive', 1]], time: 180, xp: 14 },
   bakedpike:{ name: 'Щука в печи', icon: '🥘', buff: 'work', min: 25, fire: true, need: [['pike', 1], ['tomato', 1]], time: 150, xp: 14 },
   honeycake:{ name: 'Медовик', icon: '🍰', buff: 'xp', min: 40, fire: true, need: [['hive', 2], ['coop', 3], ['strawberry', 2]], time: 300, xp: 26 },
+  mushsoup: { name: 'Грибной суп', icon: BOWL('#b98a52', '#7a4a26'), buff: 'work', min: 15, need: [['chanterelle', 2], ['bolete', 2], ['carrot', 1]], time: 90, xp: 9 },
+  jam:      { name: 'Лесное варенье', icon: JAR('#b02a5c'), buff: 'xp', min: 25, need: [['wildberry', 3], ['blueberry', 3], ['hive', 1]], time: 120, xp: 12 },
+  mors:     { name: 'Клюквенный морс', icon: '🧃', buff: 'walk', min: 25, need: [['cranberry', 4], ['hive', 1]], time: 60, xp: 9 },
+  conejam:  { name: 'Варенье из шишек', icon: JAR('#a8632a'), buff: 'crop', min: 25, need: [['cone', 5], ['hive', 1]], time: 150, xp: 11 },
+  oysters:  { name: 'Жареные вешенки', icon: BOWL('#8f97a6', '#e0c48a'), buff: 'work', min: 30, need: [['oyster', 1], ['carrot', 2]], time: 90, xp: 12 },
+  whitepie: { name: 'Пирог с белыми грибами', icon: '🥮', buff: 'xp', min: 45, fire: true, need: [['porcini', 2], ['coop', 2], ['cabbage', 1]], time: 240, xp: 30 },
 };
 CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire }));
 // цена блюда — на треть дороже продуктов

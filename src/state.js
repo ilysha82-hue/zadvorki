@@ -1,4 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
+import { WILD, wildNow } from './wild.js';
 import { wetBonus, fishTime } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
@@ -287,6 +288,7 @@ export const GOALS = [
   { text: 'Приготовьте блюдо на кухне в доме', done: () => st('cook') >= 1, reward: 150 },
   { text: 'Помогите общей стройке на северной улице', done: () => st('town') >= 1, reward: 150 },
   { text: 'Загляните в гости и полейте соседу грядку', done: () => st('water') >= 1, reward: 100 },
+  { text: 'Найдите в лесу гриб, ягоды или шишки', done: () => st('forage') >= 1, reward: 100 },
 ];
 export const goal = () => GOALS[S.goal];
 export function checkGoals() {
@@ -313,6 +315,7 @@ export function orderPool() {
   for (const k of mine) { const d = ITEMS[k]; if (d?.prod && !d.wine && PRODUCE[k]) out.push([k, d.prod.coins / (ANIMALS[k]?.base || 1), ANIMALS[k] ? 12 : 4]); }
   const res = (k, n, lvl = 1) => L >= lvl && out.push([k, RES[k].price, n]);
   res('logs', 15); res('crucian', 5); res('perch', 4, 2); res('stone', 15, 3); res('copperore', 8, 4); res('ironore', 8, 4); res('pike', 3, 4); res('goldore', 5, 7);
+  for (const k of holiday(now()) ? ['cranberry', 'cone'] : ['chanterelle', 'bolete', 'wildberry', 'blueberry']) res(k, 8, 2); // лес по времени года
   for (const k of home) if (k !== 'kitchen') for (const r of CRAFT[k] || []) res(r.k, 4);
   if (home.has('kitchen')) { const can = new Set(out.map(q => q[0])); for (const [k, d] of Object.entries(DISHES)) if ((!d.fire || home.has('stove')) && d.need.every(([g]) => can.has(g))) res(k, 3); } // блюда — только из того, что у игрока растёт и ловится
   if (mine.has('smithy')) { res('horseshoe', 4); res('copperbar', 5); res('ironbar', 5); res('bell', 2, 6); res('samovar', 1, 8); }
@@ -355,6 +358,15 @@ export const act = {
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+  },
+  // лесная находка под деревом i; у каждого игрока свои
+  forage(i) {
+    const o = Number.isInteger(i) && wildNow(now()).get(i); if (!o) return 'Здесь уже пусто';
+    S.fg ??= {}; if (S.fg[i] === o.b) return 'Здесь уже пусто';
+    const n = Math.min(o.n, bagCap() - bagCount()), xp = WILD[o.k].xp; if (n <= 0 || slotFor(S.bag, o.k) < 0) return 'Рюкзак полон — выложите добычу дома';
+    for (const k in S.fg) if (S.fg[k] < o.b - 8) delete S.fg[k];
+    S.fg[i] = o.b; addTo(S.bag, o.k, n, n * RES[o.k].price); bump('forage'); train('forager', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k: o.k, n, xp };
   },
   // рыбалка: вытащить рыбу из точки реки
   fish(x, z) {

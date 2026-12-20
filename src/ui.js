@@ -2,6 +2,7 @@
 import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
+import { wildKinds } from './wild.js';
 import { WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
 import { ME, logout, top, sendMail, market } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES } from './layout.js';
@@ -257,6 +258,7 @@ function sitePanel(k) {
 function skyPanel() {
   const n = now(), k = weatherAt(n), B = [], pc = Math.round((WET - 1) * 100);
   if (WEATHER[k].wet) B.push(`🌱 ${t('Грядки и деревья растут на {}% быстрее', pc)}`); if (WEATHER[k].fish || isNight(n)) B.push(`🎣 ${t('Чаще клюёт крупная рыба')}`);
+  B.push(`🌲 ${wildKinds(n).map(q => `<span title="${t(RES[q].name)}">${RES[q].icon}</span>`).join(' ')}`); // что сейчас в лесу
   let h = `<h2>${iconAt(n)} ${t(WEATHER[k].name)} · ${clockAt(n)}</h2>${B.map(b => `<div class="sbon">${b}</div>`).join('')}<div class="fcast">`;
   for (let i = 0; i < 6; i++) { const s = slotOf(n) + i, at = i ? s * SLOT : n, w = WEATHER[weatherOf(s)]; h += `<div class="${i ? '' : 'on'}" title="${t(w.name)}"><small>${i ? clockAt(at) : t('сейчас')}</small><b>${iconAt(at)}</b><small>${i ? '+' + Math.max(1, Math.round((at - n) / 60e3)) + ' ' + t('мин') : ''}</small>${w.wet ? '<i>🌱</i>' : w.fish || isNight(at) ? '<i>🎣</i>' : '<i></i>'}</div>`; }
   return h + '</div>';
