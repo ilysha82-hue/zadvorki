@@ -14,11 +14,14 @@ import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
 import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, fed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, waterAt, RIVER } from './layout.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, SITES, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
 import * as ROOM from './interior.js';
+import { siteModel } from './sites.js';
+import { PROJECTS } from './data.js';
+import { siteFrac } from './state.js';
 import * as UI from './ui.js';
 import { buildMine } from './mine.js';
 import { clickMark, ripple, tickRings, rod, ROD, bobber, line, setLine, fishes } from './fishing.js';
@@ -27,6 +30,7 @@ import { t as tr, money, moneyTxt } from './i18n.js'; // tr: в main.js t час
 
 // ---------- сцена ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.localClippingEnabled = true; // недостроенные здания срезаны по высоте
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 document.getElementById('app').appendChild(renderer.domElement);
@@ -210,7 +214,37 @@ function syncPlot(i) {
   for (const [id, r] of v.objs) if (!seen.has(id)) { v.items.remove(r.o); v.objs.delete(id); }
 }
 const fires = new Set(); // языки пламени под купелями в сцене
-const syncAll = () => { views.forEach((v, i) => syncPlot(i)); syncDecor(); syncBubbles(); syncChickens(); };
+const syncAll = () => { views.forEach((v, i) => syncPlot(i)); syncDecor(); syncSites(); syncBubbles(); syncChickens(); };
+// общие стройки: модель по готовности (шаг 2%), табличка с процентом, праздник, когда здание готово
+const sites = new Map(); // вид → { g, q: показанная готовность, was, pct, label }
+function syncSites() {
+  if (IN || MN) return;
+  for (const s of SITES) {
+    const f = siteFrac(s.k), q = f >= 1 ? 1 : f > 0 ? Math.max(.02, Math.floor(f * 50) / 50) : 0; let v = sites.get(s.k);
+    if (!v) sites.set(s.k, v = { q: -1, was: f, pct: -1 });
+    if (v.q !== q) {
+      if (v.g) { scene.remove(v.g); v.g.userData.drop(); }
+      const g = siteModel(s.k, q); g.position.set(s.x, 0, s.z); g.traverse(o => { if (o.isMesh) o.userData.pick = { site: s.k }; }); scene.add(g);
+      v.g = g; v.q = q;
+    }
+    const pct = f >= 1 ? 100 : Math.floor(f * 100);
+    if (v.pct !== pct) {
+      if (v.label) { scene.remove(v.label); v.label.material.map.dispose(); v.label.material.dispose(); v.label = null; }
+      v.pct = pct;
+      if (pct < 100) {
+        const P = PROJECTS[s.k], m = new THREE.SpriteMaterial({ depthWrite: false, map: canvasTex(512, 150, c => {
+          c.fillStyle = '#fffaf0'; c.strokeStyle = '#d9b98a'; c.lineWidth = 8; c.beginPath(); c.roundRect(6, 6, 500, 138, 34); c.fill(); c.stroke();
+          c.fillStyle = '#4a3524'; c.font = '800 40px Nunito, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(`${P.icon} ${tr(P.name)}`, 256, 50, 470);
+          c.fillStyle = '#eadcc6'; c.beginPath(); c.roundRect(36, 88, 340, 30, 15); c.fill(); c.fillStyle = '#5ea65a'; if (pct) { c.beginPath(); c.roundRect(36, 88, Math.max(30, 3.4 * pct), 30, 15); c.fill(); }
+          c.fillStyle = '#4a3524'; c.fillText(pct + '%', 434, 104);
+        }) });
+        const l = new THREE.Sprite(m); l.scale.set(4.6, 1.35, 1); l.position.set(s.x, 1.7, s.z + 4.6); l.userData.pick = { site: s.k }; l.renderOrder = 5; scene.add(l); v.label = l;
+      }
+    }
+    if (f >= 1 && v.was < 1) { UI.toast(`🎉 ${tr('Построено')}: ${tr(PROJECTS[s.k].name)}! ${tr(PROJECTS[s.k].bonus)}`, 'big'); for (let i = 0; i < 4; i++) pop(s.x - 3 + i * 2, 2 + i, s.z + 4); }
+    v.was = f;
+  }
+}
 
 // ---------- чанки: что держать в сцене ----------
 const LOAD_R = 70, KEEP_R = 100; // ближе LOAD_R — подгрузить, дальше KEEP_R — выгрузить
@@ -516,6 +550,7 @@ function navBuild(ignore) {
   });
   for (const d of Object.values(S.decor || {})) obstacle(d.type, d.r, d.x, d.z, out);
   out.rects.push([PITDOOR.x - 4.6, PITDOOR.z - 5, PITDOOR.x + 4.6, PITDOOR.z + .8], [PITDOOR.x + 1.4, PITDOOR.z + 1.6, PITDOOR.x + 2.5, PITDOOR.z + 3]); // скала у входа в шахту, вагонетка
+  for (const s of SITES) { const P = PROJECTS[s.k], f = siteFrac(s.k), e = f >= 1 ? .1 : .6; if (f > 0) out.rects.push([s.x - P.w / 2 - e, s.z - P.d / 2 - e, s.x + P.w / 2 + e, s.z + P.d / 2 + e]); } // стройки
   for (const m of MARKETS) out.rects.push([m.x - 1.3, m.z - 1, m.x + 1.3, m.z + .85]); // рынок
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
   if (townTree) out.circles.push([XT.x, XT.z, 1.15]);
@@ -763,6 +798,10 @@ function beginJob(j) {
     const w = xtAt(j); if (!w) return; const D = (x, z) => Math.hypot(x - w.x, z - w.z), pl = plotAt(w.x, w.z), path = heroPath((x, z) => D(x, z) <= 2.3 && D(x, z) > 1.3 && plotAt(x, z) === pl, w); // не через забор
     if (!path) return UI.toast('Не подойти — путь загорожен', 'bad'); H.job = j; H.path = path; return;
   }
+  if (j.kind === 'site') {
+    const s = SITES.find(o => o.k === j.id), path = heroPath({ x: s.x, z: s.z + 5.8 });
+    if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return;
+  }
   if (j.kind === 'market') {
     const P = hero.root.position, m = [...MARKETS].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], path = heroPath({ x: m.x, z: m.z + 1.5 });
     if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return;
@@ -841,6 +880,7 @@ function heroTick(dt, t) {
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
   if (H.job?.kind === 'fish') return cast(H.job);
   if (H.job?.kind === 'xgift') { const j = H.job; H.job = null; return openGift(j); }
+  if (H.job?.kind === 'site') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return UI.open('site', null, null, k); }
   if (H.job?.kind === 'market') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('market'); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'dig') {
@@ -1224,7 +1264,7 @@ function pickAt() {
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o);
-  list.push(world.pit, ...world.stalls); if (townTree) list.push(townTree);
+  list.push(world.pit, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1274,6 +1314,7 @@ function onClick(e) {
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.pet) return petClick();
   if (p && p.xt) { UI.close(); walkTo([]); queueJob({ kind: 'xgift', pi: -6 }); return; }
+  if (p && p.site) { UI.close(); walkTo([]); queueJob({ kind: 'site', pi: -8, id: p.site }); return; } // общая стройка
   if (p && p.market) { UI.close(); walkTo([]); queueJob({ kind: 'market', pi: -7, id: 0 }); return; } // рынок: подойти к прилавку
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
@@ -1413,6 +1454,7 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 
 // ---------- запуск ----------
 UI.init({
+  focusSite: k => { if (MN || IN) return; const s = SITES.find(o => o.k === k); view.tx = s.x; view.tz = s.z + 1; view.dist = Math.min(view.dist, 34); },
   focusMarket: () => { if (MN || IN) return; const m = [...MARKETS].sort((a, b) => Math.abs(a.x - view.tx) - Math.abs(b.x - view.tx))[0]; view.tx = m.x; view.tz = m.z + 1; view.dist = Math.min(view.dist, 30); },
   goFloor, focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
@@ -1508,6 +1550,7 @@ function frame() {
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   syncTools(); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
+  if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); homeTick(); }

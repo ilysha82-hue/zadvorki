@@ -5,7 +5,7 @@ import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, holiday } from './data.js';
 import { choppable, TREES, SIDE_TREES } from './state.js';
-import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, PITDOOR, MARKETS } from './layout.js';
+import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, siteHit, PITDOOR, MARKETS } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -32,7 +32,7 @@ export function buildWorld(scene0) {
   const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r)
     || (z > ROADS[0] - r && z < ROADS[ROADS.length - 1] + r && Math.abs(Math.abs(x) - CROSS2) < 3.2 + r) // новые поперечные улицы и дорожки окраин
     || SIDE_PATHS.some(f => Math.abs(x - f.x) < 1.3 + r && z > f.z0 - r && z < f.z1 + r)
-    || pitHit(x, z, r) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
+    || pitHit(x, z, r) || siteHit(x, z, r) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), snowy(new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }), color === '#86b850' ? 1 : color === '#6a6d72' ? .2 : .55, true, 'f'));
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;

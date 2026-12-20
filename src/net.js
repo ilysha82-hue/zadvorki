@@ -41,10 +41,10 @@ function apply(j, r) {
   if (!j.me) return;
   const own = o => (o === 'u' + j.me.id ? 'me' : o);
   if (j.boot !== boot) { S.decor = {}; S.dug = {}; boot = j.boot; }
-  const { id, login, ...mine } = j.me; ME = { id, login };
+  const { id, login, ...mine } = j.me; ME = { id, login }; net.uid = id;
   const before = JSON.stringify(Object.fromEntries(Object.keys(mine).map(k => [k, S[k]])));
-  let changed = JSON.stringify(mine) !== before || !!(j.plan || j.chop || j.gone || j.decor?.length || j.ddel?.length || Object.keys(j.plots || {}).length);
-  for (const k of Object.keys(S)) if (!['plots', 'chop', 'dug', 'gone', 'decor', 'names', 'nid'].includes(k) && !(k in mine)) delete S[k];
+  let changed = JSON.stringify(mine) !== before || !!(j.plan || j.chop || j.gone || j.town || j.decor?.length || j.ddel?.length || Object.keys(j.plots || {}).length);
+  for (const k of Object.keys(S)) if (!['plots', 'chop', 'dug', 'gone', 'decor', 'names', 'nid', 'town'].includes(k) && !(k in mine)) delete S[k];
   Object.assign(S, mine); S.nid = j.nid;
   let planChanged = false;
   if (j.plan) {
@@ -62,6 +62,7 @@ function apply(j, r) {
   }
   if (j.chop) S.chop = j.chop;
   if (j.gone) S.gone = j.gone;
+  if (j.town) S.town = j.town;
   const dl = j.dug ? Object.keys(j.dug).map(Number) : []; // клетки шахты: 1 — вырублена, 0 — снова порода
   for (const i of dl) if (j.dug[i]) S.dug[i] ??= 1; else delete S.dug[i];
   if (dl.length) emit('dug', dl);
@@ -82,7 +83,7 @@ function apply(j, r) {
 }
 // первая загрузка: план посёлка и свои участки; потом — чанки вокруг своего участка
 export async function start() {
-  S.plots = []; S.decor = {}; S.gone = {}; S.chop = {}; S.dug = {};
+  S.plots = []; S.decor = {}; S.gone = {}; S.chop = {}; S.dug = {}; S.town = {};
   const j = await call('state', req());
   if (j.error) return j;
   net.on = true; apply(j, null);

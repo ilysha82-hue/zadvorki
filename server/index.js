@@ -57,7 +57,7 @@ const q = {
 
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
-W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket();
+W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket(); W.town ??= {};
 // посёлок вырос (Заречье): новые участки встают сразу за прежними, участки из редактора сдвигаются за них
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
@@ -75,7 +75,7 @@ const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id,
 const BOOT = Date.now().toString(36);
 let seq = 1;
 const pver = W.plots.map(() => 1), dver = new Map(W.decor.map(d => [d.id, 1])), ddel = new Map();
-const ver = { plan: 1, chop: 1, gone: 1 };
+const ver = { plan: 1, chop: 1, gone: 1, town: 1 };
 const mver = new Map(Object.keys(W.dug).map(i => [+i, 1])); // клетки шахты: номер последней правки
 const touchDug = i => { mver.set(i, ++seq); worldDirty = true; };
 let worldDirty = furnished; const userDirty = new Set(); // наполненные при запуске участки — сразу в базу
@@ -107,7 +107,7 @@ function viewFor(u, touched) {
     if (p.owner !== me && !touched.has(i)) return p;
     const c = clone(p); if (c.owner === me) c.owner = 'me'; return c;
   });
-  return { ...clone(u.data), admin: u.admin, nid: W.nid, dug: W.dug, chop: { ...W.chop }, names: {}, plots };
+  return { ...clone(u.data), admin: u.admin, nid: W.nid, dug: W.dug, town: clone(W.town), chop: { ...W.chop }, names: {}, plots };
 }
 function commit(u, v, touched) {
   const me = 'u' + u.id;
@@ -118,15 +118,19 @@ function commit(u, v, touched) {
     if (JSON.stringify(back) !== JSON.stringify(was)) { if (summary(back) !== summary(was)) touch('plan'); W.plots[i] = back; touchPlot(i); }
   });
   if (JSON.stringify(v.chop) !== JSON.stringify(W.chop)) { W.chop = v.chop; touch('chop'); }
+  if (JSON.stringify(v.town) !== JSON.stringify(W.town)) {
+    const fresh = Object.keys(v.town).filter(k => v.town[k].done && !W.town[k]?.done); W.town = v.town; touch('town');
+    for (const k of fresh) for (const id of Object.keys(v.town[k].by)) { const o = users.get(+id.slice(1)); if (o) { St.siteThanks(o === u ? v : o.data, v.town[k].done); userDirty.add(o.id); } } // здание готово — письма участникам
+  }
   W.nid = v.nid;
-  const { plots, nid, chop, dug, names: _, admin, ...data } = v;
+  const { plots, nid, chop, dug, town, names: _, admin, ...data } = v;
   u.data = data; userDirty.add(u.id);
 }
 
 // жители-соседи сами пересаживают и открывают калитки; пни отрастают
 setInterval(() => {
   const before = W.plots.map(p => p.owner && !String(p.owner).startsWith('u') && p.owner !== 'town' ? JSON.stringify(p) : null);
-  const v = { ...St.newPlayer(), nid: W.nid, chop: W.chop, names: {}, plots: W.plots };
+  const v = { ...St.newPlayer(), nid: W.nid, chop: W.chop, town: W.town, names: {}, plots: W.plots };
   St.useState(v); St.npcTick();
   W.nid = v.nid;
   W.plots.forEach((p, i) => { if (before[i] != null && JSON.stringify(p) !== before[i]) { touchPlot(i); if (summary(p) !== summary(JSON.parse(before[i]))) touch('plan'); } });
@@ -146,6 +150,7 @@ function sync(u, b) {
   if (ver.plan > since) out.plan = plan();
   if (ver.chop > since) out.chop = W.chop;
   if (ver.gone > since) out.gone = W.gone;
+  if (ver.town > since) out.town = W.town;
   out.dug = {}; for (const [i, v] of mver) if (v > since) out.dug[i] = W.dug[i] ? 1 : 0;
   const plots = {};
   W.plots.forEach((p, i) => {
@@ -175,7 +180,7 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };
@@ -188,7 +193,7 @@ function doAct(u, a, args) {
   if (gap && t - (u.last[a] || 0) < gap) { if (a === 'dig' && Number.isInteger(args[0]) && args[0] >= 0 && args[0] < PITW * PITH) touchDug(args[0]); return { error: 'Слишком быстро', touched }; }
   const v = viewFor(u, touched);
   let r;
-  try { St.useState(v); r = St.act[a](...args); St.checkGoals(); } catch (e) { console.error('act', a, e.message); return { error: 'Нельзя', touched }; }
+  try { St.useState(v); St.net.uid = u.id; r = St.act[a](...args); St.checkGoals(); } catch (e) { console.error('act', a, e.message); return { error: 'Нельзя', touched }; }
   if (a === 'dig' && Number.isInteger(args[0]) && args[0] >= 0 && args[0] < PITW * PITH) touchDug(args[0]); // и при отказе: вернуть клетку как есть
   if (typeof r === 'string') return { error: r, touched };
   u.last[a] = t; commit(u, v, touched);
@@ -365,7 +370,7 @@ http.createServer(async (req, res) => {
   if (p === '/api/logout') { q.dropSession.run((req.headers.authorization || '').slice(7)); return send(res, 200, { ok: true }); }
   if (p === '/api/act') {
     const { touched, ...r } = doAct(u, String(b.a), b.args), out = { ...r, ...sync(u, b) };
-    if (r.error) { for (const i of touched || []) out.plots[i] = W.plots[i]; out.chop = W.chop; } // браузер успел показать своё — вернуть как было
+    if (r.error) { for (const i of touched || []) out.plots[i] = W.plots[i]; out.chop = W.chop; out.town = W.town; } // браузер успел показать своё — вернуть как было
     return send(res, r.error ? 400 : 200, out);
   }
   if (p === '/api/admin') {

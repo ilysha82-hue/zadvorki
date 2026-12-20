@@ -460,8 +460,18 @@ export const DISHES = {
 };
 CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire }));
 // цена блюда — на треть дороже продуктов
-const rawPrice = k => RES[k]?.price || CROPS[k]?.sell || ITEMS[k].prod.coins / (ANIMALS[k]?.base || 1);
+export const rawPrice = k => RES[k]?.price || CROPS[k]?.sell || ITEMS[k].prod.coins / (ANIMALS[k]?.base || 1);
 for (const [k, d] of Object.entries(DISHES)) RES[k] = { name: d.name, icon: d.icon, price: Math.round(d.need.reduce((s, [g, n]) => s + rawPrice(g) * n, 0) * 1.35 / 5) * 5 };
+// общие стройки улицы: материалы несут все игроки (coins — серебро), готовое здание помогает каждому.
+// w, d, h — размеры здания; порядок — с запада на восток вдоль северной улицы (layout.js, SITES)
+export const PROJECTS = {
+  sawmill: { name: 'Лесопилка', icon: '🪚', w: 7.2, d: 4.6, h: 4.3, bonus: '🪵 +1 за каждый подход', need: [['logs', 250], ['stone', 120], ['ironbar', 25], ['coins', 2000]] },
+  water:   { name: 'Водонапорная башня', icon: '💧', w: 4.6, d: 4.6, h: 8.8, bonus: '🌱 Грядки и деревья растут на 10% быстрее', need: [['stone', 150], ['logs', 60], ['copperbar', 20], ['ironbar', 20], ['coins', 2500]] },
+  mill:    { name: 'Мельница', icon: '🌾', w: 5.4, d: 5.4, h: 7.6, bonus: '🧺 Урожай дороже на 10%', need: [['logs', 150], ['planks', 20], ['stone', 200], ['cloth', 4], ['coins', 3000]] },
+  clock:   { name: 'Часовая башня', icon: '🕰️', w: 7.4, d: 4.6, h: 10.7, bonus: '⭐ Опыт +10%', need: [['stone', 250], ['planks', 15], ['copperbar', 20], ['goldbar', 8], ['bell', 3], ['coins', 5000]] },
+  rows:    { name: 'Торговые ряды', icon: '🏬', w: 9.4, d: 5.2, h: 6.6, bonus: '📋 За заказы платят на 15% больше', need: [['logs', 200], ['planks', 25], ['cloth', 6], ['forgelamp', 4], ['coins', 4000]] },
+};
+export const SITE_THANKS = 300; // серебра каждому участнику, когда здание готово
 export const FIRE_TIME = 10 * 60, FIRE_MAX = 30 * 60; // одно полено горит 10 минут, подкинуть можно до получаса
 // размер комнаты (клеток) по уровню дома
 export const HOME_SIZE = [[14, 10], [16, 11], [18, 12]];

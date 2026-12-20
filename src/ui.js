@@ -2,10 +2,10 @@
 import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail, market } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS } from './layout.js';
+import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES } from './layout.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
-import { DISHES, BUFFS, COOK_MAX, PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday, TOOLS, TOOL_TIER, TOOL_MORE, TOOL_SPEED, toolIcon } from './data.js';
-import { net, S, bus, act, bagCap, toolLv, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
+import { PROJECTS, SITE_THANKS, DISHES, BUFFS, COOK_MAX, PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday, TOOLS, TOOL_TIER, TOOL_MORE, TOOL_SPEED, toolIcon } from './data.js';
+import { net, S, bus, act, bagCap, toolLv, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -95,7 +95,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -232,6 +232,23 @@ function kgot(j) { if (j.lots) klots = j.lots; if (cur?.kind === 'market') rende
 const knum = () => { const x = kat && box(kat.b)?.[kat.i]; return x ? { x, n: Math.max(1, Math.min(x.n, Math.floor(+kform.n || x.n))), p: Math.max(0, Math.min(1e6, Math.floor(+kform.p || 0))) } : null; };
 const ktotal = q => `+${coin(q.n * q.p - feeOf(q.n * q.p))}`;
 function ksum() { const q = knum(), e = $('#ks'); if (q && e) { e.innerHTML = ktotal(q); e.closest('button').disabled = !q.p; } }
+// общая стройка: сколько собрано, что принести, кто помогал
+function sitePanel(k) {
+  const P = PROJECTS[k], T = S.town?.[k] || { have: {}, by: {} }, f = siteFrac(k), who = Object.entries(T.by).sort((a, b) => b[1] - a[1]).slice(0, 8), me = 'u' + (net.uid || 1);
+  let h = `<h2>${P.icon} ${t(P.name)}</h2><div class="sbon">${t(P.bonus)}</div>`;
+  if (T.done) h += `<div class="state okk">✔ ${t('Построено')} · ${when(T.done)}</div>`;
+  else {
+    h += `<div class="sbig"><div class="pb"><div style="width:${f * 100}%"></div></div><b>${Math.floor(f * 100)}%</b></div><div class="list">`;
+    for (const [g, n] of P.need) {
+      const coins = g === 'coins', G = coins ? { icon: '<i class="mc s"></i>', name: 'Серебро' } : goodsInfo(g), got = T.have[g] || 0, have = coins ? Math.floor(S.coins) : haveGoods(g), max = Math.min(n - got, have), st = coins ? [100, 1000] : [1, 10];
+      const opts = [...new Set([...st.filter(q => q < max), max])].filter(q => q > 0);
+      h += `<div class="line sneed ${got >= n ? 'full' : ''}"><span class="gic">${G.icon}</span><div><b>${t(G.name)}</b> <small>${got}/${n}</small><div class="pb"><div style="width:${got / n * 100}%"></div></div></div>${got >= n ? '<span class="ab">✔</span>' : `<span class="gbt">${opts.length ? opts.map(q => `<button data-a="sgive" data-v="${g}" data-n="${q}">+${q}</button>`).join('') : '<button disabled>+1</button>'}</span>`}</div>`;
+    }
+    h += `</div><div class="ab">🎁 ${coin(SITE_THANKS)} ${t('каждому помощнику')}</div>`;
+  }
+  if (who.length) h += `<h3>${t('Помощники')}</h3><div class="rks">${who.map(([id, v], i) => `<div class="rk ${id === me ? 'me' : ''}"><b>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</b><span>${esc(id === me ? S.name || ME.login || t('Вы') : S.names?.[id] || '…')}</span><em>${coin(v)}</em></div>`).join('')}</div>`;
+  return h;
+}
 function marketPanel() {
   const lots = klots || [], mine = lots.filter(l => l.mine), all = lots.filter(l => !l.mine);
   let h = `<h2>⚖️ ${t('Рынок')}</h2><div class="ptabs">${[['buy', 'Купить'], ['sell', 'Продать'], ['mine', 'Мои лоты']].map(([k, n]) => `<button data-a="ktab" data-v="${k}" class="${ktab === k ? 'on' : ''}">${t(n)}${k === 'mine' && mine.length ? ` (${mine.length})` : ''}</button>`).join('')}</div>`;
@@ -265,7 +282,7 @@ function soldCheck() {
 // новое письмо пришло — сказать
 export function mailCheck() {
   const top = Math.max(0, ...(S.mail || []).map(m => m.id));
-  if (lastMail != null && top > lastMail) { const m = S.mail.find(x => x.id === top); if (m && !m.r) toast(t('✉️ Новое письмо от {}', m?.from || '…'), 'big'); }
+  if (lastMail != null && top > lastMail) { const m = S.mail.find(x => x.id === top); if (m && !m.r) toast(t('✉️ Новое письмо: {}', m.sys ? t(m.from) : m.from || '…'), 'big'); }
   lastMail = top; soldCheck();
 } // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
 // сетка ячеек рюкзака или склада; ячейки можно перетаскивать, нажатие — выбрать
@@ -384,12 +401,13 @@ function render() {
     h += '<div class="list">' + Object.entries(WINE).filter(([, d]) => d.at === it.type && (!forge || !!d.bar === (ftab === 'bar'))).map(([k, d]) => { const g = goodsInfo(k), room = wineMax(it) - w.rest.length, max = Math.min(...d.need.map(([g, q]) => Math.floor(haveGoods(g) / q))); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(d.need)} · ${fmt(d.time * [1, 1, .8, .6][bLv(it)])} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${max < n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
   }
   else if (kind === 'market') h += marketPanel();
+  else if (kind === 'site') h += sitePanel(ex);
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
     const list = S.mail || [], un = list.filter(m => !m.r).length;
     h += `<h2>📮 ${t('Почта')}</h2><div class="ptabs"><button data-a="mtab" data-v="in" class="${mtab === 'in' ? 'on' : ''}">📥 ${t('Входящие')}${un ? ` (${un})` : ''}</button><button data-a="mtab" data-v="new" class="${mtab === 'new' ? 'on' : ''}">✉️ ${t('Написать')}</button></div>`;
     if (mtab === 'in') {
       if (!list.length) h += `<div class="ab">${t('Писем пока нет')}</div>`;
-      h += '<div class="mails">' + list.map(m => { const g = m.g && goodsInfo(m.g.k); return `<div class="mail ${m.r ? '' : 'new'}"><div class="mhd"><b>${esc(m.from)}</b><span>${when(m.t)}</span></div>${m.text ? `<div class="mt">${esc(m.text)}</div>` : ''}${m.coins || m.g ? `<div class="row"><span class="att">📎 ${m.coins ? coin(m.coins) : ''} ${g ? g.icon + ' ' + t(g.name) + ' ×' + m.g.n : ''}</span><button data-a="mtake" data-v="${m.id}" class="ok">${t('Забрать')}</button></div>` : `<div class="row"><button data-a="mdel" data-v="${m.id}" class="ghost">🗑 ${t('Удалить')}</button></div>`}</div>`; }).join('') + '</div>';
+      h += '<div class="mails">' + list.map(m => { const g = m.g && goodsInfo(m.g.k); return `<div class="mail ${m.r ? '' : 'new'}"><div class="mhd"><b>${esc(m.sys ? t(m.from) : m.from)}</b><span>${when(m.t)}</span></div>${m.text ? `<div class="mt">${esc(m.sys ? t(m.text) : m.text)}</div>` : ''}${m.coins || m.g ? `<div class="row"><span class="att">📎 ${m.coins ? coin(m.coins) : ''} ${g ? g.icon + ' ' + t(g.name) + ' ×' + m.g.n : ''}</span><button data-a="mtake" data-v="${m.id}" class="ok">${t('Забрать')}</button></div>` : `<div class="row"><button data-a="mdel" data-v="${m.id}" class="ghost">🗑 ${t('Удалить')}</button></div>`}</div>`; }).join('') + '</div>';
     } else {
       const att = mailAt && box(mailAt.b)?.[mailAt.i]; if (mailAt && !att) mailAt = null;
       const cost = 5 + Math.max(0, Math.floor(+mailForm.coins || 0));
@@ -540,6 +558,7 @@ function onPanel(e) {
   if (a === 'craft') return err(act.craft(ex, +v, +(b.dataset.n || 1)));
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
+  if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
   if (a === 'ktab') { ktab = v; return render(); }
   if (a === 'kf') { kf = kf === v ? '' : v; return render(); }
   if (a === 'kpick') { kat = { b: b.dataset.mb, i: +v }; const x = box(kat.b)[kat.i]; kform = { n: '', p: String(Math.ceil((baseOf(x.k) || x.c / x.n) * 1.3)) }; return render(); }
@@ -749,6 +768,7 @@ function renderMap() {
       <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : o === 'town' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">${neighbor(i).icon}</text>` : ''}</g>`;
   });
   h += `<g class="mp pit" data-pit="1"><title>${t('Шахта')}</title><circle cx="${PITDOOR.x}" cy="${PITDOOR.z - 1}" r="6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${PITDOOR.x}" y="${PITDOOR.z + 1.6}" style="font-size:7px">⛏</text></g>`;
+  for (const s of SITES) h += `<g class="mp pit" data-site="${s.k}"><title>${t(PROJECTS[s.k].name)}</title><circle cx="${s.x}" cy="${s.z + 1}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 4.2}" style="font-size:8.5px">${PROJECTS[s.k].icon}</text></g>`;
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;

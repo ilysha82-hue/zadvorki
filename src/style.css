@@ -327,3 +327,9 @@ body.pit #map { display: none; }
 .dishes .lack { color: #c0453a; opacity: .8; }
 .ibar > span { align-self: center; font-weight: 700; font-size: 13px; }
 @media (max-width: 700px) { body:has(#panel:not(.hide)) #leave, body:has(#panel:not(.hide)) #floor { display: none; } }
+
+/* общие стройки */
+.sbon { font-weight: 800; background: #eef7e2; border: 2px solid #b9d99a; color: #3f6a2a; border-radius: 12px; padding: 7px 10px; margin: 6px 0 8px; }
+.sbig { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; } .sbig .pb { flex: 1; margin: 0; height: 12px; }
+.sneed { align-items: center; } .sneed > div { flex: 1; min-width: 0; } .sneed small { color: var(--soft); font-weight: 700; } .sneed .pb { margin: 4px 0 0; height: 7px; } .sneed .gbt { flex: none; } .sneed .gbt button { min-width: 34px; padding: 6px 7px; font-size: 13px; } .sneed.full { opacity: .65; }
+.sneed .gic .mc { width: 26px; height: 26px; }

@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
+import { PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -123,6 +123,11 @@ export function plotBonus(i) {
 }
 // инструменты героя: ступень 0…3, скорость работы, прибавка к добыче
 export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
+// общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
+export const built = k => !!S.town?.[k]?.done;
+export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) => a + Math.min(1, (S.town?.[k]?.have[g] || 0) / n), 0) / PROJECTS[k].need.length * .999;
+// благодарность участнику d, когда здание готово
+export function siteThanks(d, at) { d.mnid = (d.mnid || 0) + 1; (d.mail ??= []).unshift({ id: d.mnid, from: 'Посёлок', sys: 1, t: at, text: 'Спасибо за помощь со стройкой!', coins: SITE_THANKS, g: null, r: 0 }); }
 // прибавка от еды: S.food = { вид: до какого времени }
 export const fed = k => (S.food?.[k] || 0) > now();
 export const toolSpeed = k => TOOL_SPEED[toolLv(k)] * (fed('work') ? .75 : 1);
@@ -141,7 +146,7 @@ const wineSpeed = it => [1, 1, .8, .6][bLv(it) || 1];
 export const wineMax = it => bLv(it) >= 3 ? WINE_QUEUE * 2 : WINE_QUEUE;
 export const cycles = (i, it) => !ANIMALS[it.type] ? 1 : Math.max(1, Math.min(bLv(it) >= 3 ? 3 : 1, Math.floor((now() - it.t) / (growTime(i, it) * 1000))));
 export const cropKey = it => it.crop?.g ? 'goldgrape' : it.crop?.k;
-export function speedOf(i, it) { let f = def(it).speed || 1; if (bLv(it) >= 2 && !def(it).wine) f *= .8; if (near(i, it, 'speed').length) f *= .7; if (def(it).bed && extOn(S.plots[i].house, 'rain')) f *= .9; return f; }
+export function speedOf(i, it) { let f = def(it).speed || 1; if (bLv(it) >= 2 && !def(it).wine) f *= .8; if (near(i, it, 'speed').length) f *= .7; if (def(it).bed && extOn(S.plots[i].house, 'rain')) f *= .9; if ((def(it).bed || def(it).tree || def(it).repeat) && built('water')) f *= .9; return f; }
 export function growTime(i, it) { // секунды
   const d = def(it);
   if (d.bed) return it.crop ? CROPS[it.crop.k].time * speedOf(i, it) : 0;
@@ -164,6 +169,7 @@ export function harvestValue(i, it) {
   let m = 1 + plotBonus(i);
   if (d.bed && S.plots[i].owner === 'me') m *= 1 + .1 * toolLv('sickle');
   if (S.plots[i].owner === 'me' && fed('crop')) m *= 1.15;
+  if (S.plots[i].owner === 'me' && built('mill')) m *= 1.1;
   if (d.bed && near(i, it, 'crop').length) m *= 1.2;
   if (d.tree && near(i, it, 'tree').length) m *= 1.2;
   return { coins: Math.round(base * m), xp, icon, n };
@@ -246,7 +252,7 @@ function train(k, n) {
 }
 function gain(coins, xp) {
   const before = level().lvl;
-  S.coins += coins; S.xp += fed('xp') ? Math.round(xp * 1.25) : xp;
+  S.coins += coins; S.xp += Math.round(xp * (fed('xp') ? 1.25 : 1) * (built('clock') ? 1.1 : 1));
   const after = level().lvl;
   if (after > before) { const bonus = 50 * after; S.coins += bonus; emit('level', { lvl: after, bonus }); }
 }
@@ -268,6 +274,7 @@ export const GOALS = [
   { text: 'Выполните заказ жителя', done: () => st('order') >= 1, reward: 100 },
   { text: 'Выкуйте инструмент в кузнице', done: () => st('forge') >= 1, reward: 200 },
   { text: 'Приготовьте блюдо на кухне в доме', done: () => st('cook') >= 1, reward: 150 },
+  { text: 'Помогите общей стройке на северной улице', done: () => st('town') >= 1, reward: 150 },
 ];
 export const goal = () => GOALS[S.goal];
 export function checkGoals() {
@@ -305,7 +312,7 @@ function makeOrder(busy) {
   if (!pool.length) pool = [['logs', RES.logs.price, 15]];
   const kinds = pool.length > 1 && R() < .45 ? 2 : 1, need = []; let v = 0;
   for (let i = 0; i < kinds; i++) { const [[k, c, cap]] = pool.splice(Math.floor(R() * pool.length), 1), n = Math.max(1, Math.min(cap, Math.round(sum / kinds / c))); need.push([k, n]); v += n * c; }
-  return { w: Math.floor(R() * FOLK.length), need, c: Math.round(v * (1.7 + R() * .5) / 5) * 5, xp: 5 + L * 2 };
+  return { w: Math.floor(R() * FOLK.length), need, c: Math.round(v * (1.7 + R() * .5) * (built('rows') ? 1.15 : 1) / 5) * 5, xp: 5 + L * 2 };
 }
 export const orderOk = o => !!o && o.need.every(([k, n]) => haveGoods(k) >= n);
 export const orderGift = () => 100 + level().lvl * 20;
@@ -332,7 +339,7 @@ export const act = {
     if (S.chop[i]) return 'Здесь уже пень';
     const room = bagCap() - bagCount(); if (room <= 0 || slotFor(S.bag, 'logs') < 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
     // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
-    const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits) + toolMore('axe')), felled = hits >= chopsFor(i);
+    const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits) + toolMore('axe') + (built('sawmill') ? 1 : 0)), felled = hits >= chopsFor(i);
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
@@ -469,6 +476,19 @@ export const act = {
     let xp = 0; for (const [k, n] of got) { addTo(S.store, k, n, n * RES[k].price); xp += WINE[k].xp * n; }
     if (it.type === 'smithy') { train('smith', xp); bump('smith'); }
     it.wo = {}; gain(0, xp); bump('harvest'); emit('change'); save(); return { got, xp };
+  },
+  // принести на стройку k до n штук g (или серебра): сколько есть и сколько ещё нужно
+  townGive(k, g, n) {
+    const P = own(PROJECTS, k) && PROJECTS[k], need = P && P.need.find(q => q[0] === g); if (!need || !int(n) || n < 1) return 'Нельзя';
+    S.town ??= {}; const T = S.town[k] ??= { have: {}, by: {} }; if (T.done) return 'Уже построено';
+    const left = need[1] - (T.have[g] || 0), coins = g === 'coins'; n = Math.min(n, left, coins ? Math.floor(S.coins) : haveGoods(g));
+    if (left <= 0) return 'Этого уже хватает';
+    if (n < 1) return coins ? 'Не хватает монет' : t('Не хватает: {}', t(goodsInfo(g).name));
+    if (coins) S.coins -= n; else takeGoods(g, n);
+    const v = coins ? n : rawPrice(g) * n, xp = Math.max(1, Math.round(v * .05)), me = 'u' + (net.uid || 1);
+    T.have[g] = (T.have[g] || 0) + n; T.by[me] = Math.round((T.by[me] || 0) + v);
+    if (P.need.every(([q, m]) => (T.have[q] || 0) >= m)) { T.done = now(); if (!net.on) siteThanks(S, T.done); }
+    bump('town'); gain(0, xp); done(); return { n, g, xp, ready: !!T.done };
   },
   // почта: забрать вложение (деньги — в кошелёк, товар — на склад дома), удалить письмо, отметить прочитанным
   mailTake(id) {

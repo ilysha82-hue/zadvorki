@@ -1,7 +1,7 @@
 // Геометрия посёлка и сетки участка. Участок 12×16, сетка 11×15 клеток по 1 м.
 // Посёлок собирается из полос между улицами (BANDS): чтобы добавить участки, допишите полосу.
 // Номера участков идут в порядке полос в BANDS, поэтому старые сохранения не сбиваются.
-import { ITEMS } from './data.js';
+import { ITEMS, PROJECTS } from './data.js';
 
 export const PW = 12, PD = 16, COLS = 11, ROWS = 15;
 export const GATE = { x: 5, z: 14 }; // клетка у калитки: занимать можно только дорожкой
@@ -76,6 +76,9 @@ export const CLEARING = { x0: -QUAY_X - 1, x1: QUAY_X + 1, z0: RIVER.z1, z1: QUA
 export const PITDOOR = { x: 80, z: ROADS[0] - 12 };
 export const PITFRONT = { x: PITDOOR.x, z: PITDOOR.z + 2.6 };
 export const pitHit = (x, z, hw = 0, hd = hw) => Math.abs(x - PITDOOR.x) < 5.6 + hw && z - hd < ROADS[0] - EDGE && z + hd > PITDOOR.z - 5.5;
+// общие стройки: площадки 11×9 вдоль северной улицы, лицом к ней (+z)
+export const SITES = Object.keys(PROJECTS).map((k, i) => ({ k, x: [-80, -48, -16, 16, 48][i], z: ROADS[0] - EDGE - 5 }));
+export const siteHit = (x, z, hw = 0, hd = hw) => SITES.some(s => Math.abs(x - s.x) < 5.7 + hw && Math.abs(z - s.z) < 4.9 + hd);
 // рынок: два одинаковых прилавка в просветах между участками на центральной улице, лицом к ней (+z)
 export const MARKETS = [-15.25, 15.25].map(x => ({ x, z: ROADS[2] - EDGE - 1.5 }));
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
@@ -188,7 +191,7 @@ export function plotFree(x, z, f) {
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && CROSSES.some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
-  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2)) return false;
+  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2) || siteHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
 // можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
@@ -198,7 +201,7 @@ export function streetFree(x, z, w, d) {
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
   if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
-  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd)) return false;
+  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd) || siteHit(x, z, hw, hd)) return false;
   if (MARKETS.some(m => Math.abs(x - m.x) < 1.6 + hw && Math.abs(z - m.z) < 2.2 + hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }

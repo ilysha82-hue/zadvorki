@@ -30,7 +30,7 @@ function make(key, fn) {
   for (const [geo, m] of parts) { const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !NOSHADOW.has(m); mesh.receiveShadow = true; g.add(mesh); }
   return g;
 }
-const kits = () => [new Kit(.05), new Kit(.07), new Kit(0), new Kit(0)]; // твёрдое, листва, окна, стекло/вода
+export const kits = () => [new Kit(.05), new Kit(.07), new Kit(0), new Kit(0)]; // твёрдое, листва, окна, стекло/вода
 
 // ---------- крыши ----------
 function roofGeo(type, w, d, h, ends = false) {
@@ -42,7 +42,7 @@ function roofGeo(type, w, d, h, ends = false) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g;
 }
 // крыша с рядами черепицы; конёк вдоль x, скаты смотрят в ±z
-function roof(k, type, w, d, h, color, y0, { x = 0, z = 0, wall = '#f2e4c6', rows = 6 } = {}) {
+export function roof(k, type, w, d, h, color, y0, { x = 0, z = 0, wall = '#f2e4c6', rows = 6 } = {}) {
   k.put(roofGeo(type, w, d, h), color, x, y0, z);
   if (type === 'gable') k.put(roofGeo('gable', w - .34, d - .34, h - .14, true), wall, x, y0, z);
   const r = type === 'hip' ? Math.max(.04, (w - d) / 2) : w / 2;
@@ -59,7 +59,7 @@ function roof(k, type, w, d, h, color, y0, { x = 0, z = 0, wall = '#f2e4c6', row
 }
 
 // ---------- дом ----------
-function win(k, gl, x, y, z, shut, box) {
+export function win(k, gl, x, y, z, shut, box) {
   k.box(.66, .66, .07, '#fbf6ea', x, y, z + .02, 0, 0, 0, .02);
   gl.box(.5, .5, .04, '#ffe3a6', x, y, z + .05, 0, 0, 0, 0);
   k.box(.04, .5, .03, '#fbf6ea', x, y, z + .08, 0, 0, 0, 0); k.box(.5, .04, .03, '#fbf6ea', x, y + .05, z + .08, 0, 0, 0, 0);
