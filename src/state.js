@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
+import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -220,6 +220,13 @@ export function goodsInfo(k) {
   if (CROPS[k]) return { name: CROPS[k].name, icon: CROPS[k].icon };
   const d = ITEMS[k]; return { name: PRODUCE[k] || d?.name || k, icon: d?.prod?.icon || d?.icon || '📦' };
 }
+export const isPlayer = o => /^u\d+$/.test(o || '');
+export const watersLeft = owner => { const w = S.wets?.[owner]; return w && w.day === today() ? WATER_PER_DAY - w.n : WATER_PER_DAY; };
+// грядку соседа можно полить: растёт, ещё не поспела и не полита
+export const waterable = (i, it) => !!it && !!S.plots[i].owner && !isMine(i) && !isTown(i) && !!def(it).bed && !!it.crop && !it.crop.w && !ready(i, it);
+// кому понравился двор: S.likes = { хозяин: [игроки] }
+export const myId = () => 'u' + (net.uid || 1);
+export const likesOf = o => S.likes?.[o === 'me' ? myId() : o] || [];
 export function helpsLeft(owner) { const h = S.helps[owner]; return h && h.day === today() ? HELPS_PER_DAY - h.n : HELPS_PER_DAY; }
 
 // ---------- дом изнутри: мебель на клетках комнаты ----------
@@ -275,6 +282,7 @@ export const GOALS = [
   { text: 'Выкуйте инструмент в кузнице', done: () => st('forge') >= 1, reward: 200 },
   { text: 'Приготовьте блюдо на кухне в доме', done: () => st('cook') >= 1, reward: 150 },
   { text: 'Помогите общей стройке на северной улице', done: () => st('town') >= 1, reward: 150 },
+  { text: 'Загляните в гости и полейте соседу грядку', done: () => st('water') >= 1, reward: 100 },
 ];
 export const goal = () => GOALS[S.goal];
 export function checkGoals() {
@@ -710,6 +718,7 @@ export const act = {
     if (!it || !ready(i, it)) return 'Ещё не поспело';
     const v = harvestValue(i, it), owner = S.plots[i].owner, key = def(it).bed ? cropKey(it) : it.type;
     if (owner === 'me' && slotFor(S.store, key) < 0) return 'Склад дома полон — продайте что-нибудь';
+    if (isPlayer(owner)) return 'Этот урожай ждёт хозяина'; // у игроков не собирают — им поливают
     if (owner !== 'me') {
       if (S.plots[i].closed) return '🔒 Калитка закрыта — сосед не ждёт гостей';
       if (helpsLeft(owner) <= 0) return 'Сегодня вы уже помогли этому соседу';
@@ -724,6 +733,23 @@ export const act = {
     else gain(v.coins, v.xp);
     done();
     return v;
+  },
+  // в гостях: полить грядку соседа
+  water(i, id) {
+    if (!int(i, id) || !S.plots[i]) return 'Нельзя';
+    const it = item(i, id), o = S.plots[i].owner; if (!waterable(i, it)) return 'Здесь уже полито';
+    if (S.plots[i].closed) return '🔒 Калитка закрыта — сосед не ждёт гостей';
+    if (watersLeft(o) <= 0) return 'Сегодня вы уже полили этому соседу';
+    const w = (S.wets ??= {})[o]?.day === today() ? S.wets[o] : (S.wets[o] = { day: today(), n: 0 }); w.n++;
+    it.crop.t -= Math.round(growTime(i, it) * 1000 * WATER_CUT); it.crop.w = 1;
+    bump('water'); train('garden', 2); gain(2, 3); done(); return { coins: 2, xp: 3 };
+  },
+  // двор понравился — или передумали
+  like(o) {
+    if (typeof o !== 'string' || o === 'me' || o === 'town' || o === myId() || !S.plots.some(p => p.owner === o)) return 'Нельзя';
+    S.likes ??= {}; const L = Object.hasOwn(S.likes, o) ? S.likes[o] : (S.likes[o] = []), k = L.indexOf(myId());
+    if (k < 0) { L.push(myId()); bump('like'); } else { L.splice(k, 1); if (!L.length) delete S.likes[o]; }
+    done(); return { on: k < 0 };
   },
   buyPlot(i) {
     if (!int(i) || !S.plots[i]) return 'Нельзя';

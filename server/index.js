@@ -18,7 +18,7 @@ const St = await import('../src/state.js');
 const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC } = await import('../src/layout.js');
 const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
 const Mk = await import('../src/market.js');
-const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
+const { EMOTES, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
 St.net.on = true; St.net.srv = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,7 +57,7 @@ const q = {
 
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
-W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket(); W.town ??= {};
+W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket(); W.town ??= {}; W.likes ??= {}; W.chat ??= []; W.mute ??= {};
 // посёлок вырос (Заречье): новые участки встают сразу за прежними, участки из редактора сдвигаются за них
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
@@ -75,7 +75,8 @@ const names = () => Object.fromEntries([...users.values()].map(u => ['u' + u.id,
 const BOOT = Date.now().toString(36);
 let seq = 1;
 const pver = W.plots.map(() => 1), dver = new Map(W.decor.map(d => [d.id, 1])), ddel = new Map();
-const ver = { plan: 1, chop: 1, gone: 1, town: 1 };
+const ver = { plan: 1, chop: 1, gone: 1, town: 1, likes: 1, cdel: 1 };
+const cver = new Map(W.chat.map(m => [m.id, 1])); // сообщения чата: номер правки, когда пришло
 const mver = new Map(Object.keys(W.dug).map(i => [+i, 1])); // клетки шахты: номер последней правки
 const touchDug = i => { mver.set(i, ++seq); worldDirty = true; };
 let worldDirty = furnished; const userDirty = new Set(); // наполненные при запуске участки — сразу в базу
@@ -107,7 +108,7 @@ function viewFor(u, touched) {
     if (p.owner !== me && !touched.has(i)) return p;
     const c = clone(p); if (c.owner === me) c.owner = 'me'; return c;
   });
-  return { ...clone(u.data), admin: u.admin, nid: W.nid, dug: W.dug, town: clone(W.town), chop: { ...W.chop }, names: {}, plots };
+  return { ...clone(u.data), admin: u.admin, nid: W.nid, dug: W.dug, town: clone(W.town), likes: clone(W.likes), chop: { ...W.chop }, names: {}, plots };
 }
 function commit(u, v, touched) {
   const me = 'u' + u.id;
@@ -122,8 +123,9 @@ function commit(u, v, touched) {
     const fresh = Object.keys(v.town).filter(k => v.town[k].done && !W.town[k]?.done); W.town = v.town; touch('town');
     for (const k of fresh) for (const id of Object.keys(v.town[k].by)) { const o = users.get(+id.slice(1)); if (o) { St.siteThanks(o === u ? v : o.data, v.town[k].done); userDirty.add(o.id); } } // здание готово — письма участникам
   }
+  if (JSON.stringify(v.likes) !== JSON.stringify(W.likes)) { W.likes = v.likes; touch('likes'); }
   W.nid = v.nid;
-  const { plots, nid, chop, dug, town, names: _, admin, ...data } = v;
+  const { plots, nid, chop, dug, town, likes, names: _, admin, ...data } = v;
   u.data = data; userDirty.add(u.id);
 }
 
@@ -151,6 +153,8 @@ function sync(u, b) {
   if (ver.chop > since) out.chop = W.chop;
   if (ver.gone > since) out.gone = W.gone;
   if (ver.town > since) out.town = W.town;
+  if (ver.likes > since) out.likes = W.likes;
+  if (ver.cdel > since) { out.chat = W.chat; out.chatAll = 1; } else { const c = W.chat.filter(m => cver.get(m.id) > since); if (c.length) out.chat = c; }
   out.dug = {}; for (const [i, v] of mver) if (v > since) out.dug[i] = W.dug[i] ? 1 : 0;
   const plots = {};
   W.plots.forEach((p, i) => {
@@ -163,8 +167,9 @@ function sync(u, b) {
   out.decor = W.decor.filter(d => { const c = chunkOf(d.x, d.z); return chunks.has(c) && (dver.get(d.id) > since || anew.has(c)); });
   out.ddel = [...ddel].filter(([, v]) => v > since).map(([id]) => id);
   const t = Date.now();
+  out.online = [...users.values()].filter(o => t - o.seen < 20e3).map(o => o.id);
   out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
-    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null }));
+    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n } : null }));
   return out;
 }
 
@@ -180,12 +185,12 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+const GAP = { water: 500, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };
 // какие аргументы — номера участков
-const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0], houseExt: [0], animalBuy: [0], buildUp: [0] };
+const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0], houseExt: [0], animalBuy: [0], buildUp: [0], water: [0] };
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
   const t = Date.now(), touched = new Set((PLOT_ARGS[a] || []).map(k => args[k]).filter(i => Number.isInteger(i) && W.plots[i]));
@@ -197,7 +202,41 @@ function doAct(u, a, args) {
   if (a === 'dig' && Number.isInteger(args[0]) && args[0] >= 0 && args[0] < PITW * PITH) touchDug(args[0]); // и при отказе: вернуть клетку как есть
   if (typeof r === 'string') return { error: r, touched };
   u.last[a] = t; commit(u, v, touched);
+  if (a === 'water') guestLog(W.plots[args[0]].owner, u, 'water'); else if (a === 'like' && r.on) guestLog(args[0], u, 'like');
   return { ok: true, res: r && typeof r === 'object' ? r : null };
+}
+
+// ---------- гости: кто заходил к хозяину, полил или отметил двор ----------
+function guestLog(owner, u, k) {
+  const o = users.get(+String(owner).slice(1)); if (!/^u\d+$/.test(owner) || !o || o === u) return;
+  const L = o.data.glog ??= [], t = Date.now(), f = 'u' + u.id, w = L.find(x => x.f === f && x.k === k && (k === 'like' || t - x.t < 12 * 3600e3));
+  if (w) { if (k === 'like') return; w.n++; w.t = t; L.sort((a, b) => b.t - a.t); } else L.unshift({ f, k, n: 1, t });
+  L.length = Math.min(L.length, 30); userDirty.add(o.id);
+}
+
+// ---------- чат посёлка и жесты ----------
+const CHAT_KEEP = 80;
+function chat(u, b) {
+  const t = Date.now();
+  if (b.del != null || b.mute != null) { // порядок в чате — только админ
+    if (!u.admin) return { error: 'Только для админа' };
+    if (b.del != null) W.chat = W.chat.filter(m => m.id !== b.del);
+    else { const o = users.get(+b.mute); if (!o || o.admin) return { error: 'Нельзя' }; W.mute[o.id] = t + 3600e3; W.chat = W.chat.filter(m => m.u !== o.id); }
+    touch('cdel'); return { ok: true };
+  }
+  if (b.e != null) {
+    if (typeof b.e !== 'string' || !Object.hasOwn(EMOTES, b.e)) return { error: 'Нельзя' };
+    if (t - (u.emo?.t || 0) < 1000) return { error: 'Слишком быстро' };
+    u.emo = { k: b.e, t, n: (u.emo?.n || 0) + 1 }; return { ok: true };
+  }
+  const x = (typeof b.text === 'string' ? b.text : '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, CHAT_MAX); if (!x) return { error: 'Пустое сообщение' };
+  if (W.mute[u.id] > t) return { error: 'Админ отключил вам чат на час' };
+  u.said = (u.said || []).filter(s => t - s < 20e3);
+  if (t - (u.said.at(-1) || 0) < 800 || u.said.length >= 6) return { error: 'Слишком быстро' };
+  u.said.push(t); W.cid = (W.cid || 0) + 1;
+  const m = { id: W.cid, u: u.id, n: nameOf(u), x, t }; W.chat.push(m); cver.set(m.id, ++seq); worldDirty = true;
+  while (W.chat.length > CHAT_KEEP) cver.delete(W.chat.shift().id);
+  return { ok: true };
 }
 
 // ---------- почта: письмо, деньги или товар другому игроку по нику; 5 серебряных за письмо ----------
@@ -370,7 +409,7 @@ http.createServer(async (req, res) => {
   if (p === '/api/logout') { q.dropSession.run((req.headers.authorization || '').slice(7)); return send(res, 200, { ok: true }); }
   if (p === '/api/act') {
     const { touched, ...r } = doAct(u, String(b.a), b.args), out = { ...r, ...sync(u, b) };
-    if (r.error) { for (const i of touched || []) out.plots[i] = W.plots[i]; out.chop = W.chop; out.town = W.town; } // браузер успел показать своё — вернуть как было
+    if (r.error) { for (const i of touched || []) out.plots[i] = W.plots[i]; out.chop = W.chop; out.town = W.town; out.likes = W.likes; } // браузер успел показать своё — вернуть как было
     return send(res, r.error ? 400 : 200, out);
   }
   if (p === '/api/admin') {
@@ -380,6 +419,7 @@ http.createServer(async (req, res) => {
   }
   if (p === '/api/top') return send(res, 200, top(u));
   if (p === '/api/market') { const r = market(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
+  if (p === '/api/chat') { const r = chat(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/mail') { const r = mailSend(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && (Math.abs(b.z) < 300 || Math.abs(b.z - PZ) < 60)) { u.x = b.x; u.z = b.z; }

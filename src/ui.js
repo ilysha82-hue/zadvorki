@@ -1,11 +1,12 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
+import * as CHAT from './chat.js';
 import { ME, logout, top, sendMail, market } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES } from './layout.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
 import { PROJECTS, SITE_THANKS, DISHES, BUFFS, COOK_MAX, PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday, TOOLS, TOOL_TIER, TOOL_MORE, TOOL_SPEED, toolIcon } from './data.js';
-import { net, S, bus, act, bagCap, toolLv, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
+import { net, S, bus, act, bagCap, toolLv, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, isPlayer, waterable, watersLeft, likesOf, myId, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -210,7 +211,8 @@ function loadTop() {
 }
 function topPanel() {
   const d = topData?.[ttab];
-  let h = `<h2>🏆 ${t('Рейтинг')}</h2><div class="ptabs"><button data-a="ttab" data-v="lvl" class="${ttab === 'lvl' ? 'on' : ''}">⭐ ${t('Уровень')}</button><button data-a="ttab" data-v="rich" class="${ttab === 'rich' ? 'on' : ''}"><i class="mc g"></i> ${t('Богатство')}</button></div>`;
+  let h = `<h2>🏆 ${t('Рейтинг')}</h2><div class="ptabs"><button data-a="ttab" data-v="lvl" class="${ttab === 'lvl' ? 'on' : ''}">⭐ ${t('Уровень')}</button><button data-a="ttab" data-v="rich" class="${ttab === 'rich' ? 'on' : ''}"><i class="mc g"></i> ${t('Богатство')}</button><button data-a="ttab" data-v="yard" class="${ttab === 'yard' ? 'on' : ''}">❤️ ${t('Дворы')}</button></div>`;
+  if (ttab === 'yard') return h + `<div class="rks">${CHAT.yards().map((o, k) => `<div class="rk ${o.me ? 'me' : ''}"><b>${k < 3 ? ['🥇', '🥈', '🥉'][k] : k + 1}</b><span>${esc(o.name)}</span><em>❤️ ${o.n} ${o.me ? '' : `<button data-a="visit" data-v="${o.o}" class="mini">🏠</button>`}</em></div>`).join('')}</div>`;
   if (!d) return h + '<div class="rk">…</div>';
   h += `<div class="rks">${d.list.map((o, k) => `<div class="rk ${o.me ? 'me' : ''}"><b>${k < 3 ? ['🥇', '🥈', '🥉'][k] : k + 1}</b><span>${String(o.name).replace(/[<>&"]/g, '')}</span><em>${ttab === 'lvl' ? '⭐ ' + o.lvl : coin(o.coins)}</em></div>`).join('')}</div>`;
   if (d.place > d.list.length) h += `<div class="rk me"><b>${d.place}</b><span>${S.name || ME.login || ''}</span><em>${ttab === 'lvl' ? '⭐ ' + level().lvl : coin(S.coins)}</em></div>`;
@@ -305,7 +307,7 @@ const buffs = () => Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > n
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
+export function open(kind, pi, id, ex) { if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
 // пришло время нового заказа — попросить
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
@@ -402,6 +404,11 @@ function render() {
   }
   else if (kind === 'market') h += marketPanel();
   else if (kind === 'site') h += sitePanel(ex);
+  else if (kind === 'man') { // другой игрок
+    const m = A.man(ex); if (!m) return close(); const o = 'u' + m.id, has = S.plots.some(p => p.owner === o);
+    h += `<h2>🧑‍🌾 ${esc(m.name)}</h2><div class="stats"><div>⭐ ${t('Уровень')} <b>${m.lvl}</b></div><div>❤️ <b>${likesOf(o).length}</b></div></div>
+      <div class="guest"><button data-a="emo" data-v="wave">👋 ${t('Помахать')}</button>${has ? `<button data-a="visit" data-v="${o}">🏠 ${t('В гости')}</button>` : ''}<button data-a="mailto" data-v="${esc(m.name)}" class="ghost" title="${t('Написать письмо')}">✉️</button></div>`;
+  }
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
     const list = S.mail || [], un = list.filter(m => !m.r).length;
     h += `<h2>📮 ${t('Почта')}</h2><div class="ptabs"><button data-a="mtab" data-v="in" class="${mtab === 'in' ? 'on' : ''}">📥 ${t('Входящие')}${un ? ` (${un})` : ''}</button><button data-a="mtab" data-v="new" class="${mtab === 'new' ? 'on' : ''}">✉️ ${t('Написать')}</button></div>`;
@@ -433,8 +440,12 @@ function render() {
   }
   else if (kind === 'plot') {
     const n = neighbor(pi);
-    h += `<h2>${n?.town ? n.icon + ' ' + t(n.name) : t('Участок № {}', pi + 1)}</h2><div class="ab">${n?.town ? t('Участок № {}', pi + 1) + ' · ' + t('общественный: заходить могут все') : ownerName(pi)}${n ? ' · ' + t('помочь сегодня: {} из {}', helpsLeft(n.id), HELPS_PER_DAY) : ''}</div>`;
+    h += `<h2>${n?.town ? n.icon + ' ' + t(n.name) : t('Участок № {}', pi + 1)}</h2><div class="ab">${n?.town ? t('Участок № {}', pi + 1) + ' · ' + t('общественный: заходить могут все') : ownerName(pi)}${n && !n.player ? ' · ' + t('помочь сегодня: {} из {}', helpsLeft(n.id), HELPS_PER_DAY) : ''}</div>`;
     if (p.owner) h += `<div class="stats"><div>🌷 ${t('Уют')} <b>${uyut(pi)}</b></div><div>📈 ${t('Доход')} <b>+${Math.round(plotBonus(pi) * 100)}%</b></div><div>📦 ${t('Предметов')} <b>${p.items.length}</b></div></div>`;
+    if (p.owner && p.owner !== 'town') { // гости: отметка двору, полив, письмо
+      const L = likesOf(p.owner), mineL = L.includes(myId()), w = isMine(pi) ? 0 : Math.min(watersLeft(p.owner), p.items.filter(it => waterable(pi, it)).length);
+      h += `<div class="guest">${isMine(pi) ? `<span>❤️ ${L.length}</span>` : `<button data-a="like" data-v="${p.owner}" class="${mineL ? 'on' : 'ghost'}">${mineL ? '❤️' : '🤍'} ${L.length}</button><button data-a="wateryard" ${w > 0 ? '' : 'disabled'}>💧 ${t('Полить')}${w > 0 ? ' · ' + w : ''}</button>${isPlayer(p.owner) ? `<button data-a="mailto" data-v="${esc(n?.name)}" class="ghost" title="${t('Написать письмо')}">✉️</button>` : ''}`}</div>`;
+    }
     if (S.admin && (!p.owner || p.owner === 'town')) {
       const kind0 = p.pub?.kind || 'sale';
       h += `<div class="adm"><h3>🗺 ${t('Редактор карты')}</h3><div class="opts"><button data-a="pkind" data-v="sale" class="${kind0 === 'sale' ? 'on' : ''}">🪧 ${t('На продажу')}</button>${Object.entries(PUBLIC).map(([k, P]) => `<button data-a="pkind" data-v="${k}" class="${kind0 === k ? 'on' : ''}">${P.icon} ${t(P.name)}</button>`).join('')}</div>
@@ -498,7 +509,7 @@ function render() {
       if (pr >= 1) {
         const v = harvestValue(pi, it), help = !mine;
         h += `<div class="state okk">${t('Поспело: {}', what)}</div>`;
-        h += help ? `<button data-a="harvest" ${helpsLeft(S.plots[pi].owner) <= 0 ? 'disabled' : ''}>${t('Помочь соседу')} · +${coin(Math.round(v.coins * HELP_SHARE))}</button>`
+        h += help && isPlayer(S.plots[pi].owner) ? '' : help ? `<button data-a="harvest" ${helpsLeft(S.plots[pi].owner) <= 0 ? 'disabled' : ''}>${t('Помочь соседу')} · +${coin(Math.round(v.coins * HELP_SHARE))}</button>`
           : `<button data-a="harvest">${t('Собрать в дом')} · ${v.icon} ≈ ${coin(v.coins)}</button>`;
       } else if (pr >= 0) {
         h += `<div class="state">${t('{}: поспеет через {}', what, fmt(timeLeft(pi, it)))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
@@ -604,6 +615,11 @@ function onPanel(e) {
   if (a === 'stab') { stab = v; isel = null; return render(); }
   if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
   if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }
+  if (a === 'like') { const r = act.like(v); if (r && r.on) A.emote('love'); return err(r); }
+  if (a === 'wateryard') return A.waterAll(pi);
+  if (a === 'mailto') return open('mail', null, null, v);
+  if (a === 'visit') return CHAT.visit(v);
+  if (a === 'emo') return CHAT.emote(v);
   if (a === 'ttab') { ttab = v; return render(); }
 
   if (a === 'buyplot') { const r = act.buyPlot(pi); if (!r) { toast('🎉 Участок ваш! Поставьте дом через «Стройку»'); A.setBuild(true); } return err(r); }

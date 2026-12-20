@@ -279,6 +279,11 @@ export function levelOf(xp) {
 }
 export const plotPrice = owned => Math.round(700 * Math.pow(1.7, owned - 1) / 50) * 50;
 export const HELPS_PER_DAY = 3;
+// в гостях: полив ускоряет грядку соседа (доля всего срока роста), столько грядок в день у каждого
+export const WATER_PER_DAY = 10, WATER_CUT = .15;
+// жесты персонажа: сколько секунд длятся
+export const EMOTES = { wave: ['👋', 3], dance: ['💃', 6], clap: ['👏', 3], laugh: ['😂', 3], love: ['❤️', 3], bow: ['🙇', 2.5] };
+export const CHAT_MAX = 160;
 export const HELP_SHARE = .4;
 
 // Соседи: участок, ограда, дом и что у них растёт. Клетки: x 0–10, z 0–14 (14 — у калитки).
