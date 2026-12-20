@@ -2,7 +2,7 @@
 // задняя и боковые — в полный рост с окнами. Мебель — отдельные предметы на клетках 1×1 м (S.home),
 // их покупают, переставляют и продают. Комната стоит далеко за краем посёлка (RX, RZ).
 import * as THREE from 'three';
-import { Kit, matSolid } from './kit.js';
+import { Kit, matSolid0 as matSolid } from './kit.js';
 import { matWin, matGlass, matLamp, hearthFlames } from './models.js';
 import { FURN } from './data.js';
 

@@ -1,6 +1,6 @@
 // Подземелье: клетки породы с рудой, проходы, отметки на вырубку, пыль. Вид — как в «Хранителе Подземелья».
 import * as THREE from 'three';
-import { Kit, matSolid } from './kit.js';
+import { Kit, matSolid0 as matSolid } from './kit.js';
 import { hearthFlames, animFlames } from './models.js';
 import { createEarthTopTexture, createEarthSideTexture, createDirtFloorTexture, createOreAssets, ORE_VARIANTS } from './earth-art.js';
 import { PITW, PITH, PCELL, PX, PZ, LADDER, pitPos, pxz, pidx, isOpen, isEdge, diggable, sides, hash, ORE_MAP, ORES } from './pit.js';

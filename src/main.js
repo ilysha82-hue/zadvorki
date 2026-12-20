@@ -6,11 +6,13 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { uTime, matSolid, matWind, Kit } from './kit.js';
+import { fenceLights } from './newyear.js';
+import { WINTER, XT, townTree, initWinter, winterTick, pop } from './winter.js';
+import { uTime, snowy, matSolid0, matWind0, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
-import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN } from './data.js';
-import { animals, cropKey, petReady, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS } from './data.js';
+import { animals, cropKey, petReady, xReady, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -85,6 +87,16 @@ function resize() {
 }
 addEventListener('resize', resize);
 setQuality(qPick);
+initWinter({ scene, sun, hemi });
+// где стоит ёлка из дела героя: городская (id нет) или на участке
+function xtAt(j) { if (j.id == null) return XT; const it = item(j.pi, j.id); if (!it) return null; const c = itemPos(it); return toWorld(j.pi, c.x, c.z); }
+function openGift(j) { // подарок из-под ёлки: монеты, вещь и хлопушка
+  const w = xtAt(j), h = hero.root.position; if (!w) return; turn(hero.root, Math.atan2(w.x - h.x, w.z - h.z), 1);
+  const r = act.xgift(); if (typeof r === 'string') return UI.toast(r);
+  const x = (w.x + h.x) / 2, z = (w.z + h.z) / 2; pop(x, .8, z); UI.floater({ x, y: 2, z }, `🎁 +${money(r.coins)} <small>+10 ⭐</small>`, 'plant');
+  if (r.thing) { const d = WEAR[r.thing] || PETS[r.thing]; UI.toast(`🎁 ${d.icon} ${tr(d.name)}!`, 'big'); }
+  syncBubbles();
+}
 // неподвижный мир; строится заново, когда админ добавил или убрал участок
 let world = buildWorld(scene), forest = world.forest;
 function treesFromState() { for (const k in S.chop) forest.setChopped(+k, true); for (const k in S.gone) forest.setGone(+k, true); }
@@ -133,7 +145,7 @@ function ensureView(i) {
   if (views[i]) return views[i];
   const P = PLOTS[i];
   const g = new THREE.Group(); g.position.set(P.x, 0, P.z); g.rotation.y = P.f > 0 ? 0 : Math.PI; scene.add(g);
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(PW - .2, PD - .2), new THREE.MeshStandardMaterial({ color: LAWN.none, map: lawnTex, roughness: .95 }));
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(PW - .2, PD - .2), snowy(new THREE.MeshStandardMaterial({ color: LAWN.none, map: lawnTex, roughness: .95 }), .84, true, 'f'));
   lawn.rotation.x = -Math.PI / 2; lawn.position.y = .015; lawn.receiveShadow = true; g.add(lawn);
   const items = new THREE.Group(); g.add(items);
   const grid = gridLines(); grid.visible = build && editable(i); g.add(grid);
@@ -178,7 +190,10 @@ function syncPlot(i) {
   if (hasMail && !v.mail) { v.mail = M.mailbox(); v.mail.position.set(1.5, 0, PD / 2 + .42); tag(v.mail, { mail: i }); v.g.add(v.mail); }
   if (!hasMail && v.mail) { v.g.remove(v.mail); v.mail = null; }
   if (v.mail) v.mail.userData.flag.rotation.z = P.owner === 'me' && (S.mail || []).some(m => !m.r) ? 0 : -Math.PI / 2;
-  const seen = new Set(), house = houseTry[i] ? { ...P.house, ...houseTry[i] } : P.house;
+  const seen = new Set(); let house = houseTry[i] ? { ...P.house, ...houseTry[i] } : P.house;
+  if (WINTER && house && !hasMail && P.owner && P.owner !== 'town') house = { ...house, ext: { ...house.ext, garland: 1 } }; // жители украшают дома сами
+  const xl = house?.ext?.garland ? 'g' : WINTER && P.owner === 'town' ? 't' : '';
+  if ((v.xl || '') !== xl) { if (v.xo) v.g.remove(v.xo); v.xo = xl ? fenceLights(xl === 't') : null; if (v.xo) v.g.add(v.xo); v.xl = xl; }
   for (const it of P.items) {
     if (moving && moving.pi === i && moving.id === it.id) continue;
     seen.add(it.id);
@@ -284,6 +299,11 @@ function wineFlask(i, it, seen) {
   const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
   b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(c.x, (def(it).h || 2) + .3, c.z), s: 1.15, ph: it.id * .7 };
 }
+function giftBub(key, seen, pick, x, y, z, s) {
+  seen.add(key); let b = bubbles.get(key);
+  if (!b) { b = new THREE.Sprite(bubbleMat('🎁', '#d4322f')); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); }
+  b.userData = { pick, base: new THREE.Vector3(x, y, z), s, ph: x };
+}
 function syncBubbles() {
   const seen = new Set();
   S.plots.forEach((p, i) => {
@@ -292,6 +312,7 @@ function syncBubbles() {
     for (const it of p.items) {
       const d = def(it);
       if (d.wine && mine) { wineFlask(i, it, seen); continue; }
+      if (it.type === 'xtree' && mine && xReady() && !(moving && moving.pi === i && moving.id === it.id)) { const c = itemPos(it), w = toWorld(i, c.x, c.z); giftBub(i + ':' + it.id, seen, { pi: i, id: it.id }, w.x, d.h + .3, w.z, 1); continue; }
       if (!d.bed && !d.prod) continue;
       if (moving && moving.pi === i && moving.id === it.id) continue;
       const pr = progress(i, it); let icon = null, ring, small = false;
@@ -305,6 +326,7 @@ function syncBubbles() {
       b.userData = { pick: { pi: i, id: it.id }, base: (w => new THREE.Vector3(w.x, (d.h || 1.2) + .25, w.z))(toWorld(i, pos.x, pos.z)), s: small ? .75 : 1, ph: it.id * .7 };
     }
   });
+  if (townTree && xReady()) giftBub('xt', seen, { xt: 1 }, XT.x, 5.9, XT.z, 1.3);
   for (const [k, b] of bubbles) if (!seen.has(k)) { overlay.remove(b); bubbles.delete(k); }
 }
 function animBubbles(t) {
@@ -486,6 +508,7 @@ function navBuild(ignore) {
   for (const d of Object.values(S.decor || {})) obstacle(d.type, d.r, d.x, d.z, out);
   out.rects.push([PITDOOR.x - 4.6, PITDOOR.z - 5, PITDOOR.x + 4.6, PITDOOR.z + .8], [PITDOOR.x + 1.4, PITDOOR.z + 1.6, PITDOOR.x + 2.5, PITDOOR.z + 3]); // скала у входа в шахту, вагонетка
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
+  if (townTree) out.circles.push([XT.x, XT.z, 1.15]);
   NAV.build(out);
 }
 // путь героя: к точке или к предмету (встать вплотную) или к дереву
@@ -725,6 +748,10 @@ function itemGoal(pi, it) {
   return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
 }
 function beginJob(j) {
+  if (j.kind === 'xgift') {
+    const w = xtAt(j); if (!w) return; const D = (x, z) => Math.hypot(x - w.x, z - w.z), pl = plotAt(w.x, w.z), path = heroPath((x, z) => D(x, z) <= 2.3 && D(x, z) > 1.3 && plotAt(x, z) === pl, w); // не через забор
+    if (!path) return UI.toast('Не подойти — путь загорожен', 'bad'); H.job = j; H.path = path; return;
+  }
   if (j.kind === 'pit') { const path = heroPath({ ...PITFRONT }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.tree != null) {
     const t = forest.trees[j.tree]; if (!t || t.chopped) return;
@@ -789,6 +816,7 @@ function heroTick(dt, t) {
   if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
   if (H.job?.kind === 'fish') return cast(H.job);
+  if (H.job?.kind === 'xgift') { const j = H.job; H.job = null; return openGift(j); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'dig') {
     if (!diggable(S.dug, H.job.cell)) { H.job = null; return; }
@@ -1170,7 +1198,7 @@ function pickAt() {
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o);
-  list.push(world.pit);
+  list.push(world.pit); if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1182,8 +1210,8 @@ function pickAt() {
   return null;
 }
 // подсветка под курсором
-const hlSolid = matSolid.clone(); hlSolid.emissive.set('#5a4210'); hlSolid.emissiveIntensity = .35;
-const hlWind = matWind.clone(); hlWind.onBeforeCompile = matWind.onBeforeCompile; hlWind.emissive.set('#5a4210'); hlWind.emissiveIntensity = .35;
+const hl = m => { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; c.emissive.set('#5a4210'); c.emissiveIntensity = .35; return c; };
+const HL = new Map([matSolid, matWind, matSolid0, matWind0].map(m => [m, hl(m)]));
 let hoverPick = null, hoverObj = null;
 function setHover(p) {
   hoverPick = p;
@@ -1191,7 +1219,7 @@ function setHover(p) {
   if (o === hoverObj) return;
   if (hoverObj) hoverObj.traverse(m => { if (m.isMesh && m.userData.m0) { m.material = m.userData.m0; delete m.userData.m0; } });
   hoverObj = o;
-  if (o) o.traverse(m => { if (m.isMesh && (m.material === matSolid || m.material === matWind)) { m.userData.m0 = m.material; m.material = m.material === matSolid ? hlSolid : hlWind; } });
+  if (o) o.traverse(m => { if (m.isMesh && HL.has(m.material)) { m.userData.m0 = m.material; m.material = HL.get(m.material); } });
   renderer.domElement.style.cursor = p ? (p.tree != null && !editing() ? 'crosshair' : 'pointer') : '';
 }
 function onClick(e) {
@@ -1219,6 +1247,7 @@ function onClick(e) {
   if (F?.phase === 'pull' && g && waterAt(g.x, g.z)) return;
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.pet) return petClick();
+  if (p && p.xt) { UI.close(); walkTo([]); queueJob({ kind: 'xgift', pi: -6 }); return; }
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
@@ -1257,6 +1286,7 @@ function onClick(e) {
       if (S.lastCrop && e.shiftKey) return plantJob(p.pi, p.id, S.lastCrop);
       return UI.open('seed', p.pi, p.id);
     }
+    if (it.type === 'xtree' && WINTER && xReady()) { UI.close(); queueJob({ kind: 'xgift', pi: p.pi, id: p.id }); return; }
     if (it.type === 'store') return UI.open('shop', p.pi, p.id); // магазин: покупка и продажа
     return UI.open('item', p.pi, p.id);
   }
@@ -1446,7 +1476,7 @@ function frame() {
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
+  winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });

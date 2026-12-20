@@ -1,6 +1,7 @@
 // Иконки для меню: маленькие снимки настоящих 3D-моделей (как в «Зелёном Городе»), один раз на предмет.
 import * as THREE from 'three';
 import * as M from './models.js';
+import { uSnow } from './kit.js';
 import { furnModel } from './interior.js';
 import { ITEMS, CROPS, cropBed, START_HOUSE } from './data.js';
 
@@ -22,7 +23,7 @@ function shoot(obj) {
   box.setFromObject(obj); box.getBoundingSphere(sph);
   const dist = sph.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) * .92;
   cam.position.copy(sph.center).addScaledVector(DIR, dist); cam.lookAt(sph.center); cam.near = dist / 20; cam.far = dist * 4; cam.updateProjectionMatrix();
-  R.render(scene, cam);
+  const sn = uSnow.value; uSnow.value = 0; R.render(scene, cam); uSnow.value = sn; // на иконках снега нет
   scene.remove(obj);
   return R.domElement.toDataURL('image/png');
 }

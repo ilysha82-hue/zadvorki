@@ -1,9 +1,9 @@
 // Неподвижный мир: земля, улицы, тротуары, дальние кварталы, деревья вдоль дорог.
 import * as THREE from 'three';
-import { Kit, matSolid, matWind, srand, rnd, waterize } from './kit.js';
+import { Kit, matSolid, matWind, srand, rnd, waterize, snowy } from './kit.js';
 import * as M from './models.js';
 import { treeKit } from './models.js';
-import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS } from './data.js';
+import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, holiday } from './data.js';
 import { choppable, TREES, SIDE_TREES } from './state.js';
 import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, PITDOOR } from './layout.js';
 
@@ -34,7 +34,7 @@ export function buildWorld(scene0) {
     || SIDE_PATHS.some(f => Math.abs(x - f.x) < 1.3 + r && z > f.z0 - r && z < f.z1 + r)
     || pitHit(x, z, r) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }));
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), snowy(new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }), color === '#86b850' ? 1 : color === '#6a6d72' ? .2 : .55, true, 'f'));
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
   };
   const grass = tex(noise(55, 5000), [70, 70]);
@@ -116,6 +116,7 @@ export function buildWorld(scene0) {
   const far = (x, z, ry) => {
     const h = { roof: rnd() > .5 ? 'gable' : 'hip', roofColor: ROOF_COLORS[Math.floor(rnd() * ROOF_COLORS.length)], wall: WALL_COLORS[Math.floor(rnd() * WALL_COLORS.length)], door: DOOR_COLORS[Math.floor(rnd() * 6)], shutters: SHUTTER_COLORS[Math.floor(rnd() * 6)], level: rnd() > .7 ? 2 : 1 };
     if (blocked(x, z, 4)) return;
+    if (holiday() && Math.round(x) % 3) h.ext = { garland: 1 };
     const o = M.house(h); o.position.set(x, 0, z); o.rotation.y = ry; o.scale.setScalar(1.2); block.add(o);
   };
   const yard = new Kit(.04), leaves = new Kit(.06);
@@ -219,6 +220,6 @@ export function buildWorld(scene0) {
     m4.compose(v.set(x, 0, z), q.setFromEuler(e.set((Math.random() - .5) * .4, Math.random() * 3, (Math.random() - .5) * .4)), sc.set(s, s, s));
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
-  im.receiveShadow = true; scene.add(im);
+  im.receiveShadow = true; im.visible = !holiday(); scene.add(im);
   return { forest, root: scene, water, pit };
 }

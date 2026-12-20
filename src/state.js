@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
+import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -20,7 +20,7 @@ export const logsFor = (i, hit) => 1 + (((Math.imul(i + 1, 2246822519) ^ Math.im
 export const choppable = i => Number.isInteger(i) && ((i >= 0 && i < TREES) || (i >= TOWN_OAKS[0] && i < TOWN_OAKS[1]) || (i >= SIDE_TREES[0] && i < SIDE_TREES[1]));
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const int = (...a) => a.every(Number.isInteger);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => new Date(now() + 3 * 3600e3).toISOString().slice(0, 10);
 
 export const emptyPlot = () => ({ owner: null, fence: 'picket', house: null, items: [] });
 // расставить предметы списка на участок (стартовые раскладки)
@@ -287,6 +287,10 @@ function makeOrder(busy) {
 }
 export const orderOk = o => !!o && o.need.every(([k, n]) => haveGoods(k) >= n);
 export const orderGift = () => 100 + level().lvl * 20;
+// ---------- подарок под ёлкой: раз в день, пока идут праздники ----------
+const season = () => { const d = new Date(now() + 3 * 3600e3); return d.getUTCFullYear() + (d.getUTCMonth() === 0 ? 0 : 1); };
+export const xDays = () => S.xg?.y === season() ? S.xg.n : 0;
+export const xReady = () => holiday(now()) && !(S.xg?.y === season() && S.xg.d === today());
 // ---------- питомец ----------
 export const petReady = () => !!S.pet?.k && now() >= S.pet.t + PET_TIME;
 // что принёс: зависит от числа прошлых находок, поэтому браузер и сервер получают одно и то же
@@ -376,12 +380,22 @@ export const act = {
     if (!int(j) || !S.ord?.list[j]) return 'Нельзя';
     S.ord.list[j] = null; S.ord.at[j] = now() + ORDER_SKIP; return done();
   },
+  xgift() {
+    if (!holiday(now())) return 'Праздники уже закончились';
+    if (!xReady()) return 'Новый подарок — завтра';
+    const n = xDays() + 1, md = today().slice(5), coins = md === '12-31' || md === '01-01' ? 1000 : 100 + Math.min(n, 14) * 25, k = XGIFTS[n]; let thing = null;
+    S.xg = { y: season(), d: today(), n };
+    if (own(WEAR, k) && !S.owned.includes(k)) { S.owned.push(k); thing = k; }
+    if (own(PETS, k) && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); thing = k; }
+    gain(coins, 10); done(); return { coins, thing, n };
+  },
   // питомец: купить или позвать другого (k = null — никого), забрать находку в рюкзак
   petPick(k) {
     if (k === null) { if (S.pet) S.pet.k = null; return done(); }
     if (!own(PETS, k)) return 'Нельзя';
     const d = PETS[k], P = S.pet || { k: null, own: [], t: now() };
     if (!P.own.includes(k)) {
+      if (d.gift) return 'Это подарок из-под ёлки';
       if (level().lvl < d.lvl) return t('🔒 {} ур.', d.lvl);
       if (S.coins < d.price) return 'Не хватает монет';
       S.coins -= d.price; P.own.push(k);
@@ -554,6 +568,7 @@ export const act = {
     if (!own(WEAR, id)) return 'Нет такой вещи';
     const w = WEAR[id];
     if (!S.owned.includes(id)) {
+      if (w.gift) return 'Это подарок из-под ёлки';
       if (level().lvl < w.lvl) return t('Откроется на {} уровне', w.lvl);
       if (S.coins < w.price) return 'Не хватает монет';
       S.coins -= w.price; S.owned.push(id);
@@ -577,6 +592,7 @@ export const act = {
     if (!own(ITEMS, type) || !int(i, x, z, r) || r < 0 || r > 3) return 'Нельзя';
     const d = ITEMS[type], p = S.plots[i], town = isTown(i), price = town ? 0 : d.price;
     if (!editable(i)) return 'Это не ваш участок';
+    if (d.cat === 'newyear' && !holiday(now())) return 'Нельзя';
     if (d.pub && !town) return 'Только для общественных участков';
     if (!town && level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
     if (d.unique && p.items.some(it => it.type === type)) return t('{} на участке уже есть', t(d.name));
@@ -684,6 +700,7 @@ export const act = {
     if (!editable(i)) return 'Это не ваш участок';
     const E = HOUSE_EXT[k], cost = isTown(i) ? 0 : E.price;
     if (h.ext?.[k]) return 'Уже построено';
+    if (E.xmas && !holiday(now())) return 'Нельзя';
     if (E.need && (h.level || 1) < E.need) return 'Нужен двухэтажный дом';
     if (E.flat && h.roof !== 'flat') return 'Нужна прямая крыша';
     if (S.coins < cost) return 'Не хватает монет';

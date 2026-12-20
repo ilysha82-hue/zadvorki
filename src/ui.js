@@ -3,7 +3,7 @@ import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import { ME, logout, top, sendMail } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR } from './layout.js';
-import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT } from './data.js';
+import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday } from './data.js';
 import { net, S, bus, act, bagCap, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
@@ -178,7 +178,7 @@ function renderCatalog() {
     return;
   }
   const L = level().lvl, picked = A.placing();
-  setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k)).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+  setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k) && (k !== 'newyear' || holiday())).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
   setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house' && (!d.pub || S.admin)).map(([k, d]) => {
     const lock = L < d.lvl, poor = S.coins < d.price;
     return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}" title="${t(d.desc)}">
@@ -388,6 +388,7 @@ function render() {
       h += '<div class="list">';
       if (nx) h += `<div class="line hup ${up === 'level' ? 'worn' : ''} ${lock ? 'lock' : ''}"><span class="li">🏠</span><div><b>${t(nx.name)}</b><div class="ab">📈 +${Math.round(nx.bonus * 100)}%${L === 2 ? ` · 🪜 ${t('второй этаж')}` : ''}</div></div><button data-a="hup" data-v="level" ${lock ? 'disabled' : ''}>${lock ? t('🔒 {} ур.', nx.lvl) : town ? t('Показать') : coin(nx.price)}</button></div>`;
       for (const [k, E] of Object.entries(HOUSE_EXT)) {
+        if (E.xmas && !real.ext?.[k] && !holiday()) continue;
         const has = real.ext?.[k], no = E.need && L < E.need ? t('Двухэтажный дом') : E.flat && real.roof !== 'flat' ? t('Прямая крыша') : '';
         h += `<div class="line hup ${up === k ? 'worn' : ''} ${no ? 'lock' : ''}"><span class="li">${E.icon}</span><div><b>${t(E.name)}</b><div class="ab">${E.uyut ? `🌸 +${E.uyut}` : t(E.text)}</div></div>${no ? `<span class="ab">🔒 ${no}</span>` : has ? '<span class="ab">✔</span>' : `<button data-a="hup" data-v="${k}">${town ? t('Показать') : coin(E.price)}</button>`}</div>`;
       }
@@ -558,12 +559,13 @@ const OUT = 'rgba(70,45,30,.45)';
 const part = (d, c, w = 2.2) => `<path d="${d}" fill="${c}" stroke="${OUT}" stroke-width="${w}"/><path d="${d}" fill="url(#shade)"/>`;
 const limb = (d, c, w) => `<path d="${d}" stroke="${OUT}" stroke-width="${w + 4}" stroke-linecap="round" fill="none"/><path d="${d}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" fill="none"/>`;
 function figure() {
-  const L = wearLook(S.wear), sk = L.skin, sh = L.shirt, pn = L.pants, bt = L.boots, hn = L.gloves || sk, dress = L.shirtK === 'dress', shorts = L.pantsK === 'shorts' || dress;
+  const L = wearLook(S.wear), sk = L.skin, sh = L.shirt, pn = L.pants, bt = L.boots, hn = L.gloves || sk, coat = L.shirtK === 'coat', dress = L.shirtK === 'dress', shorts = L.pantsK === 'shorts' || dress;
   const hat = {
     cap: part('M44 54q0-38 36-38t36 38z', L.headC) + part('M84 50h42q4 9-8 11H84z', L.headC) + '<circle cx="80" cy="17" r="4" fill="#fff8"/>',
     panama: part('M80 54m-46 0a46 10 0 1 0 92 0a46 10 0 1 0-92 0', L.headC) + part('M50 52q2-34 30-34t30 34z', L.headC),
     straw: part('M80 54m-56 0a56 11 0 1 0 112 0a56 11 0 1 0-112 0', L.headC) + part('M54 50l4-32h44l4 32z', L.headC) + '<path d="M55 42h50v7H55z" fill="#c0453a"/>' + '<path d="M60 26h40M58 34h44" stroke="#0002" stroke-width="2"/>',
     kerchief: part('M42 68q-2-50 38-50t38 50q-8-16-38-18t-38 18z', L.headC) + part('M70 92l10 16 10-16z', L.headC) + '<circle cx="66" cy="34" r="3" fill="#fff9"/><circle cx="92" cy="30" r="3" fill="#fff9"/><circle cx="80" cy="44" r="3" fill="#fff9"/>',
+    santa: part('M44 54q2-40 40-42q28 2 42 30l-12 6q-6-8-10-8l12 14z', L.headC) + part('M40 46h80q6 0 6 8t-6 8H40q-6 0-6-8t6-8z', '#f7f3ea') + `<circle cx="122" cy="50" r="9" fill="#f7f3ea" stroke="${OUT}" stroke-width="2"/>`,
     ushanka: part('M36 62h20v34q-10 4-20-2z', '#8a6a50') + part('M104 62h20v32q-10 6-20 2z', '#8a6a50') + part('M42 54q0-40 38-40t38 40z', L.headC) + part('M38 46h84v16q-42 6-84 0z', '#8a6a50'),
   }[L.head] || part('M44 62q-4-46 36-46t36 46q-4-18-18-20q-6 8-18 7q-12-2-18-8q-14 4-18 21z', L.hair) + part('M44 62q-2 14 4 24l4-24z', L.hair, 1.5) + part('M116 62q2 14-4 24l-4-24z', L.hair, 1.5);
   const back = {
@@ -573,6 +575,7 @@ function figure() {
   }[L.back] || '';
   const neck = {
     scarf: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 30h-12z', L.neckC) + '<path d="M90 128h11" stroke="#0003" stroke-width="2"/>',
+    candy: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 34h-12z', L.neckC) + '<path d="M66 102l-1 10M78 105v11M91 104l2 10M90 116h11M91 126h11M91 136h11" stroke="#fbf6ea" stroke-width="5"/>',
     beads: `<path d="M62 102q18 24 36 0" fill="none" stroke="${L.neckC}" stroke-width="6" stroke-linecap="round" stroke-dasharray=".1 8"/>`,
   }[L.neck] || '';
   const belt = {
@@ -587,8 +590,8 @@ function figure() {
   const boots = L.bootsK === 'tall'
     ? part('M54 190h24v32q0 6-6 6H50q-6 0-5-6q1-6 9-8z', bt) + part('M82 190h24v24q8 2 9 8q1 6-5 6H88q-6 0-6-6z', bt)
     : part('M54 210h24v12q0 6-6 6H50q-7 0-6-6q1-8 10-12z', bt) + part('M82 210h24q9 4 10 12q1 6-6 6H88q-6 0-6-6z', bt);
-  const torso = dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
-  const pattern = L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
+  const torso = coat ? part('M56 102q24-8 48 0q10 4 10 16l8 70q-42 10-84 0l8-70q0-12 10-16z', sh) : dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
+  const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
   const sleeve = dress ? sk : sh;
   return `<svg viewBox="0 0 160 240" aria-hidden="true">
     <defs><linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#3a2010" stop-opacity=".2"/></linearGradient>
@@ -618,9 +621,9 @@ function wslotCell(s) {
 let ptab = 'look'; // вкладка окна персонажа
 function petPanel(L) {
   return '<div class="list">' + Object.entries(PETS).map(([k, d]) => {
-    const own = S.pet?.own.includes(k), on = S.pet?.k === k, lock = !own && L < d.lvl;
+    const own = S.pet?.own.includes(k), on = S.pet?.k === k, lock = !own && (d.gift || L < d.lvl); if (d.gift && !own && !holiday()) return '';
     return `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}">${img(petIcon(k), d.icon, 'li')}<div><b>${t(d.name)}</b><div class="finds">${d.finds.map(f => f === 'coins' ? '<i class="mc s"></i>' : goodsInfo(f).icon).join(' ')}</div></div>
-      ${on ? `<button data-a="pet" data-v="" class="ghost">${t('Отпустить')}</button>` : lock ? `<span class="ab">${t('🔒 {} ур.', d.lvl)}</span>` : own ? `<button data-a="pet" data-v="${k}">${t('Позвать')}</button>` : `<button data-a="pet" data-v="${k}" ${S.coins < d.price ? 'disabled' : ''}>${coin(d.price)}</button>`}</div>`;
+      ${on ? `<button data-a="pet" data-v="" class="ghost">${t('Отпустить')}</button>` : lock ? `<span class="ab">${d.gift ? '🎄🎁' : t('🔒 {} ур.', d.lvl)}</span>` : own ? `<button data-a="pet" data-v="${k}">${t('Позвать')}</button>` : `<button data-a="pet" data-v="${k}" ${S.coins < d.price ? 'disabled' : ''}>${coin(d.price)}</button>`}</div>`;
   }).join('') + '</div>';
 }
 function heroPanel() {
@@ -633,9 +636,9 @@ function heroPanel() {
     <h3>${t(SLOTS[wslot])}</h3><div class="list">`;
   if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>${t('Снять')}</b></div><button data-a="unwear" data-v="${wslot}">${t('Снять')}</button></div>`;
   for (const [k, w] of Object.entries(WEAR).filter(([, w]) => w.slot === wslot)) {
-    const own = S.owned.includes(k), on = cur === k, lock = !own && L < w.lvl;
+    const own = S.owned.includes(k), on = cur === k, lock = !own && (w.gift || L < w.lvl); if (w.gift && !own && !holiday()) continue;
     h += `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}"><span class="li">${w.icon}</span><div><b>${t(w.name)}</b><div class="ab"><span class="dot" style="background:${w.c}"></span></div></div>
-      ${on ? `<span class="ab okk">${t('надето')}</span>` : lock ? `<span class="ab">${t('🔒 {} ур.', w.lvl)}</span>` : own ? `<button data-a="wear" data-v="${k}">${t('Надеть')}</button>` : `<button data-a="wear" data-v="${k}" ${S.coins < w.price ? 'disabled' : ''}>${coin(w.price)}</button>`}</div>`;
+      ${on ? `<span class="ab okk">${t('надето')}</span>` : lock ? `<span class="ab">${w.gift ? '🎄🎁' : t('🔒 {} ур.', w.lvl)}</span>` : own ? `<button data-a="wear" data-v="${k}">${t('Надеть')}</button>` : `<button data-a="wear" data-v="${k}" ${S.coins < w.price ? 'disabled' : ''}>${coin(w.price)}</button>`}</div>`;
   }
   return h + '</div>';
 }

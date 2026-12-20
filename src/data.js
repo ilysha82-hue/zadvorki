@@ -42,6 +42,7 @@ export const PETS = {
   dog:     { name: 'Пёс',   icon: '🐕', price: 800,  lvl: 3, finds: ['logs'] },
   raccoon: { name: 'Енот',  icon: '🦝', price: 2000, lvl: 5, finds: ['stone', 'copperore', 'ironore', 'emerald'] },
   fox:     { name: 'Лиса',  icon: '🦊', price: 4000, lvl: 8, finds: ['coins'] },
+  deer:    { name: 'Оленёнок', icon: '🦌', price: 0, lvl: 1, gift: true, finds: ['coins'] },
 };
 export const PET_TIME = 10 * 60e3;
 export const BED_KINDS = { soil: 'Огородные', trellis: 'Вьющиеся', wet: 'Водные' };
@@ -49,11 +50,15 @@ export const cropBed = c => c.bed || 'soil';
 
 export const CATS = [
   ['build', 'Постройки', '🏠'], ['garden', 'Огород', '🥕'],
-  ['animals', 'Хозяйство', '🐔'], ['decor', 'Уют', '🪑'], ['paths', 'Дорожки', '🧱'],
+  ['newyear', 'Новый год', '🎄'], ['animals', 'Хозяйство', '🐔'], ['decor', 'Уют', '🪑'], ['paths', 'Дорожки', '🧱'],
   // режим «Сад» (своя кнопка внизу): всё, что сажается не на грядки
   ['orchard', 'Плодовые', '🍎'], ['trees', 'Деревья', '🌲'], ['shrubs', 'Кусты и цветы', '🌷'],
 ];
 // редактор карты: что можно ставить на улице и какие бывают общественные участки
+// новогодние праздники: 15 декабря — 14 января по Москве
+export const holiday = (ms = Date.now()) => { const d = new Date(ms + 3 * 3600e3), m = d.getUTCMonth() + 1, x = d.getUTCDate(); return (m === 12 && x >= 15) || (m === 1 && x <= 14); };
+// подарок под ёлкой раз в день: монеты растут с каждым днём, в эти дни — ещё и вещь (или питомец)
+export const XGIFTS = { 1: 'santahat', 3: 'candyscarf', 5: 'frostmitts', 7: 'frostcoat', 10: 'deer' };
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
 // умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте; кузнецу расти не на чем, пока нет кузницы
@@ -133,7 +138,7 @@ export const PUBLIC = {
 };
 // товары магазина: buy — цена за штуку в серебре
 export const SHOP = { matches: { buy: 15 } };
-export const MODE_CATS = { build: ['build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
+export const MODE_CATS = { build: ['newyear', 'build', 'garden', 'animals', 'decor', 'paths'], sad: ['orchard', 'trees', 'shrubs'] };
 
 // w×d — клетки; prod — что даёт и как часто; uyut — уют (прибавка к доходу участка, %)
 export const ITEMS = {
@@ -160,6 +165,14 @@ export const ITEMS = {
   sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 2, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
   winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 2, d: 2, icon: '🍷', unique: true, wine: true, h: 2.3, desc: 'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
+
+  xtree:      { name: 'Новогодняя ёлка', cat: 'newyear', price: 250, lvl: 1, w: 2, d: 2, icon: '🎄', uyut: 10, h: 3.9, desc: 'Уют +10.' },
+  snowman:    { name: 'Снеговик', cat: 'newyear', price: 60, lvl: 1, w: 1, d: 1, icon: '⛄', uyut: 4, h: 1.6, desc: 'Уют +4.' },
+  giftpile:   { name: 'Гора подарков', cat: 'newyear', price: 90, lvl: 1, w: 1, d: 1, icon: '🎁', uyut: 4, h: .9, desc: 'Уют +4.' },
+  candycane:  { name: 'Карамельная трость', cat: 'newyear', price: 40, lvl: 1, w: 1, d: 1, icon: '🍭', uyut: 3, h: 1.4, repeat: true, desc: 'Уют +3.' },
+  glowdeer:   { name: 'Светящийся олень', cat: 'newyear', price: 220, lvl: 2, w: 1, d: 2, icon: '🦌', uyut: 8, h: 1.9, desc: 'Уют +8.' },
+  sleigh:     { name: 'Сани с подарками', cat: 'newyear', price: 350, lvl: 3, w: 2, d: 3, icon: '🛷', uyut: 12, h: 1.6, desc: 'Уют +12.' },
+  icecastle:  { name: 'Ледяной замок', cat: 'newyear', price: 900, lvl: 5, w: 3, d: 3, icon: '🏰', uyut: 18, h: 2.6, desc: 'Уют +18.' },
 
   flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
   bush:       { name: 'Куст', cat: 'shrubs', price: 20, lvl: 1, w: 1, d: 1, icon: '🌿', uyut: 1, repeat: true, desc: 'Уют +1.' },
@@ -213,6 +226,7 @@ export const HOUSE_LEVELS = [
 ];
 // пристройки к дому: need — с какого уровня дома, flat — только на прямой крыше; uyut — уют участка
 export const HOUSE_EXT = {
+  garland:  { name: 'Гирлянды', icon: '✨', price: 400, uyut: 6, xmas: true },
   balcony:  { name: 'Балкон', icon: '🌇', price: 900, need: 3, uyut: 8 },
   balcony2: { name: 'Боковой балкон', icon: '🪴', price: 700, need: 3, uyut: 6 },
   terrace:  { name: 'Терраса на крыше', icon: '⛱️', price: 1400, flat: true, uyut: 12 },
@@ -316,6 +330,12 @@ export const WEAR = {
   apron:    { slot: 'belt', name: 'Фартук', icon: '🥻', c: '#f0e3c4', kind: 'apron', price: 140, lvl: 3 },
   toolbelt: { slot: 'belt', name: 'Пояс с инструментом', icon: '🧰', c: '#8a5a2e', kind: 'tools', price: 230, lvl: 5 },
 };
+Object.assign(WEAR, { // только из подарков под ёлкой
+  santahat:   { slot: 'head', name: 'Новогодний колпак', icon: '🎅', c: '#d4322f', kind: 'santa', gift: true },
+  candyscarf: { slot: 'neck', name: 'Полосатый шарф', icon: '🧣', c: '#d4322f', kind: 'candy', gift: true },
+  frostmitts: { slot: 'hands', name: 'Варежки со снежинкой', icon: '🧤', c: '#4d8ac9', gift: true },
+  frostcoat:  { slot: 'body', name: 'Новогодняя шубка', icon: '🧥', c: '#c62f36', kind: 'coat', gift: true },
+});
 export const START_WEAR = { body: 'tee', legs: 'jeans', feet: 'shoes' };
 export const MUST_WEAR = new Set(['body', 'legs', 'feet']); // эти ячейки пустыми не бывают
 // внешний вид для модели человека из надетого

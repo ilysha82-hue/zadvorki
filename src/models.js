@@ -1,7 +1,8 @@
 // Процедурные модели: дома, грядки, сад, хозяйство, уют, ограды, люди, машины.
 // Каждая модель — склеенные куски Kit (один меш на материал), геометрия кэшируется по ключу.
 import * as THREE from 'three';
-import { Kit, matSolid, matWind, srand, rnd, waterize } from './kit.js';
+import { houseLights, xmodel } from './newyear.js';
+import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
 
@@ -16,11 +17,13 @@ const NOSHADOW = new Set([matGlass, matWater, matFire, matSteam]);
 const sh = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
 const cache = new Map();
+// на ком и на чём снег не лежит: люди, звери, посевы, дорожки
+const NOSNOW = /^(bed|gh|tr|wb|crop|pb|pl|pa|car|bunny|chick|duck|pet|path)\||^sheep$/;
 function make(key, fn) {
   let parts = cache.get(key);
   if (!parts) {
     srand(hash(key));
-    parts = fn().filter(([k]) => k.parts.length).map(([k, m]) => [k.geo(), m]);
+    parts = fn().filter(([k]) => k.parts.length).map(([k, m]) => [k.geo(), NOSNOW.test(key) ? m === matSolid ? matSolid0 : m === matWind ? matWind0 : m : m]);
     cache.set(key, parts);
   }
   const g = new THREE.Group();
@@ -152,9 +155,11 @@ function houseInto(k, gl, h) {
   for (const s of [-1, 1]) { k.blob(.28, '#4f8f37', s * (W / 2 - .05), .26, fz + .42); k.blob(.2, '#5c9e3f', s * (W / 2 + .3), .2, fz + .25); }
 }
 export function house(h) {
-  return make('house|' + [h.roof, h.roofColor, h.wall, h.door, h.shutters, h.level, Object.keys(h.ext || {}).sort().join('+')].join(), () => {
+  const g = make('house|' + [h.roof, h.roofColor, h.wall, h.door, h.shutters, h.level, Object.keys(h.ext || {}).sort().join('+')].join(), () => {
     const [k, , gl] = kits(); houseInto(k, gl, h); return [[k, matSolid], [gl, matWin]];
   });
+  if (h.ext?.garland) g.add(houseLights(h));
+  return g;
 }
 
 // ---------- огород ----------
@@ -418,26 +423,28 @@ export function winery(ripe) {
   });
 }
 // питомец: [тело, светлое, тёмное, масштаб]; ноги и хвост — отдельно, чтобы бегал и вилял
-const PET = { cat: ['#8f8a86', '#f4f0e8', '#5d5956', .8], dog: ['#c98a4a', '#f6ead2', '#7a4a26', 1], raccoon: ['#8d9094', '#e9e9e6', '#33353a', .88], fox: ['#e2702c', '#fbf3e6', '#3a2a24', .95] };
+const PET = { cat: ['#8f8a86', '#f4f0e8', '#5d5956', .8], dog: ['#c98a4a', '#f6ead2', '#7a4a26', 1], raccoon: ['#8d9094', '#e9e9e6', '#33353a', .88], fox: ['#e2702c', '#fbf3e6', '#3a2a24', .95], deer: ['#b5793f', '#f6ead2', '#5a3a22', 1.12] };
 export function pet(kind) {
   const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
   const body = P('body', k => {
     k.ball(.15, c, 0, .31, -.02, .95, .95, 1.65, 10); k.ball(.1, lt, 0, .27, .13, .95, 1, 1.1, 8);
     k.ball(.135, c, 0, .47, .27, 1.08, .95, 1, 10);
-    k.ball(.068, kind === 'raccoon' || kind === 'fox' || kind === 'dog' ? lt : c, 0, .43, .39, 1, .8, kind === 'fox' ? 1.7 : 1.3, 8); k.ball(.024, '#241c1a', 0, .445, kind === 'fox' ? .5 : .47, 1.2, .9, 1, 6);
+    k.ball(.068, kind === 'raccoon' || kind === 'fox' || kind === 'dog' ? lt : c, 0, .43, .39, 1, .8, kind === 'fox' ? 1.7 : 1.3, 8); k.ball(kind === 'deer' ? .036 : .024, kind === 'deer' ? '#e2322a' : '#241c1a', 0, .445, kind === 'fox' ? .5 : .47, 1.2, .9, 1, 6);
     for (const x of [-1, 1]) {
       if (kind === 'raccoon') k.ball(.045, dk, x * .06, .485, .365, 1.2, .85, .8, 7);
       k.ball(.021, '#161616', x * .058, .495, .39, 1, 1.1, .7, 6); k.ball(.007, '#ffffff', x * .054, .503, .404, 1, 1, 1, 4);
-      if (kind === 'dog') k.box(.07, .15, .035, dk, x * .135, .5, .25, 0, 0, x * .25, .02);
+      if (kind === 'deer') { k.ball(.05, c, x * .15, .54, .23, 1.5, .6, .7, 7); k.beam([x * .05, .58, .24], [x * .1, .76, .2], .022, dk); k.beam([x * .085, .69, .215], [x * .15, .74, .25], .018, dk); }
+      else if (kind === 'dog') k.box(.07, .15, .035, dk, x * .135, .5, .25, 0, 0, x * .25, .02);
       else if (kind === 'raccoon') { k.ball(.05, dk, x * .095, .59, .24, 1, 1, .5, 7); k.ball(.03, lt, x * .095, .59, .255, 1, 1, .5, 6); }
       else { k.cone(.055, .14, c, x * .085, .62, .25, 0, 0, x * -.15, 4); k.cone(.03, .08, kind === 'fox' ? dk : '#e8a9a4', x * .085, .615, .268, 0, 0, x * -.15, 4); }
     }
-    k.torus(.1, .018, { cat: '#d4432f', dog: '#3d7ac4', raccoon: '#f0b429', fox: '#4e9a5a' }[kind], 0, .39, .19, Math.PI / 2 - .5, 0, 0); k.ball(.022, '#ffd23a', 0, .345, .29, 1, 1, 1, 6);
+    k.torus(.1, .018, { cat: '#d4432f', dog: '#3d7ac4', raccoon: '#f0b429', fox: '#4e9a5a', deer: '#d4322f' }[kind], 0, .39, .19, Math.PI / 2 - .5, 0, 0); k.ball(.022, '#ffd23a', 0, .345, .29, 1, 1, 1, 6);
     if (kind === 'cat') for (const z of [-.12, 0, .1]) k.box(.2, .02, .035, dk, 0, .452, z, 0, 0, 0, .008);
   });
   const legs = [[-.075, .15], [.075, .15], [-.075, -.17], [.075, -.17]].map(([x, z]) => { const o = P('leg', k => { k.cyl(.035, .03, .24, c, 0, -.1, 0, 0, 0, 0, 7); k.ball(.04, kind === 'cat' || kind === 'dog' ? lt : dk, 0, -.2, .012, 1, .7, 1.25, 7); }); o.position.set(x, .225, z); return o; });
   const tail = P('tail', k => {
-    if (kind === 'cat') { for (let i = 0; i < 7; i++) k.ball(.034, i > 5 ? lt : c, 0, .03 + i * .045, -i * .022 + (i > 4 ? (i - 4) * .02 : 0), 1, 1.2, 1, 6); }
+    if (kind === 'deer') k.ball(.05, lt, 0, 0, -.01, .8, 1.2, .8, 7);
+    else if (kind === 'cat') { for (let i = 0; i < 7; i++) k.ball(.034, i > 5 ? lt : c, 0, .03 + i * .045, -i * .022 + (i > 4 ? (i - 4) * .02 : 0), 1, 1.2, 1, 6); }
     else if (kind === 'dog') for (let i = 0; i < 5; i++) k.ball(.04 - i * .003, i > 3 ? lt : c, 0, .03 + i * .045, -.03 - Math.sin(i * .7) * .05, 1, 1.1, 1, 6);
     else for (let i = 0; i < 6; i++) k.ball(.05 + Math.sin((i + 1) / 7 * Math.PI) * .04, kind === 'raccoon' ? (i % 2 ? dk : c) : i > 4 ? lt : c, 0, .01 + i * .018, -.04 - i * .062, 1, 1, .95, 8);
   });
@@ -812,7 +819,7 @@ export function itemModel(it, hs, stage) {
     case 'sandbox': return sandbox();
     case 'seesaw': return seesaw();
     case 'carousel': return carousel();
-    default: return path(it.type);
+    default: return xmodel(it.type) || path(it.type);
   }
 }
 
@@ -1029,7 +1036,8 @@ export function person(c) {
     else k.box(.42, .48, .26, SH, 0, .92, 0, 0, 0, 0, .09);
     if (c.shirtK === 'check') for (let i = 0; i < 4; i++) { k.box(.43, .035, .27, sh(SH, .7), 0, .76 + i * .11, 0); k.box(.035, .49, .27, sh(SH, .7), -.15 + i * .1, .92, 0); }
     if (c.shirtK === 'knit') { k.box(.44, .07, .28, sh(SH, .8), 0, .7, 0, 0, 0, 0, .03); k.box(.2, .07, .28, sh(SH, .8), 0, 1.15, 0, 0, 0, 0, .03); for (let i = 0; i < 3; i++) k.box(.44, .02, .27, '#f4efe2', 0, .86 + i * .07, 0); }
-    if (c.shirtK !== 'dress') k.box(.4, .16, .25, PN, 0, .66, 0, 0, 0, 0, .05);
+    if (c.shirtK === 'coat') { k.cone(.33, .5, SH, 0, .72, 0, 0, Math.PI / 8, 0, 14); const FW = '#f7f3ea'; k.torus(.27, .05, FW, 0, .5, 0, Math.PI / 2); k.box(.08, .62, .05, FW, 0, .88, .13, -.12, 0, 0, .02); k.torus(.14, .05, FW, 0, 1.15, 0, Math.PI / 2); k.box(.44, .06, .28, '#e8b83a', 0, .86, 0, 0, 0, 0, .02); }
+    else if (c.shirtK !== 'dress') k.box(.4, .16, .25, PN, 0, .66, 0, 0, 0, 0, .05);
     if (c.pantsK === 'overalls' && c.shirtK !== 'dress') { k.box(.3, .28, .265, PN, 0, .85, 0, 0, 0, 0, .04); for (const s of [-1, 1]) { k.box(.05, .36, .27, PN, s * .12, 1.0, 0); k.ball(.025, '#e2c25a', s * .12, 1.0, .14, 1, 1, 1, 5); } }
     // голова
     k.ball(.21, c.skin, 0, 1.38, 0, 1, 1, 1, 12);
@@ -1041,9 +1049,11 @@ export function person(c) {
     if (c.head === 'panama') { k.ball(.23, HC, 0, 1.52, 0, 1, .6, 1, 12); k.cyl(.33, .36, .04, HC, 0, 1.52, 0, .08, 0, 0, 16); }
     if (c.head === 'straw') { k.cyl(.19, .22, .18, HC, 0, 1.62, 0, 0, 0, 0, 14); k.cyl(.45, .45, .03, HC, 0, 1.53, 0, 0, 0, 0, 18); k.cyl(.225, .225, .05, '#c0453a', 0, 1.57, 0, 0, 0, 0, 14); }
     if (c.head === 'kerchief') { k.ball(.235, HC, 0, 1.45, -.02, 1, .85, 1.02, 12); k.cone(.09, .14, HC, 0, 1.28, -.2, 2.6, 0, 0, 5); for (let i = 0; i < 5; i++) k.ball(.02, '#fff', -.12 + i * .06, 1.55, .12, 1, 1, .5, 4); }
+    if (c.head === 'santa') { k.torus(.2, .055, '#f7f3ea', 0, 1.5, -.01, Math.PI / 2 - .08); k.cone(.21, .3, HC, 0, 1.66, -.02, -.1, 0, 0, 14); k.cone(.1, .24, HC, .07, 1.79, -.1, -.9, 0, -.7, 10); k.ball(.065, '#f7f3ea', .17, 1.79, -.18, 1, 1, 1, 8); }
     if (c.head === 'ushanka') { k.ball(.25, HC, 0, 1.47, -.01, 1, .78, 1, 12); k.box(.42, .1, .1, sh(HC, 1.2), 0, 1.58, .18, 0, 0, 0, .04); for (const s of [-1, 1]) k.box(.08, .22, .18, sh(HC, 1.2), s * .23, 1.32, 0, 0, 0, s * .1, .04); }
     // шея
     if (c.neck === 'scarf') { k.torus(.15, .05, c.neckC, 0, 1.17, 0, Math.PI / 2); k.box(.1, .26, .05, c.neckC, .08, 1.02, .15, .1, 0, .1, .02); }
+    if (c.neck === 'candy') { for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; k.ball(.062, i % 2 ? c.neckC : '#fbf6ea', Math.sin(q) * .15, 1.17, Math.cos(q) * .15, 1, .9, 1, 7); } for (let i = 0; i < 5; i++) k.box(.11, .062, .05, i % 2 ? '#fbf6ea' : c.neckC, .08, 1.12 - i * .06, .17, .1, 0, .06, .015); }
     if (c.neck === 'beads') for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI - Math.PI / 2; k.ball(.032, i % 2 ? c.neckC : '#f4e9c0', Math.sin(a) * .15, 1.12 - Math.cos(a) * .07, .13 + Math.cos(a) * .02, 1, 1, 1, 5); }
     // за спиной
     const BC = c.backC;

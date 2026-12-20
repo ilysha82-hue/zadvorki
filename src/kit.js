@@ -21,6 +21,34 @@ matWind.onBeforeCompile = sh => {
     transformed.x += sin(uTime*1.7 + wpw.x*.55 + wpw.z*.35)*.055*sw;
     transformed.z += cos(uTime*1.3 + wpw.x*.4 + wpw.z*.6)*.035*sw;`);
 };
+// снег: белит то, что смотрит вверх. amt — сколько снега, flat — для земли (снег пятнами)
+export const uSnow = { value: 0 };
+export function snowy(mat, amt = 1, flat = false, kind = '') {
+  const prev = mat.onBeforeCompile, A = { value: amt };
+  mat.onBeforeCompile = (sh, r) => {
+    prev.call(mat, sh, r); sh.uniforms.uSnow = uSnow; sh.uniforms.uSnowA = A;
+    sh.vertexShader = 'varying vec3 vSnP, vSnN;\n' + sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+      { vec4 snp = vec4(transformed, 1.); vec3 snn = objectNormal;
+      #ifdef USE_INSTANCING
+        snp = instanceMatrix * snp; snn = mat3(instanceMatrix) * snn;
+      #endif
+      vSnP = (modelMatrix * snp).xyz; vSnN = normalize(mat3(modelMatrix) * snn); }`);
+    sh.fragmentShader = `uniform float uSnow, uSnowA; varying vec3 vSnP, vSnN;
+      float snH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float snV(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(snH(i), snH(i + vec2(1., 0.)), f.x), mix(snH(i + vec2(0., 1.)), snH(i + vec2(1.)), f.x), f.y); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if (uSnow > 0.) {
+        float n = snV(vSnP.xz * 1.1) * .6 + snV(vSnP.xz * 3.7) * .4;
+        float f = ${flat ? 'smoothstep(.28, .72, uSnowA + (n - .5) * .7)' : 'smoothstep(.5, .95, vSnN.y + (n - .5) * .55) * uSnowA'};
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.78, .86, .98), vec3(.95, .97, 1.), snV(vSnP.xz * .35) * .6 + n * .4), f * uSnow);
+      }`);
+  };
+  mat.customProgramCacheKey = () => 'snow' + flat + kind;
+  return mat;
+}
+// без снега: люди, звери, посевы, мебель
+export const matSolid0 = matSolid.clone(), matWind0 = matWind.clone(); matWind0.onBeforeCompile = matWind.onBeforeCompile; matWind0.customProgramCacheKey = () => 'wind0';
+snowy(matSolid); snowy(matWind, .9, false, 'w');
 export const matGlow = new THREE.MeshStandardMaterial({ color: 0xffd98a, emissive: 0xffb545, emissiveIntensity: 1.1, roughness: .5 });
 export const matWater = new THREE.MeshStandardMaterial({ color: 0x4fa9b8, roughness: .12, metalness: .05, transparent: true, opacity: .88 });
 // живая вода: сетка бликов-каустик (ячеистый шум), рябь, пена у берега, течение.
