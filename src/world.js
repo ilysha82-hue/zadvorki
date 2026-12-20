@@ -41,7 +41,7 @@ export function buildWorld(scene0) {
   flat(400, 400, '#86b850', 0, 0, 0, grass);
   const asph = tex(noise(70, 9000), [60, 1.5]);
   const walk = tex((c, n) => { c.fillStyle = '#fff'; c.fillRect(0, 0, n, n); noise(30, 1500)(c, n); c.strokeStyle = 'rgba(0,0,0,.16)'; c.lineWidth = 3; for (let i = 0; i <= 4; i++) { c.beginPath(); c.moveTo(i * n / 4, 0); c.lineTo(i * n / 4, n); c.stroke(); } c.beginPath(); c.moveTo(0, n / 2); c.lineTo(n, n / 2); c.stroke(); }, [120, 1]);
-  const k = new Kit(.03);
+  const k = new Kit(.03), lk = new Kit(.0), lamps = []; // lk — плафоны фонарей: ночью горят
   // улицы с востока на запад: оси в ROADS (layout.js)
   const RW = 3.2, Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   for (const z of ROADS) {
@@ -72,7 +72,7 @@ export function buildWorld(scene0) {
     const lz = z + s * (RW / 2 + .35), lineZ = z + s * SIDE;
     if (gates.some(g => Math.abs(g.z - lineZ) < .5 && Math.abs(g.x - x) < 2.2) || ALL_PATHS.some(f => Math.abs(f.x - x) < 2)) continue;
     if ((n + (s > 0 ? 1 : 0)) % 2 || blocked(x, lz, .5)) continue; // через один, вразбежку по сторонам
-    k.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, lz, 0, 0, 0, 7); k.box(.1, .06, .5, '#3a3d40', x, 2.38, lz - s * .2, 0, 0, 0, .01); k.box(.16, .08, .26, '#fff1c4', x, 2.32, lz - s * .4, 0, 0, 0, .02);
+    k.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, lz, 0, 0, 0, 7); k.box(.1, .06, .5, '#3a3d40', x, 2.38, lz - s * .2, 0, 0, 0, .01); lk.box(.16, .08, .26, '#fff1c4', x, 2.32, lz - s * .4, 0, 0, 0, .02); lamps.push([x, lz - s * .4, 6.5]);
   }
   const st = k.mesh(); st.castShadow = false; scene.add(st);
 
@@ -107,8 +107,9 @@ export function buildWorld(scene0) {
   }
   flat(QUAY_X * 2 + 2.4, 1.6, '#d9d3c6', 0, QUAY, .045, tex(noise(30, 1500), [12, 1]));
   for (let x = -QUAY_X; x <= QUAY_X; x += 9.2) if (!BRIDGES.some(b => Math.abs(x - b) < 2.5)) { // фонари и скамьи вдоль набережной
-    rk.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, QUAY - 1.05, 0, 0, 0, 7); rk.box(.16, .08, .26, '#fff1c4', x, 2.32, QUAY - .9, 0, 0, 0, .02);
+    rk.cyl(.05, .07, 2.4, '#3a3d40', x, 1.2, QUAY - 1.05, 0, 0, 0, 7); lk.box(.16, .08, .26, '#fff1c4', x, 2.32, QUAY - .9, 0, 0, 0, .02); lamps.push([x, QUAY - .9, 6.5]);
   }
+  const lm = lk.mesh(M.matLamp); lm.castShadow = false; scene.add(lm);
   const rm = rk.mesh(); rm.castShadow = true; rm.receiveShadow = true; scene.add(rm); scene.add(reeds.mesh(matWind));
 
   // дальние кварталы за крайними улицами: дома лицом к своей улице
@@ -118,7 +119,7 @@ export function buildWorld(scene0) {
     const h = { roof: rnd() > .5 ? 'gable' : 'hip', roofColor: ROOF_COLORS[Math.floor(rnd() * ROOF_COLORS.length)], wall: WALL_COLORS[Math.floor(rnd() * WALL_COLORS.length)], door: DOOR_COLORS[Math.floor(rnd() * 6)], shutters: SHUTTER_COLORS[Math.floor(rnd() * 6)], level: rnd() > .7 ? 2 : 1 };
     if (blocked(x, z, 4)) return;
     if (holiday() && Math.round(x) % 3) h.ext = { garland: 1 };
-    const o = M.house(h); o.position.set(x, 0, z); o.rotation.y = ry; o.scale.setScalar(1.2); block.add(o);
+    lamps.push([x, z + Math.cos(ry) * 4, 7]); const o = M.house(h); o.position.set(x, 0, z); o.rotation.y = ry; o.scale.setScalar(1.2); block.add(o);
   };
   const yard = new Kit(.04), leaves = new Kit(.06);
   for (let x = -66; x <= 66; x += 8.4) {
@@ -222,5 +223,5 @@ export function buildWorld(scene0) {
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
   im.receiveShadow = true; im.visible = !holiday(); scene.add(im);
-  return { forest, root: scene, water, pit, stalls };
+  return { forest, root: scene, water, pit, stalls, lamps };
 }

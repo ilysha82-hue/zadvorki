@@ -1,32 +1,31 @@
 // Зима: снегопад, сумеречный свет, городская ёлка и хлопушка. Включается на новогодние праздники.
 import * as THREE from 'three';
-import { uTime, uSnow } from './kit.js';
+import { uSnow } from './kit.js';
 import { holiday } from './data.js';
 import { ROADS } from './layout.js';
-import { matWin, matLamp } from './models.js';
 import { matLA, matLB, xtree } from './newyear.js';
 
 export const WINTER = holiday();
 export const XT = { x: 0, z: ROADS[ROADS.length - 1] + 6.2 }; // городская ёлка: просвет между участками у южной улицы
 uSnow.value = WINTER ? 1 : 0;
 const W = 64, H = 30;
-let flakes = null, dusk = null, L = null;
+let flakes = null, L = null;
 export let townTree = null;
 
 // light: { scene, sun, hemi }
 export function initWinter(light) {
   L = light; if (!WINTER) return;
-  const n = 1500, p = new Float32Array(n * 3), r = new Float32Array(n);
+  const n = 5000, p = new Float32Array(n * 3), r = new Float32Array(n);
   for (let i = 0; i < n; i++) { p[i * 3] = Math.random() * W; p[i * 3 + 1] = Math.random() * H; p[i * 3 + 2] = Math.random() * W; r[i] = Math.random(); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('rnd', new THREE.BufferAttribute(r, 1));
   flakes = new THREE.Points(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { uTime, uC: { value: new THREE.Vector3() }, uH: { value: 900 } },
-    vertexShader: `uniform float uTime, uH; uniform vec3 uC; attribute float rnd; varying float vA;
+    transparent: true, depthWrite: false, uniforms: { uT: { value: 0 }, uN: { value: 0 }, uW: { value: 0 }, uB: { value: 1 }, uC: { value: new THREE.Vector3() }, uH: { value: 900 } },
+    vertexShader: `uniform float uT, uN, uW, uH, uB; uniform vec3 uC; attribute float rnd; varying float vA;
       void main() {
-        vec3 p = position; p.y -= uTime * (1.1 + rnd * 1.1); p.x += uTime * .45 + sin(uTime * .9 + rnd * 40.) * .7; p.z += cos(uTime * .7 + rnd * 60.) * .6;
+        vec3 p = position; p.y -= uT * (1.1 + rnd * 1.1); p.x += uT * .45 + uW + sin(uT * .9 + rnd * 40.) * .7; p.z += cos(uT * .7 + rnd * 60.) * .6;
         p.xz = mod(p.xz - uC.xz, ${W}.) - ${W / 2}. + uC.xz; p.y = mod(p.y, ${H}.);
         vec4 m = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * m;
-        gl_PointSize = clamp((.07 + rnd * .08) * uH * 1.8 / -m.z, 1.5, 14.); vA = .5 + rnd * .4; }`,
+        gl_PointSize = step(fract(rnd * 7.13), uN) * clamp((.075 + rnd * .085) * uB * uH * 3. / -m.z, 2., 22.); vA = .5 + rnd * .4; }`,
     fragmentShader: 'varying float vA; void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; gl_FragColor = vec4(1., 1., 1., vA * smoothstep(.5, .15, d)); }',
   }));
   flakes.frustumCulled = false; flakes.renderOrder = 4; L.scene.add(flakes);
@@ -34,15 +33,11 @@ export function initWinter(light) {
   townTree.traverse(o => { if (o.isMesh) o.userData.pick = { xt: 1 }; }); L.scene.add(townTree);
 }
 // outdoors — герой на улице: дома и в шахте свет обычный и снег не идёт
-export function winterTick(t, dt, cur, outdoors, height) {
+export function winterTick(t, dt, cur, outdoors, height, amt = 1, wind = 0) {
   const s = Math.sin(t * 1.6); matLA.color.setScalar(.75 + Math.max(0, s) * 1.5); matLB.color.setScalar(.75 + Math.max(0, -s) * 1.5);
   popTick(dt);
   if (!WINTER) return;
-  flakes.visible = outdoors; flakes.material.uniforms.uC.value.set(cur.tx, 0, cur.tz); flakes.material.uniforms.uH.value = height / 2;
-  if (dusk === outdoors) return; dusk = outdoors; const o = outdoors, { sun, hemi, scene } = L;
-  sun.color.set(o ? '#ffdcba' : '#ffe9c6'); sun.intensity = o ? 1.95 : 3;
-  hemi.color.set(o ? '#a9c0ee' : '#dcefff'); hemi.groundColor.set(o ? '#8c9ac0' : '#a8b07a'); hemi.intensity = o ? 1.3 : 1.25;
-  scene.fog.color.set(o ? '#aebbd8' : '#dde9d6'); matWin.emissiveIntensity = o ? 1.5 : .7; matLamp.emissiveIntensity = o ? 2.6 : 1.8;
+  flakes.visible = outdoors && amt > .02; { const u = flakes.material.uniforms; u.uN.value = Math.min(1, amt); u.uB.value = 1 + wind * .35; u.uT.value += dt * (1 + wind * 1.6); u.uW.value += dt * wind * 9; } flakes.material.uniforms.uC.value.set(cur.tx, 0, cur.tz); flakes.material.uniforms.uH.value = height / 2;
 }
 // хлопушка: горсть конфетти
 const pops = [], SP = ['#fff0a0', '#ffc93a', '#ff8a2a'], CC = ['#ff4a3d', '#ffc93a', '#3fd06a', '#4aa8ff', '#ff7ad0', '#ffffff'];

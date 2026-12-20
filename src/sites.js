@@ -2,7 +2,7 @@
 // готовности, срезано плоскостью; вокруг — строительные леса. Лицом к +z (к улице).
 import * as THREE from 'three';
 import { Kit, matSolid } from './kit.js';
-import { kits, roof, win, matGlass } from './models.js';
+import { kits, roof, win, matWin, matLamp } from './models.js';
 import { PROJECTS } from './data.js';
 
 const ST = ['#b3aa9a', '#a69c8b', '#c0b7a6'], IR = '#4a5058';
@@ -33,7 +33,7 @@ const MODELS = {
     for (const y of [5.4, 6.1, 6.8]) k.torus(2.03, .05, IR, 0, y, 0, Math.PI / 2);
     k.cone(2.45, 1.5, '#3e7f9a', 0, 7.9, 0, 0, 0, 0, 20); k.cyl(2.47, 2.47, .1, '#336a82', 0, 7.15, 0, 0, 0, 0, 20); for (const [y, r] of [[7.5, 1.9], [7.9, 1.25], [8.25, .68]]) k.cyl(r + .02, r + .07, .06, '#336a82', 0, y, 0, 0, 0, 0, 20); k.ball(.14, '#d8b25a', 0, 8.72, 0, 1, 1, 1, 8);
     for (const s of [-.2, .2]) k.beam([1.64, .1, s], [2.12, 7, s], .06, IR); for (let i = 0; i < 17; i++) k.box(.05, .04, .4, IR, 1.66 + i * .0285, .35 + i * .4, 0, 0, 0, 0, 0); // лестница
-    k.cyl(.1, .1, 1.3, IR, -1.2, 1.2, .9, 0, 0, Math.PI / 2, 8); k.cyl(.1, .1, .4, IR, -1.8, 1.05, .9, 0, 0, 0, 8); k.box(1, .42, .8, '#8a5f3a', -1.85, .25, 1, 0, 0, 0, .03); gl.box(.84, .03, .64, '#6cc8d6', -1.85, .45, 1, 0, 0, 0, 0); // колонка
+    k.cyl(.1, .1, 1.3, IR, -1.2, 1.2, .9, 0, 0, Math.PI / 2, 8); k.cyl(.1, .1, .4, IR, -1.8, 1.05, .9, 0, 0, 0, 8); k.box(1, .42, .8, '#8a5f3a', -1.85, .25, 1, 0, 0, 0, .03); k.box(.84, .03, .64, '#6cc8d6', -1.85, .45, 1, 0, 0, 0, 0); // колонка
   },
   mill(k, gl) {
     const N = 8, A = Math.PI / 8;
@@ -98,14 +98,14 @@ function moving(key) {
 }
 const geos = new Map();
 function parts(key) {
-  if (!geos.has(key)) { const [k, , gl] = kits(); MODELS[key](k, gl); geos.set(key, [[k, matSolid], [gl, matGlass]].filter(([x]) => x.parts.length).map(([x, m]) => [x.geo(), m])); }
+  if (!geos.has(key)) { const [k, , gl] = kits(); MODELS[key](k, gl); geos.set(key, [[k, matSolid], [gl, matWin]].filter(([x]) => x.parts.length).map(([x, m]) => [x.geo(), m])); }
   return geos.get(key);
 }
 function lot(done) { // площадка 11×9
   const k = new Kit(.05);
   if (done) {
     for (let x = 0; x < 11; x++) for (let z = 0; z < 9; z++) k.box(.96, .07, .96, ST[(x * 5 + z * 3) % 3], -5 + x, .035, -4 + z, 0, 0, 0, .02);
-    for (const s of [-1, 1]) { k.box(1.5, .34, .6, '#9a8f7e', s * 4.5, .2, 3.9, 0, 0, 0, .04); for (let i = 0; i < 9; i++) k.ball(.13, i % 2 ? '#5c9a3c' : ['#ef6f8e', '#f6d34a', '#ffffff', '#b88ae0'][i % 4], s * 4.5 - .6 + i * .15, .46, 3.85 + (i % 3) * .07, 1, 1, 1, 6); k.cyl(.05, .07, 2.3, '#3a3d40', s * 3.2, 1.15, 4, 0, 0, 0, 7); k.box(.26, .3, .26, '#ffe7a8', s * 3.2, 2.4, 4, 0, 0, 0, .03); k.cone(.24, .18, '#3a3d40', s * 3.2, 2.64, 4, 0, 0, 0, 6); }
+    for (const s of [-1, 1]) { k.box(1.5, .34, .6, '#9a8f7e', s * 4.5, .2, 3.9, 0, 0, 0, .04); for (let i = 0; i < 9; i++) k.ball(.13, i % 2 ? '#5c9a3c' : ['#ef6f8e', '#f6d34a', '#ffffff', '#b88ae0'][i % 4], s * 4.5 - .6 + i * .15, .46, 3.85 + (i % 3) * .07, 1, 1, 1, 6); k.cyl(.05, .07, 2.3, '#3a3d40', s * 3.2, 1.15, 4, 0, 0, 0, 7);  k.cone(.24, .18, '#3a3d40', s * 3.2, 2.64, 4, 0, 0, 0, 6); }
     return k;
   }
   k.box(11, .06, 9, '#b08a5c', 0, .03, 0, 0, 0, 0, 0); for (let i = 0; i < 26; i++) k.ball(.12 + (i % 3) * .05, i % 2 ? '#9a7448' : '#c09a6a', Math.sin(i * 12.9) * 5, .07, Math.cos(i * 7.7) * 4, 1.6, .4, 1.3, 5);
@@ -131,7 +131,8 @@ const clip = (m, plane) => { const c = m.clone(); c.onBeforeCompile = m.onBefore
 // стройка key с готовностью f (0…1)
 export function siteModel(key, f) {
   const g = new THREE.Group(), P = PROJECTS[key], done = f >= 1, own = [], mats = [];
-  const add = k => { const m = k.mesh(); own.push(m.geometry); g.add(m); }; add(lot(done));
+  const add = (k, mat) => { const m = k.mesh(mat); own.push(m.geometry); g.add(m); }; add(lot(done));
+  if (done) { const l = new Kit(0); for (const s of [-1, 1]) l.box(.26, .3, .26, '#fff1c4', s * 3.2, 2.4, 4, 0, 0, 0, .03); add(l, matLamp); }
   if (f > 0) {
     const h = .3 + P.h * f, plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), h);
     for (const [geo, m] of parts(key)) { const o = new THREE.Mesh(geo, done ? m : clip(m, plane)); o.castShadow = m === matSolid; o.receiveShadow = true; g.add(o); if (!done) mats.push(o.material); }

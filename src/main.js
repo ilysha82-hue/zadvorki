@@ -24,6 +24,8 @@ import { PROJECTS } from './data.js';
 import { siteFrac, isPlayer, waterable, watersLeft } from './state.js';
 import { EMOTES } from './data.js';
 import * as CHAT from './chat.js';
+import { initSky, skyTick, setPools, headlight, SUN, W as SKY, force as skyForce } from './sky.js';
+import { now as nowMs } from './state.js';
 import * as UI from './ui.js';
 import { buildMine } from './mine.js';
 import { clickMark, ripple, tickRings, rod, ROD, bobber, line, setLine, fishes } from './fishing.js';
@@ -48,7 +50,6 @@ const overlay = new THREE.Scene(); // значки и таблички рису�
 const sun = new THREE.DirectionalLight('#ffe9c6', 3.0); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0005; sun.shadow.normalBias = .035;
 const hemi = new THREE.HemisphereLight('#dcefff', '#a8b07a', 1.25); scene.add(sun, sun.target, hemi);
-const SUN = new THREE.Vector3(-24, 36, -8);
 const cam = new THREE.PerspectiveCamera(30, 1, 1, 400);
 const HOME = myPlots()[0] ?? MY_PLOT, home = PLOTS[HOME]; // свой участок: в сетевой игре его выдаёт сервер
 // камера как в «Зелёном Городе»: наклон постоянный, можно приближать и вращать, далеко не отъехать
@@ -93,7 +94,17 @@ function resize() {
 }
 addEventListener('resize', resize);
 setQuality(qPick);
-initWinter({ scene, sun, hemi });
+initWinter({ scene, sun, hemi }); initSky({ scene, overlay, sun, hemi });
+// где ночью светло: уличные фонари, окна домов, садовые фонарики, огонь под купелью, готовые стройки
+function poolsSync() {
+  if (IN || MN || SKY.night < .01) return;
+  const L = [...world.lamps];
+  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' || it.type === 'store' ? 8 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
+  for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
+  for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
+  for (const m of MARKETS) L.push([m.x, m.z + 1, 5]);
+  setPools(L.sort((a, b) => Math.hypot(a[0] - cur.tx, a[1] - cur.tz) - Math.hypot(b[0] - cur.tx, b[1] - cur.tz)));
+}
 // где стоит ёлка из дела героя: городская (id нет) или на участке
 function xtAt(j) { if (j.id == null) return XT; const it = item(j.pi, j.id); if (!it) return null; const c = itemPos(it); return toWorld(j.pi, c.x, c.z); }
 function openGift(j) { // подарок из-под ёлки: монеты, вещь и хлопушка
@@ -664,7 +675,7 @@ function enterMine() {
   const P = hero.root.position;
   MN = { pit: buildMine(scene, () => S.dug, renderer.capabilities.getMaxAnisotropy()), back: { x: P.x, z: P.z }, view: { tx: view.tx, tz: view.tz, dist: view.dist }, marks: new Set(), wait: 0,
     env: { fog: scene.fog, bg: scene.background, sun: sun.intensity, sunC: sun.color.clone(), hemi: hemi.intensity } };
-  scene.fog = new THREE.Fog('#0a0705', 26, 58); scene.background = new THREE.Color('#0a0705'); sun.intensity = .75; sun.color.set('#9fb0d8'); hemi.intensity = .62;
+  scene.fog = new THREE.Fog('#0a0705', 26, 58); scene.background = new THREE.Color('#0a0705'); sun.intensity = .75; sun.color.set('#9fb0d8'); hemi.intensity = .62; hemi.color.set('#dcefff'); hemi.groundColor.set('#a8b07a');
   pitNav(); P.set(LADDER.x, 0, LADDER.z + .9); hero.root.rotation.y = 0;
   view.tx = cur.tx = PX; view.tz = cur.tz = PZ; view.dist = cur.dist = Math.min(view.dist, 24); view.yaw = cur.yaw = 0;
   if (net.on) { NET.wantChunks([...near, ...chunksNear(PX, PZ, 60)]); NET.kick(); } // и те, кто копает рядом
@@ -1014,7 +1025,7 @@ function npcTickWalk(n, dt) {
 
 // ---------- машины и куры ----------
 const cars = ROADS.flatMap(z => [[z - .8, 1], [z + .8, -1]]).map(([z, dir], i) => {
-  const o = M.carModel(['#d8473b', '#3d7ac4', '#f0c040', '#5a9a5a', '#f4f1ea', '#7a5aa8'][i % 6]); o.rotation.y = dir > 0 ? 0 : Math.PI; o.position.set(-90 + i * 31, 0, z); scene.add(o);
+  const o = M.carModel(['#d8473b', '#3d7ac4', '#f0c040', '#5a9a5a', '#f4f1ea', '#7a5aa8'][i % 6]); o.rotation.y = dir > 0 ? 0 : Math.PI; o.position.set(-90 + i * 31, 0, z); o.add(headlight()); scene.add(o);
   return { o, dir, v: 5.5 + Math.random() * 3 };
 });
 const hens = new Map();
@@ -1620,13 +1631,13 @@ function frame() {
   npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); homeTick(); }
-  if ((accC += dt) > .5) { accC = 0; chunksTick(); }
+  if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); emoPose(o, !o.path.length); });
   UI.updateFloaters(dt, project); queueMarks(); saysTick();
@@ -1634,4 +1645,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

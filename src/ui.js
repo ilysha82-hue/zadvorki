@@ -2,6 +2,7 @@
 import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
+import { WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
 import { ME, logout, top, sendMail, market } from './net.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES } from './layout.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
@@ -64,6 +65,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -251,6 +253,14 @@ function sitePanel(k) {
   if (who.length) h += `<h3>${t('Помощники')}</h3><div class="rks">${who.map(([id, v], i) => `<div class="rk ${id === me ? 'me' : ''}"><b>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</b><span>${esc(id === me ? S.name || ME.login || t('Вы') : S.names?.[id] || '…')}</span><em>${coin(v)}</em></div>`).join('')}</div>`;
   return h;
 }
+// погода: сейчас, что она даёт, и что будет дальше
+function skyPanel() {
+  const n = now(), k = weatherAt(n), B = [], pc = Math.round((WET - 1) * 100);
+  if (WEATHER[k].wet) B.push(`🌱 ${t('Грядки и деревья растут на {}% быстрее', pc)}`); if (WEATHER[k].fish || isNight(n)) B.push(`🎣 ${t('Чаще клюёт крупная рыба')}`);
+  let h = `<h2>${iconAt(n)} ${t(WEATHER[k].name)} · ${clockAt(n)}</h2>${B.map(b => `<div class="sbon">${b}</div>`).join('')}<div class="fcast">`;
+  for (let i = 0; i < 6; i++) { const s = slotOf(n) + i, at = i ? s * SLOT : n, w = WEATHER[weatherOf(s)]; h += `<div class="${i ? '' : 'on'}" title="${t(w.name)}"><small>${i ? clockAt(at) : t('сейчас')}</small><b>${iconAt(at)}</b><small>${i ? '+' + Math.max(1, Math.round((at - n) / 60e3)) + ' ' + t('мин') : ''}</small>${w.wet ? '<i>🌱</i>' : w.fish || isNight(at) ? '<i>🎣</i>' : '<i></i>'}</div>`; }
+  return h + '</div>';
+}
 function marketPanel() {
   const lots = klots || [], mine = lots.filter(l => l.mine), all = lots.filter(l => !l.mine);
   let h = `<h2>⚖️ ${t('Рынок')}</h2><div class="ptabs">${[['buy', 'Купить'], ['sell', 'Продать'], ['mine', 'Мои лоты']].map(([k, n]) => `<button data-a="ktab" data-v="${k}" class="${ktab === k ? 'on' : ''}">${t(n)}${k === 'mine' && mine.length ? ` (${mine.length})` : ''}</button>`).join('')}</div>`;
@@ -303,7 +313,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
@@ -322,7 +332,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur && (cur.kind === 'orders' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -404,6 +414,7 @@ function render() {
   }
   else if (kind === 'market') h += marketPanel();
   else if (kind === 'site') h += sitePanel(ex);
+  else if (kind === 'sky') h += skyPanel();
   else if (kind === 'man') { // другой игрок
     const m = A.man(ex); if (!m) return close(); const o = 'u' + m.id, has = S.plots.some(p => p.owner === o);
     h += `<h2>🧑‍🌾 ${esc(m.name)}</h2><div class="stats"><div>⭐ ${t('Уровень')} <b>${m.lvl}</b></div><div>❤️ <b>${likesOf(o).length}</b></div></div>

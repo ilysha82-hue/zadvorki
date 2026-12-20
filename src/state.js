@@ -1,4 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
+import { wetBonus, fishTime } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
@@ -153,9 +154,12 @@ export function growTime(i, it) { // секунды
   if (d.prod) return d.prod.time * speedOf(i, it);
   return 0;
 }
+// под открытым небом дождь и снег ускоряют рост (weather.js); в теплице — нет
+const grown = (it, t, T) => { const n = now(), a = n - t; return a < T && it.type !== 'greenhouse' ? a + wetBonus(t, n) : a; };
 export function progress(i, it) {
   const d = def(it), T = growTime(i, it) * 1000;
-  if (d.bed) return it.crop ? Math.min(1, (now() - it.crop.t) / T) : -1;
+  if (d.bed) return it.crop ? Math.min(1, grown(it, it.crop.t, T) / T) : -1;
+  if (d.prod && d.tree) return Math.min(1, grown(it, it.t, T) / T);
   if (d.prod) return d.prod.need && !it.load ? -1 : Math.min(1, (now() - it.t) / T); // винодельня без винограда стоит
   return -1;
 }
@@ -297,7 +301,7 @@ export function fishFor(x, z) {
   const deep = 1 - Math.abs(z - (RIVER.z0 + RIVER.z1) / 2) / ((RIVER.z1 - RIVER.z0) / 2); // 0 у берега, 1 на середине
   let h = Math.imul((S.st.fish || 0) + 1, 2654435761) ^ Math.imul(Math.round(x * 4) + 911, 1597334677) ^ Math.imul(Math.round(z * 4) + 37, 3812015801);
   h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-  const pike = .06 + .2 * deep; return h < pike ? 'pike' : h < pike + .34 ? 'perch' : 'crucian';
+  const big = fishTime(now()), pike = (.06 + .2 * deep) * (big ? 1.6 : 1); return h < pike ? 'pike' : h < pike + (big ? .42 : .34) ? 'perch' : 'crucian';
 }
 export const bagFull = () => bagCount() >= bagCap() || (!S.bag.includes(null) && !S.bag.some(x => FISH[x.k]));
 // ---------- заказы жителей ----------
