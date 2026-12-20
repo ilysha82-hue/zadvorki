@@ -175,7 +175,7 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'wineOrder', 'forge', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };
@@ -184,7 +184,7 @@ const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
   const t = Date.now(), touched = new Set((PLOT_ARGS[a] || []).map(k => args[k]).filter(i => Number.isInteger(i) && W.plots[i]));
-  const gap = (GAP[a] || 0) * (TOOL_OF[a] ? TOOL_SPEED[Math.min(3, u.data.tools?.[TOOL_OF[a]] | 0)] : 1); // с хорошим инструментом работают быстрее
+  const gap = (GAP[a] || 0) * (TOOL_OF[a] ? TOOL_SPEED[Math.min(3, u.data.tools?.[TOOL_OF[a]] | 0)] * ((u.data.food?.work || 0) > t - 8000 ? .75 : 1) : 1); // с хорошим инструментом работают быстрее
   if (gap && t - (u.last[a] || 0) < gap) { if (a === 'dig' && Number.isInteger(args[0]) && args[0] >= 0 && args[0] < PITW * PITH) touchDug(args[0]); return { error: 'Слишком быстро', touched }; }
   const v = viewFor(u, touched);
   let r;

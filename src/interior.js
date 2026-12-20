@@ -85,6 +85,10 @@ export function furnPos(W, D, it, w, d) { return { x: RX - W / 2 + it.x + w / 2,
 
 // ---------- мебель: модель по типу, центр — середина клеток, лицом к +z ----------
 const cache = new Map();
+const STEAM_G = new THREE.SphereGeometry(.07, 8, 6), STEAM_M = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: .5, depthWrite: false }), RING_G = new THREE.TorusGeometry(.17, .018, 6, 18), RING_M = new THREE.MeshBasicMaterial({ color: '#58b4ff' });
+export function steamTick(c, t) {
+  for (const m of c.children) { if (m.userData.k == null) continue; const q = (t * .45 + m.userData.k) % 1; m.position.set(-.72 + Math.sin(q * 5 + m.userData.k * 20) * .07, 1.36 + q * .75, -.08 + Math.cos(q * 4 + m.userData.k * 13) * .05); m.scale.setScalar(.5 + q * 1.5); m.material.opacity = .5 * (1 - q) * Math.min(1, q * 6); }
+}
 export function furnModel(type) {
   let parts = cache.get(type);
   if (!parts) {
@@ -102,6 +106,11 @@ export function furnModel(type) {
     const fl = hearthFlames(F.w, F.k); fl.position.set(F.x, F.y, F.z); f.add(fl); f.userData.flames = fl;
     const l = new THREE.PointLight('#ffa050', F.light, 7, 1.6); l.position.set(F.x, F.y + .3, F.z + .5); l.userData.base = F.light; f.add(l);
     g.add(f); g.userData.fire = f;
+  }
+  if (type === 'kitchen') { // кастрюля на огне: пар и синие язычки, пока готовится
+    const c = new THREE.Group(); c.visible = false;
+    for (let i = 0; i < 7; i++) { const m = new THREE.Mesh(STEAM_G, STEAM_M.clone()); m.userData.k = i / 7; c.add(m); }
+    const ring = new THREE.Mesh(RING_G, RING_M); ring.rotation.x = Math.PI / 2; ring.position.set(-.72, 1.005, -.08); c.add(ring); g.add(c); g.userData.cook = c;
   }
   return g;
 }
@@ -183,7 +192,11 @@ const FURN_MODELS = {
     k.box(.6, .05, .4, '#c8ccd0', .6, .96, -.08, 0, 0, 0, .02); k.cyl(.02, .02, .3, '#c8ccd0', .6, 1.12, -.3, 0, 0, 0, 5);
     for (let i = 0; i < 4; i++) k.box(.6, .7, .02, '#6a9a6a', -1.03 + i * .69, .45, .24, 0, 0, 0, .02);
     k.box(2.6, .05, .3, '#8a5d31', 0, 2.0, -.32, 0, 0, 0, .01); for (let i = 0; i < 6; i++) k.cyl(.07, .07, .16, ['#e0b23a', '#c0453a', '#f4f1ea', '#4a8ad0'][i % 4], -1.1 + i * .44, 2.11, -.3, 0, 0, 0, 8);
-    k.cyl(.16, .16, .14, '#3a3a3a', -.7, 1.0, -.08, 0, 0, 0, 10);
+    k.box(1.0, .035, .56, '#2f3236', -.72, .975, -.08, 0, 0, 0, .01); for (const x of [-.72, -.36]) k.torus(.12, .014, '#6d7276', x - (x < -.5 ? 0 : -.04), 1.0, -.08, Math.PI / 2); k.torus(.1, .014, '#6d7276', -1.06, 1.0, -.08, Math.PI / 2); // плита
+    for (let i = 0; i < 4; i++) k.cyl(.028, .028, .03, '#d8dce0', -.96 + i * .16, .85, .25, Math.PI / 2, 0, 0, 8);
+    k.cyl(.17, .15, .26, '#d4432f', -.72, 1.14, -.08, 0, 0, 0, 14); k.cyl(.18, .18, .03, '#f4ecd8', -.72, 1.28, -.08, 0, 0, 0, 14); k.ball(.03, '#3a3430', -.72, 1.31, -.08, 1, 1, 1, 6); for (const s of [-1, 1]) k.box(.07, .03, .07, '#3a3430', -.72 + s * .2, 1.2, -.08, 0, 0, 0, .01); // кастрюля
+    k.cyl(.11, .09, .05, '#3a3d40', -.32, 1.02, -.08, 0, 0, 0, 12); k.box(.04, .03, .26, '#3a3d40', -.32, 1.03, .12, 0, 0, 0, .01); // сковорода
+    k.box(.4, .03, .3, '#c89a5c', .08, .975, 0, 0, .1, 0, .01); k.cone(.035, .17, '#f08a2c', .04, 1.01, .02, Math.PI / 2, .6, 0, 6); k.ball(.055, '#d4432f', .17, 1.03, -.05, 1, .9, 1, 7); k.box(.2, .012, .035, '#c8ccd0', .08, 1.0, .11, 0, .2, 0, 0); // доска с овощами
   },
   table(k) {
     k.box(1.85, .07, .85, '#9a6a3d', 0, .76, 0, 0, 0, 0, .02); k.box(1.9, .02, .9, '#f4f1ea', 0, .8, 0, 0, 0, 0, 0); k.box(.55, .021, .92, '#d65a4a', 0, .805, 0, 0, 0, 0, 0);

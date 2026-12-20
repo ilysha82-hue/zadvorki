@@ -12,7 +12,7 @@ import { uTime, snowy, matSolid0, matWind0, matSolid, matWind, Kit } from './kit
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
-import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, fed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -700,6 +700,7 @@ function homeTick() {
   for (const it of S.home?.items || []) {
     const r = IN.objs.get(it.id); if (!r) continue;
     const f = r.o.userData.fire; if (f) f.visible = burning(it);
+    const pot = r.o.userData.cook; if (pot) pot.visible = !!it.job && craftProgress(it) < 1;
     const ready = FURN[it.type].craft && craftProgress(it) >= 1, icon = ready && RES[CRAFT[it.type][it.job.r].k].icon;
     if (r.bub && r.bubIcon !== icon) { IN.furn.remove(r.bub); r.bub = null; }
     if (icon && !r.bub) {
@@ -834,7 +835,7 @@ function heroTick(dt, t) {
     if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
     return;
   }
-  if (stepWalker(H, dt, 4)) return;
+  if (stepWalker(H, dt, fed('walk') ? 5.2 : 4)) return;
   if (H.exit === 'floor') { H.exit = false; return IN && setFloor(1 - IN.floor); }
   if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
@@ -1425,6 +1426,7 @@ UI.init({
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
   homeMove, homeRotate, inside: () => !!IN,
+  ate: (icon, html) => { const p = hero.root.position; UI.floater({ x: p.x, y: p.y + 2.1, z: p.z }, `${icon} ${html}`, 'plant'); },
   leave: () => { if (MN) { clearMarks(); const p = NAV.findPath(hero.root.position, { x: LADDER.x, z: LADDER.z + .4 }); if (!p) return leaveMine(); walkTo(p); H.exit = true; return; } if (!IN) return; if (IN.floor) return leaveHouse(); const d = IN.room.doorOut, p = NAV.findPath(hero.root.position, d); walkTo(p || []); H.exit = true; },
   plant: plantJob, setSeed,
   harvestAll: pi => {
@@ -1506,7 +1508,7 @@ function frame() {
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   syncTools(); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
-  if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
+  if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); homeTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); }

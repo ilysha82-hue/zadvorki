@@ -319,3 +319,11 @@ body.pit #map { display: none; }
 .kf { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; align-items: end; margin: 4px 0 8px; } .kf label { font-size: 13px; color: var(--soft); }
 .kf input { display: block; width: 100%; box-sizing: border-box; font: inherit; padding: 6px 8px; border: 2px solid var(--line); border-radius: 10px; background: #fff; color: #4a3524; }
 .klog div { display: flex; align-items: center; gap: 8px; padding: 5px 2px; border-bottom: 1px solid var(--line); } .klog small { flex: 1; color: var(--soft); font-size: 12px; } .klog .gi { width: 20px; height: 20px; vertical-align: middle; }
+
+/* прибавки от еды и кухня */
+#buffs { position: absolute; left: 0; top: calc(100% + 6px); display: flex; gap: 5px; }
+#buffs span { background: #fffaf0; border: 2px solid var(--line); border-radius: 12px; padding: 3px 8px; font-size: 13px; font-weight: 800; color: #4a3524; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); }
+.dishes .dsh { flex: 1; min-width: 0; } .dsh > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; } .dsh > div:first-child span { font-size: 12px; font-weight: 700; white-space: nowrap; } .dsh .nd { justify-content: flex-start; flex-wrap: wrap; gap: 2px 8px; margin: 2px 0; } .dsh .ab span { white-space: nowrap; } .dishes .gbt button { min-width: 34px; padding: 6px; font-size: 13px; }
+.dishes .lack { color: #c0453a; opacity: .8; }
+.ibar > span { align-self: center; font-weight: 700; font-size: 13px; }
+@media (max-width: 700px) { body:has(#panel:not(.hide)) #leave, body:has(#panel:not(.hide)) #floor { display: none; } }

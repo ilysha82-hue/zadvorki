@@ -65,10 +65,10 @@ export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте, кузнец — от ковки
 export const SKILLS = {
   garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
-  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' },
+  smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' }, cook: { name: 'Повар', icon: '👨‍🍳' },
 };
 const barIcon = (c, hi, lo) => `<svg class="gi" viewBox="0 0 32 32"><path d="M3 22l5-10h16l5 10-3 4H6z" fill="${lo}"/><path d="M8 12h16l5 10H3z" fill="${c}"/><path d="M10 9h12l2 3H8z" fill="${hi}"/><path d="M9.500 14h6l-2 5h-6z" fill="#fff" opacity=".4"/></svg>`;
-export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor' }; // какой станок какое умение качает
+export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor', kitchen: 'cook' }; // какой станок какое умение качает
 export function skillOf(xp = 0) { let l = 1; const need = k => 20 + (k - 1) * 20; while (xp >= need(l)) { xp -= need(l); l++; } return { lvl: l, cur: xp, need: need(l) }; }
 export const BAG_CAP = 30, BAG_UP = 5, BAG_SLOTS = 12, STORE_SLOTS = 25; // штук в рюкзаке на 1 уровне, прибавка за уровень, ячеек в рюкзаке и на складе дома
 // матчбокс — своя картинка (эмодзи спичек нет)
@@ -396,7 +396,7 @@ export const FURN = {
   fireplace: { name: 'Камин', cat: 'living', w: 2, d: 1, price: 700, lvl: 4, icon: '🔥', fire: true },
   piano:     { name: 'Пианино', cat: 'living', w: 2, d: 1, price: 1200, lvl: 6, icon: '🎹' },
   stove:     { name: 'Русская печь', cat: 'kitchen', w: 2, d: 2, price: 800, lvl: 3, icon: '🧱', fire: true },
-  kitchen:   { name: 'Кухонный гарнитур', cat: 'kitchen', w: 3, d: 1, price: 450, lvl: 2, icon: '🍳' },
+  kitchen:   { name: 'Кухонный гарнитур', cat: 'kitchen', w: 3, d: 1, price: 450, lvl: 2, icon: '🍳', craft: true, cook: true },
   table:     { name: 'Обеденный стол', cat: 'kitchen', w: 2, d: 1, price: 200, lvl: 1, icon: '🍽️' },
   chair:     { name: 'Стул', cat: 'kitchen', w: 1, d: 1, price: 40, lvl: 1, icon: '🪑', sit: 1 },
   samovar:   { name: 'Самовар', cat: 'kitchen', w: 1, d: 1, price: 120, lvl: 2, icon: '🫖' },
@@ -439,6 +439,29 @@ export const CRAFT = {
   loom: [{ k: 'cloth', need: [['sheepfold', 3]], time: 180, xp: 10 }, { k: 'plaid', need: [['cloth', 3]], time: 420, xp: 28 }],
   easel: [{ k: 'still', need: [['planks', 1], ['apple', 2]], time: 300, xp: 15 }, { k: 'landscape', need: [['planks', 1], ['cloth', 1]], time: 480, xp: 26 }],
 };
+const BOWL_ICON = '<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="15" rx="13" ry="5" fill="#e9ddc8"/><ellipse cx="16" cy="14.500" rx="11" ry="4" fill="#f29a2e"/><path d="M9 14q3-4 7-3t7 2q-3 4-7 4t-7-3z" fill="#ffc05a"/><path d="M3 15q1 12 9 13h8q8-1 9-13-3 5-13 5T3 15z" fill="#3d7ac4"/><path d="M6 22q10 4 20 0" fill="none" stroke="#fff" stroke-width="1.500"/><path d="M21 12l7-9 2 1.500-6.500 9z" fill="#b0703c"/></svg>';
+// кухня: блюда; fire — пекут в печи, она должна топиться. Съеденное блюдо даёт прибавку buff на min минут
+export const BUFFS = {
+  walk: { name: 'Быстрый шаг', icon: '👟', text: '+30%' }, work: { name: 'Сила', icon: '💪', text: '−25% ⏱' },
+  crop: { name: 'Щедрый урожай', icon: '🌱', text: '+15%' }, xp: { name: 'Смекалка', icon: '⭐', text: '+25%' },
+};
+export const BUFF_MAX = 60, COOK_MAX = 5;
+export const DISHES = {
+  shchi:    { name: 'Щи', icon: '🍲', buff: 'walk', min: 10, need: [['cabbage', 2], ['carrot', 2]], time: 60, xp: 5 },
+  ukha:     { name: 'Уха', icon: '🥣', buff: 'work', min: 10, need: [['crucian', 2], ['perch', 1], ['carrot', 1]], time: 90, xp: 6 },
+  omelet:   { name: 'Омлет', icon: '🍳', buff: 'xp', min: 10, need: [['coop', 3], ['cabbage', 1]], time: 60, xp: 7 },
+  salad:    { name: 'Овощной салат', icon: '🥗', buff: 'crop', min: 10, need: [['cucumber', 1], ['tomato', 1]], time: 45, xp: 12 },
+  compote:  { name: 'Компот', icon: '🍹', buff: 'walk', min: 20, need: [['apple', 2], ['berrybush', 2]], time: 90, xp: 8 },
+  porridge: { name: 'Тыквенная каша', icon: BOWL_ICON, buff: 'crop', min: 20, need: [['pumpkin', 1], ['rice', 1]], time: 150, xp: 20 },
+  baked:    { name: 'Печёные груши', icon: '🍮', buff: 'crop', min: 30, fire: true, need: [['pear', 2], ['hive', 1]], time: 120, xp: 16 },
+  pie:      { name: 'Яблочный пирог', icon: '🥧', buff: 'xp', min: 20, fire: true, need: [['apple', 2], ['coop', 2], ['hive', 1]], time: 180, xp: 14 },
+  bakedpike:{ name: 'Щука в печи', icon: '🥘', buff: 'work', min: 25, fire: true, need: [['pike', 1], ['tomato', 1]], time: 150, xp: 14 },
+  honeycake:{ name: 'Медовик', icon: '🍰', buff: 'xp', min: 40, fire: true, need: [['hive', 2], ['coop', 3], ['strawberry', 2]], time: 300, xp: 26 },
+};
+CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire }));
+// цена блюда — на треть дороже продуктов
+const rawPrice = k => RES[k]?.price || CROPS[k]?.sell || ITEMS[k].prod.coins / (ANIMALS[k]?.base || 1);
+for (const [k, d] of Object.entries(DISHES)) RES[k] = { name: d.name, icon: d.icon, price: Math.round(d.need.reduce((s, [g, n]) => s + rawPrice(g) * n, 0) * 1.35 / 5) * 5 };
 export const FIRE_TIME = 10 * 60, FIRE_MAX = 30 * 60; // одно полено горит 10 минут, подкинуть можно до получаса
 // размер комнаты (клеток) по уровню дома
 export const HOME_SIZE = [[14, 10], [16, 11], [18, 12]];
