@@ -76,6 +76,8 @@ export const CLEARING = { x0: -QUAY_X - 1, x1: QUAY_X + 1, z0: RIVER.z1, z1: QUA
 export const PITDOOR = { x: 80, z: ROADS[0] - 12 };
 export const PITFRONT = { x: PITDOOR.x, z: PITDOOR.z + 2.6 };
 export const pitHit = (x, z, hw = 0, hd = hw) => Math.abs(x - PITDOOR.x) < 5.6 + hw && z - hd < ROADS[0] - EDGE && z + hd > PITDOOR.z - 5.5;
+// рынок: два одинаковых прилавка в просветах между участками на центральной улице, лицом к ней (+z)
+export const MARKETS = [-15.25, 15.25].map(x => ({ x, z: ROADS[2] - EDGE - 1.5 }));
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
 export const addPlot = p => { PLOTS.push({ x: p.x, z: p.z, f: p.f, extra: true }); return PLOTS.length - 1; };
 // пешеходная сеть: тротуары вдоль улиц, поперечные улицы, дорожки внутри полос, переходы
@@ -197,6 +199,7 @@ export function streetFree(x, z, w, d) {
   if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
   if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd)) return false;
+  if (MARKETS.some(m => Math.abs(x - m.x) < 1.6 + hw && Math.abs(z - m.z) < 2.2 + hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }
 

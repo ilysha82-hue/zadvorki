@@ -1,8 +1,9 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
 import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
-import { ME, logout, top, sendMail } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR } from './layout.js';
+import { ME, logout, top, sendMail, market } from './net.js';
+import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS } from './layout.js';
+import { baseOf, feeOf, LOTS_MAX } from './market.js';
 import { PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday, TOOLS, TOOL_TIER, TOOL_MORE, TOOL_SPEED, toolIcon } from './data.js';
 import { net, S, bus, act, bagCap, toolLv, level, goal, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
@@ -70,7 +71,7 @@ export function init(api) {
   $('#prot').onclick = () => A.rotatePlace();
   $('#pok').onclick = () => A.okPlace();
   $('#panel').addEventListener('click', onPanel);
-  $('#panel').addEventListener('input', e => { const k = { mto: 'to', mtext: 'text', mcoins: 'coins', mn: 'n' }[e.target.id]; if (k) mailForm[k] = e.target.value; });
+  $('#panel').addEventListener('input', e => { const k = { mto: 'to', mtext: 'text', mcoins: 'coins', mn: 'n' }[e.target.id]; if (k) mailForm[k] = e.target.value; if (e.target.id === 'kn') kform.n = e.target.value; if (e.target.id === 'kp') kform.p = e.target.value; if (/^k[np]$/.test(e.target.id)) ksum(); });
   // перетаскивание вещей между ячейками рюкзака и склада (мышью и пальцем)
   let dg = null, skipClick = 0;
   $('#panel').addEventListener('pointerdown', e => { const c = e.target.closest('.cell.f[data-b]'); if (c) dg = { b: c.dataset.b, i: +c.dataset.i, x: e.clientX, y: e.clientY, src: c, el: null }; });
@@ -94,7 +95,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -219,14 +220,52 @@ let ftab = 'bar', htab = 'inv', stab = 'buy', isel = null, iother = 'store';
 let mtab = 'in', mailForm = { to: '', text: '', coins: '', n: '' }, mailAt = null, lastMail = null;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const when = ms => new Date(ms).toLocaleString(LANG === 'en' ? 'en-GB' : 'ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-function attGrid(b) { // ячейки, из которых можно вложить товар в письмо
-  return `<div class="inv ${b !== 'bag' ? 'big' : ''}">${(box(b) || []).map((x, i) => x ? `<button class="cell f ${mailAt && mailAt.b === b && mailAt.i === i ? 'on' : ''}" data-a="matt" data-mb="${b}" data-v="${i}" title="${t(goodsInfo(x.k).name)}"><span>${goodsInfo(x.k).icon}</span><b>${x.n}</b></button>` : '<div class="cell"></div>').join('')}</div>`;
+function attGrid(b, mailAt = mailAtNow(), a = 'matt') { // ячейки, из которых можно вложить товар в письмо
+  return `<div class="inv ${b !== 'bag' ? 'big' : ''}">${(box(b) || []).map((x, i) => x ? `<button class="cell f ${mailAt && mailAt.b === b && mailAt.i === i ? 'on' : ''}" data-a="${a}" data-mb="${b}" data-v="${i}" title="${t(goodsInfo(x.k).name)}"><span>${goodsInfo(x.k).icon}</span><b>${x.n}</b></button>` : '<div class="cell"></div>').join('')}</div>`;
+}
+const mailAtNow = () => mailAt;
+// ---------- рынок ----------
+let ktab = 'buy', kf = '', kat = null, kform = { n: '', p: '' }, klots = null, kAt = 0, kbusy = false, lastSold = null;
+function kload() { kAt = Date.now(); market('list').then(kgot); }
+function kgot(j) { if (j.lots) klots = j.lots; if (cur?.kind === 'market') render(); return j; }
+const knum = () => { const x = kat && box(kat.b)?.[kat.i]; return x ? { x, n: Math.max(1, Math.min(x.n, Math.floor(+kform.n || x.n))), p: Math.max(0, Math.min(1e6, Math.floor(+kform.p || 0))) } : null; };
+const ktotal = q => `+${coin(q.n * q.p - feeOf(q.n * q.p))}`;
+function ksum() { const q = knum(), e = $('#ks'); if (q && e) { e.innerHTML = ktotal(q); e.closest('button').disabled = !q.p; } }
+function marketPanel() {
+  const lots = klots || [], mine = lots.filter(l => l.mine), all = lots.filter(l => !l.mine);
+  let h = `<h2>⚖️ ${t('Рынок')}</h2><div class="ptabs">${[['buy', 'Купить'], ['sell', 'Продать'], ['mine', 'Мои лоты']].map(([k, n]) => `<button data-a="ktab" data-v="${k}" class="${ktab === k ? 'on' : ''}">${t(n)}${k === 'mine' && mine.length ? ` (${mine.length})` : ''}</button>`).join('')}</div>`;
+  if (ktab === 'buy') {
+    const kinds = [...new Set(all.map(l => l.k))]; if (kf && !kinds.includes(kf)) kf = '';
+    if (kinds.length > 1) h += `<div class="kinds">${kinds.map(k => `<button data-a="kf" data-v="${k}" class="${kf === k ? 'on' : ''}" title="${t(goodsInfo(k).name)}">${goodsInfo(k).icon}</button>`).join('')}</div>`;
+    const list = all.filter(l => !kf || l.k === kf).slice(0, 80);
+    h += klots ? (list.length ? '' : `<div class="ab">${t('Пока пусто')}</div>`) : '<div class="ab">…</div>';
+    h += `<div class="goods lots">${list.map(l => { const g = goodsInfo(l.k), q = [...new Set([1, Math.min(5, l.n), l.n])]; return `<div class="good"><span class="gic">${g.icon}<i>${l.n}</i></span><div class="lt"><b>${t(g.name)}</b><small>${esc(l.npc ? t(l.who) : l.who)}</small></div><em>${coin(l.p)}</em><span class="gbt">${q.map(n => `<button data-a="kbuy" data-v="${l.id}" data-n="${n}" data-p="${l.p}" title="${n * l.p}" ${kbusy || S.coins < l.p * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div>`;
+  } else if (ktab === 'sell') {
+    const q = knum(); if (!q) kat = null;
+    h += `<div class="ab">🎒</div>${attGrid('bag', kat, 'kpick')}<div class="ab">🏠</div>${attGrid('store', kat, 'kpick')}`;
+    if (q) {
+      const g = goodsInfo(q.x.k);
+      h += `<div class="ksell"><div class="row att">${g.icon} ${t(g.name)} <span class="ab">${t('скупщик даёт {}', coin(Math.max(1, Math.round(q.x.c / q.x.n))))}</span></div><div class="kf"><label>${t('Сколько')} / ${q.x.n}<input id="kn" type="number" inputmode="numeric" min="1" max="${q.x.n}" value="${esc(kform.n || q.x.n)}"></label><label>${t('Цена за штуку, серебром')}<input id="kp" type="number" inputmode="numeric" min="1" step="1" value="${esc(kform.p)}"></label></div>
+        <button data-a="kput" class="ok" ${kbusy || !q.p || mine.length >= LOTS_MAX ? 'disabled' : ''}>${t('Выставить')} · <span id="ks">${ktotal(q)}</span></button></div>`;
+    }
+  } else {
+    h += mine.length ? `<div class="goods lots">${mine.map(l => { const g = goodsInfo(l.k); return `<div class="good"><span class="gic">${g.icon}<i>${l.n}</i></span><div class="lt"><b>${t(g.name)}</b><small>${l.old ? t('Срок вышел') : ''}</small></div><em>${coin(l.p)}</em><span class="gbt"><button data-a="ktake" data-v="${l.id}" ${kbusy ? 'disabled' : ''}>${t('Снять')}</button></span></div>`; }).join('')}</div>` : `<div class="ab">${t('Пока пусто')}</div>`;
+    const log = S.mlog || [];
+    if (log.length) h += `<h3>${t('Продано')}</h3><div class="klog">${log.map(o => `<div><span>${goodsInfo(o.k).icon} ×${o.n}</span><small>${esc(t(o.who))} · ${when(o.t)}</small><b>+${coin(o.coins)}</b></div>`).join('')}</div>`;
+  }
+  return h;
+}
+// купили мой товар — сказать
+function soldCheck() {
+  const log = S.mlog || [], top = S.mlid || 0;
+  if (lastSold != null) for (const o of log.filter(o => o.id > lastSold).slice(0, 3).reverse()) toast(`⚖️ ${t('Продано на рынке')}: ${goodsInfo(o.k).icon} ×${o.n} · +${coin(o.coins)}`, 'big');
+  lastSold = top;
 }
 // новое письмо пришло — сказать
 export function mailCheck() {
   const top = Math.max(0, ...(S.mail || []).map(m => m.id));
   if (lastMail != null && top > lastMail) { const m = S.mail.find(x => x.id === top); if (m && !m.r) toast(t('✉️ Новое письмо от {}', m?.from || '…'), 'big'); }
-  lastMail = top;
+  lastMail = top; soldCheck();
 } // вкладка окна дома; выбранная ячейка { b: 'bag' | 'store', i }
 // сетка ячеек рюкзака или склада; ячейки можно перетаскивать, нажатие — выбрать
 function invGrid(b) {
@@ -242,7 +281,7 @@ function invBar(boxes, shop) {
 }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
+export function open(kind, pi, id, ex) { if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
 // пришло время нового заказа — попросить
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
@@ -257,7 +296,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); if (cur && (cur.kind === 'orders' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur && (cur.kind === 'orders' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -330,6 +369,7 @@ function render() {
     }).join('') + '</div>');
     h += '<div class="list">' + Object.entries(WINE).filter(([, d]) => d.at === it.type && (!forge || !!d.bar === (ftab === 'bar'))).map(([k, d]) => { const g = goodsInfo(k), room = wineMax(it) - w.rest.length, max = Math.min(...d.need.map(([g, q]) => Math.floor(haveGoods(g) / q))); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(d.need)} · ${fmt(d.time * [1, 1, .8, .6][bLv(it)])} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${max < n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
   }
+  else if (kind === 'market') h += marketPanel();
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
     const list = S.mail || [], un = list.filter(m => !m.r).length;
     h += `<h2>📮 ${t('Почта')}</h2><div class="ptabs"><button data-a="mtab" data-v="in" class="${mtab === 'in' ? 'on' : ''}">📥 ${t('Входящие')}${un ? ` (${un})` : ''}</button><button data-a="mtab" data-v="new" class="${mtab === 'new' ? 'on' : ''}">✉️ ${t('Написать')}</button></div>`;
@@ -452,7 +492,7 @@ function render() {
 }
 function show(h) {
   // поле имени не должно сбрасываться, пока его печатают
-  const ae = document.activeElement, typing = ['hname', 'pname', 'mto', 'mtext', 'mcoins', 'mn'].includes(ae?.id) ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
+  const ae = document.activeElement, typing = ['hname', 'pname', 'mto', 'mtext', 'mcoins', 'mn', 'kn', 'kp'].includes(ae?.id) ? { id: ae.id, v: ae.value, s: ae.selectionStart } : null;
   const el = $('#panel'); el.classList.remove('hide'); if (el.dataset.h === h) return; el.innerHTML = h; el.dataset.h = h;
   if (typing && $('#' + typing.id)) { const n = $('#' + typing.id); n.value = typing.v; n.focus(); n.setSelectionRange(typing.s, typing.s); }
 }
@@ -485,6 +525,22 @@ function onPanel(e) {
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
   if (a === 'craft') return err(act.craft(ex, +v));
   if (a === 'ptab') { ptab = v; return render(); }
+  if (a === 'ktab') { ktab = v; return render(); }
+  if (a === 'kf') { kf = kf === v ? '' : v; return render(); }
+  if (a === 'kpick') { kat = { b: b.dataset.mb, i: +v }; const x = box(kat.b)[kat.i]; kform = { n: '', p: String(Math.ceil((baseOf(x.k) || x.c / x.n) * 1.3)) }; return render(); }
+  if (a === 'kbuy' || a === 'kput' || a === 'ktake') {
+    if (kbusy) return; const q = knum();
+    if (a === 'kput' && !q) return; kbusy = true; b.disabled = true;
+    const r = a === 'kbuy' ? market('buy', { id: +v, n: +b.dataset.n, p: +b.dataset.p }) : a === 'ktake' ? market('take', { id: +v }) : market('sell', { box: kat.b, i: kat.i, k: q.x.k, n: q.n, p: q.p });
+    return r.then(j => {
+      kbusy = false; kAt = Date.now();
+      if (j.error) toast(j.error, 'bad');
+      else if (a === 'kbuy') toast(`${goodsInfo(j.k).icon} +${j.n} 🏠 · −${coin(j.sum)}`);
+      else if (a === 'ktake') toast(`${goodsInfo(j.k).icon} +${j.n} 🏠`);
+      else { kat = null; ktab = 'mine'; }
+      kgot(j);
+    });
+  }
   if (a === 'mtab') { mtab = v; if (v === 'in') act.mailRead(); return render(); }
   if (a === 'mtake') { const r = act.mailTake(+v); if (r && typeof r === 'object') toast(`📎 ${r.coins ? '+' + coin(r.coins) : ''} ${r.g ? goodsInfo(r.g.k).icon + ' ×' + r.g.n + ' 🏠' : ''}`); return err(r); }
   if (a === 'mdel') return err(act.mailDel(+v));
@@ -678,6 +734,7 @@ function renderMap() {
       <text x="${P.x}" y="${P.z + 2.2}">${i + 1}</text>${o === 'me' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">🏡</text>` : o === 'town' ? `<text class="ic" x="${P.x}" y="${P.z - 3}">${neighbor(i).icon}</text>` : ''}</g>`;
   });
   h += `<g class="mp pit" data-pit="1"><title>${t('Шахта')}</title><circle cx="${PITDOOR.x}" cy="${PITDOOR.z - 1}" r="6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${PITDOOR.x}" y="${PITDOOR.z + 1.6}" style="font-size:7px">⛏</text></g>`;
+  for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;
 }

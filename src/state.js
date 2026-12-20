@@ -202,7 +202,7 @@ export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.jo
 export const burning = it => !!it?.fire && it.fire > now();
 // куда положить k: в ячейку с тем же k, иначе в первую пустую; -1 — некуда
 const slotFor = (a, k) => { const i = a.findIndex(x => x && x.k === k); return i >= 0 ? i : a.indexOf(null); };
-const addTo = (a, k, n, c) => { const i = slotFor(a, k); if (i < 0) return false; if (a[i]) { a[i].n += n; a[i].c += c; } else a[i] = { k, n, c }; return true; };
+export const addTo = (a, k, n, c) => { const i = slotFor(a, k); if (i < 0) return false; if (a[i]) { a[i].n += n; a[i].c += c; } else a[i] = { k, n, c }; return true; };
 export function goodsInfo(k) {
   if (RES[k]) return { name: RES[k].name, icon: RES[k].icon };
   if (CROPS[k]) return { name: CROPS[k].name, icon: CROPS[k].icon };

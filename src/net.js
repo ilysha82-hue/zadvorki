@@ -1,7 +1,8 @@
 // Связь с сервером: вход, действия и общая улица.
 // Действие сначала выполняется в браузере (чтобы не ждать), затем уходит на сервер;
 // ответ сервера — правда. Сервер присылает только изменения (seq) и только в чанках рядом с камерой.
-import { S, act, net, emit } from './state.js';
+import { S, act, net, emit, save } from './state.js';
+import { newMarket, marketTick, marketSell, marketBuy, marketTake, marketView } from './market.js';
 import { PLOTS, addPlot, plotChunk, chunkOf } from './layout.js';
 
 const TOKEN = 'zadvorki-token';
@@ -115,6 +116,13 @@ function wrapActs() {
 export const top = () => call('top');
 // письмо другому игроку: ответ сервера сразу обновляет кошелёк и инвентарь
 export function sendMail(m) { return queue(async () => { const q = req(), j = await call('mail', { ...m, ...q }); if (j.me) apply(j, q); return j; }); }
+// рынок: op — list, sell, buy, take; в ответе свежий список лотов. В песочнице — те же правила, свой список
+export function market(op, b = {}) {
+  if (net.on) return queue(async () => { const q = req(), j = await call('market', { op, ...b, ...q }); if (j.me && !pending) apply(j, q); return j; });
+  const M = S.mk ??= newMarket(), dataOf = () => S; marketTick(M, dataOf);
+  const r = op === 'sell' ? marketSell(M, 1, S, b) : op === 'buy' ? marketBuy(M, 1, S, b, S.name || '', dataOf) : op === 'take' ? marketTake(M, 1, S, b) : {};
+  emit('change'); save(); return Promise.resolve({ ...r, lots: marketView(M, 1, () => S.name || '') });
+}
 export function admin(op, data = {}) {
   pending++;
   return new Promise(ok => queue(async () => {

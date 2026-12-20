@@ -5,7 +5,7 @@ import * as M from './models.js';
 import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, holiday } from './data.js';
 import { choppable, TREES, SIDE_TREES } from './state.js';
-import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, PITDOOR } from './layout.js';
+import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, PITDOOR, MARKETS } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -65,6 +65,7 @@ export function buildWorld(scene0) {
   // вход в шахту: тропинка от тротуара и скала с порталом
   { const a = PITDOOR.z + .8, b = Z0 - SIDE - .7; flat(2.2, b - a, '#b59468', PITDOOR.x, (a + b) / 2, .035, alley); }
   const pit = M.mineGate(); pit.position.set(PITDOOR.x, 0, PITDOOR.z); pit.traverse(o => { if (o.isMesh) o.userData.pick = { pit: 1 }; }); scene.add(pit);
+  const stalls = MARKETS.map(m => { const o = M.marketStall(); o.position.set(m.x, 0, m.z); o.traverse(x => { if (x.isMesh) x.userData.pick = { market: 1 }; }); scene.add(o); return o; }); // рынок
   // фонари у бордюра, не напротив калиток и дорожек
   const gates = PLOTS.map((p, i) => p.off ? null : gateOut(i)).filter(Boolean);
   for (const z of ROADS) for (const s of [-1, 1]) for (let n = 5, x = -88; x <= 88.1; x += 8.8, n++) {
@@ -221,5 +222,5 @@ export function buildWorld(scene0) {
     im.setMatrixAt(n, m4); im.setColorAt(n++, c.set('#79ad4a').offsetHSL((Math.random() - .5) * .04, 0, (Math.random() - .5) * .1));
   }
   im.receiveShadow = true; im.visible = !holiday(); scene.add(im);
-  return { forest, root: scene, water, pit };
+  return { forest, root: scene, water, pit, stalls };
 }

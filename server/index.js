@@ -17,6 +17,7 @@ globalThis.document = { documentElement: {} };
 const St = await import('../src/state.js');
 const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC } = await import('../src/layout.js');
 const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
+const Mk = await import('../src/market.js');
 const { MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
 St.net.on = true; St.net.srv = true;
 
@@ -56,7 +57,7 @@ const q = {
 
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
-W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= [];
+W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket();
 // посёлок вырос (Заречье): новые участки встают сразу за прежними, участки из редактора сдвигаются за них
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
@@ -81,9 +82,14 @@ let worldDirty = furnished; const userDirty = new Set(); // наполненны
 const touchPlot = i => { pver[i] = ++seq; worldDirty = true; };
 const touch = k => { ver[k] = ++seq; worldDirty = true; };
 function flush() {
-  if (worldDirty) { q.saveWorld.run(JSON.stringify(W)); worldDirty = false; }
-  for (const id of userDirty) { const u = users.get(id); if (u) q.saveUser.run(JSON.stringify(u.data), u.seen, id); }
-  userDirty.clear();
+  if (!worldDirty && !userDirty.size) return;
+  db.exec('BEGIN'); // улица и игроки — разом: иначе при сбое товар с рынка мог бы пропасть или удвоиться
+  try {
+    if (worldDirty) q.saveWorld.run(JSON.stringify(W));
+    for (const id of userDirty) { const u = users.get(id); if (u) q.saveUser.run(JSON.stringify(u.data), u.seen, id); }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); console.error('flush', e.message); return; }
+  worldDirty = false; userDirty.clear();
 }
 setInterval(flush, 3000);
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { flush(); process.exit(0); });
@@ -216,6 +222,21 @@ function mailSend(u, b) {
   r.data.mail.unshift({ id: r.data.mnid, from: nameOf(u), t: Date.now(), text, coins, g, r: 0 });
   userDirty.add(u.id); userDirty.add(r.id);
   return { ok: true, to: nameOf(r) };
+}
+
+// ---------- рынок: лоты игроков и жителей (правила — src/market.js) ----------
+const dataOf = id => users.get(id)?.data || null;
+function marketWalk() { const r = Mk.marketTick(W.market, dataOf); if (r.ch) worldDirty = true; for (const id of r.paid) userDirty.add(id); }
+setInterval(marketWalk, 30e3); marketWalk();
+function market(u, b) {
+  const op = b.op, M = W.market; let r = {};
+  if (op !== 'list') {
+    if (Date.now() - (u.last.market || 0) < 250) return { error: 'Слишком быстро' };
+    u.last.market = Date.now();
+    r = op === 'sell' ? Mk.marketSell(M, u.id, u.data, b) : op === 'buy' ? Mk.marketBuy(M, u.id, u.data, b, nameOf(u), dataOf) : op === 'take' ? Mk.marketTake(M, u.id, u.data, b) : { error: 'Нельзя' };
+    if (r.ok) { worldDirty = true; userDirty.add(u.id); if (r.seller) userDirty.add(r.seller); delete r.seller; }
+  }
+  return { ...r, lots: Mk.marketView(M, u.id, id => (users.has(id) ? nameOf(users.get(id)) : '…')) };
 }
 
 // ---------- редактор карты (только админ) ----------
@@ -353,6 +374,7 @@ http.createServer(async (req, res) => {
     return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) });
   }
   if (p === '/api/top') return send(res, 200, top(u));
+  if (p === '/api/market') { const r = market(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/mail') { const r = mailSend(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && (Math.abs(b.z) < 300 || Math.abs(b.z - PZ) < 60)) { u.x = b.x; u.z = b.z; }
