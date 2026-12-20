@@ -32,6 +32,7 @@ export const UPS = {
   coop: { price: [500, 1200], text: KEEP }, sheepfold: { price: [900, 2000], text: KEEP }, rabbits: { price: [700, 1600], text: KEEP },
   greenhouse: { price: [600, 1500], text: ['Растёт на 20% быстрее', 'Урожай дороже на 50%'] },
   winery: { price: [2000, 4500], text: ['Вино на 20% быстрее', 'Вино на 40% быстрее, очередь 40'] },
+  smithy: { price: [1800, 4000], text: ['Ковка на 20% быстрее', 'Ковка на 40% быстрее, очередь 40'] },
 };
 // заказы жителей: три сразу, новый — через ORDER_WAIT после сданного, ORDER_SKIP — после отказа; за каждый пятый подарок
 export const ORDER_WAIT = 90e3, ORDER_SKIP = 5 * 60e3, ORDER_GIFT = 5;
@@ -61,11 +62,12 @@ export const holiday = (ms = Date.now()) => { const d = new Date(ms + 3 * 3600e3
 export const XGIFTS = { 1: 'santahat', 3: 'candyscarf', 5: 'frostmitts', 7: 'frostcoat', 10: 'deer' };
 export const DECOR_CATS = ['decor', 'trees', 'orchard', 'shrubs', 'paths'];
 // рюкзак героя: брёвна, потом камни и руды. Вмещает BAG_CAP штук
-// умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте; кузнецу расти не на чем, пока нет кузницы
+// умения персонажа: растут от своих дел; шахтёр — от вырубки в шахте, кузнец — от ковки
 export const SKILLS = {
   garden: { name: 'Садовод', icon: '🌱' }, wood: { name: 'Лесоруб', icon: '🪓' }, carpenter: { name: 'Плотник', icon: '🪚' },
   smith: { name: 'Кузнец', icon: '⚒️' }, miner: { name: 'Шахтёр', icon: '⛏️' }, tailor: { name: 'Портной', icon: '🧵' }, fisher: { name: 'Рыбак', icon: '🎣' },
 };
+const barIcon = (c, hi, lo) => `<svg class="gi" viewBox="0 0 32 32"><path d="M3 22l5-10h16l5 10-3 4H6z" fill="${lo}"/><path d="M8 12h16l5 10H3z" fill="${c}"/><path d="M10 9h12l2 3H8z" fill="${hi}"/><path d="M9.500 14h6l-2 5h-6z" fill="#fff" opacity=".4"/></svg>`;
 export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor' }; // какой станок какое умение качает
 export function skillOf(xp = 0) { let l = 1; const need = k => 20 + (k - 1) * 20; while (xp >= need(l)) { xp -= need(l); l++; } return { lvl: l, cur: xp, need: need(l) }; }
 export const BAG_CAP = 30, BAG_UP = 5, BAG_SLOTS = 12, STORE_SLOTS = 25; // штук в рюкзаке на 1 уровне, прибавка за уровень, ячеек в рюкзаке и на складе дома
@@ -77,6 +79,33 @@ export const WINE = {
   whitebottle: { k: 'whitegrape', grape: 1, time: 130, xp: 4 }, white30: { k: 'whitegrape', grape: 8, time: 1300, xp: 25 }, white60: { k: 'whitegrape', grape: 15, time: 2300, xp: 45 },
   goldbottle: { k: 'goldgrape', grape: 1, time: 300, xp: 12 }, gold30: { k: 'goldgrape', grape: 8, time: 2700, xp: 90 },
 };
+for (const d of Object.values(WINE)) { d.at = 'winery'; d.need = [[d.k, d.grape]]; }
+// кузница: та же очередь — слитки (bar) и изделия на продажу
+Object.assign(WINE, {
+  copperbar: { at: 'smithy', bar: true, need: [['copperore', 3], ['logs', 1]], time: 60, xp: 4 },
+  ironbar: { at: 'smithy', bar: true, need: [['ironore', 3], ['logs', 1]], time: 90, xp: 5 },
+  goldbar: { at: 'smithy', bar: true, need: [['goldore', 3], ['logs', 2]], time: 180, xp: 10 },
+  horseshoe: { at: 'smithy', need: [['ironbar', 1]], time: 60, xp: 5 },
+  bell: { at: 'smithy', need: [['copperbar', 2]], time: 150, xp: 9 },
+  forgelamp: { at: 'smithy', need: [['ironbar', 2], ['copperbar', 1]], time: 240, xp: 14 },
+  ring: { at: 'smithy', need: [['goldbar', 1], ['emerald', 1]], time: 300, xp: 22 },
+  samovar: { at: 'smithy', need: [['copperbar', 5], ['ironbar', 1]], time: 600, xp: 35 },
+});
+// инструменты: ступени — медь, железо, золото; speed — доля времени работы, more — прибавка к добыче
+export const TOOL_TIER = [['', '#9aa3a8'], ['Медный', '#e8763a'], ['Железный', '#a9c0da'], ['Золотой', '#ffcc33']];
+export const TOOL_SPEED = [1, .8, .65, .5], TOOL_MORE = [0, 0, 1, 2];
+export const TOOLS = {
+  axe:    { name: 'Топор', job: '🪵', need: [[['copperbar', 3], ['logs', 10]], [['ironbar', 5], ['logs', 20]], [['goldbar', 6], ['emerald', 1]]] },
+  pick:   { name: 'Кирка', job: '🪨', need: [[['copperbar', 4], ['logs', 8]], [['ironbar', 6], ['logs', 15]], [['goldbar', 7], ['emerald', 2]]] },
+  rod:    { name: 'Удочка', job: '🐟', need: [[['copperbar', 2], ['logs', 12]], [['ironbar', 4], ['logs', 18]], [['goldbar', 5], ['emerald', 1]]] },
+  sickle: { name: 'Серп', job: '🥕', need: [[['copperbar', 3], ['logs', 5]], [['ironbar', 5], ['logs', 10]], [['goldbar', 6], ['emerald', 1]]] },
+};
+export const TOOL_XP = [20, 45, 90];
+const TOOL_SHAPE = { // рукоять и рабочая часть
+  axe: ['M9 27L20 6l3 1.500L12 28.500z', 'M17 5q7-3 11 2 1 6-3 9-3-5-9-6z'], pick: ['M8 27L18 8l3 1.500L11 28.500z', 'M6 9Q18 0 29 14l-2 1Q18 7 7 11z'],
+  rod: ['M5 28L24 4l1.500 1L7.500 29.500z', 'M9 20a3.500 3.500 0 1 0 .1 0zM25 4v12h-1V5zM22.500 16h3.500v3a2 2 0 0 1-3.500 0z'], sickle: ['M6 28l5-8 3 2-5 8z', 'M11 20Q4 4 20 3q10 3 8 13-3-8-10-8-8 2-4 13z'],
+};
+export const toolIcon = (k, lv = 0) => `<svg class="gi" viewBox="0 0 32 32"><path d="${TOOL_SHAPE[k][0]}" fill="#9a6a3c" stroke="#5a3a22" stroke-width=".8"/><path d="${TOOL_SHAPE[k][1]}" fill="${TOOL_TIER[lv][1]}" stroke="#4a3524" stroke-width="1" stroke-linejoin="round"/></svg>`;
 export const WINE_QUEUE = 20; // заказов в очереди не больше
 const barrelIcon = (big, wine = '#8a1f4a') => `<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="${big ? 5 : 8}" rx="${big ? 10 : 8}" ry="2.6" fill="#7a4a2a"/><path d="M${big ? 6 : 8} ${big ? 5 : 8}q-2 ${big ? 11 : 9} 0 ${big ? 22 : 18}h${big ? 20 : 16}q2 -${big ? 11 : 9} 0 -${big ? 22 : 18}z" fill="#b0703c"/><rect x="${big ? 5 : 7}" y="${big ? 10 : 12}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><rect x="${big ? 5 : 7}" y="${big ? 20 : 20}" width="${big ? 22 : 18}" height="2.4" fill="#4a4440"/><text x="16" y="${big ? 31 : 30}" font-size="${big ? 7 : 6.5}" font-weight="800" text-anchor="middle" fill="#5a1a3a" font-family="sans-serif">${big ? 60 : 30}</text><circle cx="16" cy="${big ? 16 : 17}" r="4.6" fill="#f4e6c8"/><circle cx="16" cy="${big ? 16 : 17}" r="3" fill="${wine}"/></svg>`;
 const bottleIcon = (glass, wine, label) => `<svg class="gi" viewBox="0 0 32 32"><path d="M13.5 3h5v8q5 2.500 5 7v9.500q0 2-2 2h-11q-2 0-2-2V18q0-4.500 5-7z" fill="${glass}"/><path d="M10.500 18q0-3 4-4.500v13.500h-4z" fill="${wine}"/><rect x="13" y="2" width="6" height="5" rx="1" fill="${label}"/><rect x="8.500" y="18.500" width="15" height="7" fill="#fbf4e2"/><circle cx="16" cy="22" r="2.300" fill="${wine}"/></svg>`;
@@ -99,6 +128,10 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
   still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 },
+  // из кузницы
+  copperbar: { name: 'Медный слиток', icon: barIcon('#e8763a', '#f9b48a', '#a8481c'), price: 75 }, ironbar: { name: 'Железный слиток', icon: barIcon('#9fb4cc', '#dbe6f2', '#62758c'), price: 90 }, goldbar: { name: 'Золотой слиток', icon: barIcon('#ffcc33', '#fff0a8', '#c08a14'), price: 190 },
+  horseshoe: { name: 'Подкова', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M8 27Q1 5 16 4t8 23" fill="none" stroke="#4a5666" stroke-width="7" stroke-linecap="round"/><path d="M8 27Q1 5 16 4t8 23" fill="none" stroke="#9fb4cc" stroke-width="4.500" stroke-linecap="round"/><g fill="#3a4450"><circle cx="6.500" cy="18" r="1.100"/><circle cx="9" cy="9.500" r="1.100"/><circle cx="23" cy="9.500" r="1.100"/><circle cx="25.500" cy="18" r="1.100"/></g></svg>', price: 130 },
+  bell: { name: 'Колокольчик', icon: '🔔', price: 220 }, forgelamp: { name: 'Кованый фонарь', icon: '🏮', price: 380 }, ring: { name: 'Кольцо с изумрудом', icon: '💍', price: 430 }, samovar: { name: 'Самовар', icon: '🫖', price: 720 },
   // вино с винодельни
   winebottle: { name: 'Бутылка красного вина 0,75 л', icon: bottleIcon('#2f4a2a', '#8a1f4a', '#a8332b'), price: 520 }, wine30: { name: 'Бочка красного вина 30 л', icon: barrelIcon(false), price: 3900 }, wine60: { name: 'Бочка красного вина 60 л', icon: barrelIcon(true), price: 7600 },
   whitebottle: { name: 'Бутылка белого вина 0,75 л', icon: bottleIcon('#8fa84a', '#e6e08a', '#d9c27a'), price: 590 }, white30: { name: 'Бочка белого вина 30 л', icon: barrelIcon(false, '#e0dc7a'), price: 4450 }, white60: { name: 'Бочка белого вина 60 л', icon: barrelIcon(true, '#e0dc7a'), price: 8700 },
@@ -164,6 +197,7 @@ export const ITEMS = {
   hive:       { name: 'Улей', cat: 'animals', price: 300, lvl: 4, w: 1, d: 1, icon: '🐝', prod: { time: 900, coins: 96, xp: 11, icon: '🍯' }, boost: { r: 5, tree: 1.2 }, h: 1.5, desc: 'Мёд раз в 15 минут. Пчёлы опыляют сад: деревья в радиусе 5 клеток дают +20%.' },
   sheepfold:  { name: 'Овчарня', cat: 'animals', price: 800, lvl: 5, w: 2, d: 2, icon: '🐑', prod: { time: 900, coins: 140, xp: 14, icon: '🧶' }, h: 2.2, desc: 'Овцы дают шерсть раз в 15 минут.' },
   winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 2, d: 2, icon: '🍷', unique: true, wine: true, h: 2.3, desc: 'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.' },
+  smithy:     { name: 'Кузница', cat: 'animals', price: 1200, lvl: 5, w: 2, d: 2, icon: '⚒️', unique: true, wine: true, h: 2.3, desc: 'Плавит руду в слитки, куёт изделия и инструменты.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
 
   xtree:      { name: 'Новогодняя ёлка', cat: 'newyear', price: 250, lvl: 1, w: 2, d: 2, icon: '🎄', uyut: 10, h: 3.9, desc: 'Уют +10.' },

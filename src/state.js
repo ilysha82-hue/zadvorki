@@ -1,5 +1,5 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
+import { TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
@@ -121,6 +121,17 @@ export function plotBonus(i) {
   const p = S.plots[i];
   return Math.min(UYUT_CAP, uyut(i)) / 100 + (HOUSE_LEVELS[(p.house?.level || 1) - 1]?.bonus || 0) + (p.items.some(it => def(it).bonus) ? .1 : 0);
 }
+// инструменты героя: ступень 0…3, скорость работы, прибавка к добыче
+export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
+export const toolSpeed = k => TOOL_SPEED[toolLv(k)];
+const toolMore = k => TOOL_MORE[toolLv(k)];
+// можно ли выковать следующую ступень: null или что мешает
+export function forgeCheck(i, id, k) {
+  const it = int(i, id) && item(i, id); if (!it || it.type !== 'smithy' || S.plots[i].owner !== 'me' || !own(TOOLS, k)) return 'Нельзя';
+  const need = TOOLS[k].need[toolLv(k)]; if (!need) return 'Уже лучший уровень';
+  for (const [g, n] of need) if (haveGoods(g) < n) return t('Не хватает: {}', t(goodsInfo(g).name));
+  return null;
+}
 // сколько животных в постройке и её уровень (1–3); с 3 уровня у животных копится до 3 сборов
 export const animals = it => ANIMALS[it.type] ? it.n || ANIMALS[it.type].base : 0;
 export const bLv = it => UPS[it.type] ? it.lv || 1 : 0;
@@ -149,6 +160,7 @@ export function harvestValue(i, it) {
   if (d.bed) { const c = CROPS[it.crop.k]; base = c.sell; xp = c.xp; icon = c.icon; if (it.crop.g) { base *= 3; icon = RES.goldgrape.icon; } if (bLv(it) >= 3) base *= 1.5; } else { base = d.prod.coins; xp = d.prod.xp; icon = d.prod.icon; }
   if (ANIMALS[it.type]) { const k = animals(it) / ANIMALS[it.type].base * cycles(i, it); base *= k; xp = Math.round(xp * k); n = animals(it) * cycles(i, it); }
   let m = 1 + plotBonus(i);
+  if (d.bed && S.plots[i].owner === 'me') m *= 1 + .1 * toolLv('sickle');
   if (d.bed && near(i, it, 'crop').length) m *= 1.2;
   if (d.tree && near(i, it, 'tree').length) m *= 1.2;
   return { coins: Math.round(base * m), xp, icon, n };
@@ -248,6 +260,7 @@ export const GOALS = [
   { text: 'Расширьте дом до мансарды', done: () => S.plots.some((p, i) => isMine(i) && p.house?.level >= 2), reward: 400 },
   { text: 'Поставьте теплицу', done: () => count('greenhouse') >= 1, reward: 500 },
   { text: 'Выполните заказ жителя', done: () => st('order') >= 1, reward: 100 },
+  { text: 'Выкуйте инструмент в кузнице', done: () => st('forge') >= 1, reward: 200 },
 ];
 export const goal = () => GOALS[S.goal];
 export function checkGoals() {
@@ -275,6 +288,7 @@ export function orderPool() {
   const res = (k, n, lvl = 1) => L >= lvl && out.push([k, RES[k].price, n]);
   res('logs', 15); res('crucian', 5); res('perch', 4, 2); res('stone', 15, 3); res('copperore', 8, 4); res('ironore', 8, 4); res('pike', 3, 4); res('goldore', 5, 7);
   for (const k of home) for (const r of CRAFT[k] || []) res(r.k, 4);
+  if (mine.has('smithy')) { res('horseshoe', 4); res('copperbar', 5); res('ironbar', 5); res('bell', 2, 6); res('samovar', 1, 8); }
   if (mine.has('winery')) { res('winebottle', 8); res('whitebottle', 6, 7); res('goldbottle', 1, 9); }
   return out;
 }
@@ -310,7 +324,7 @@ export const act = {
     if (S.chop[i]) return 'Здесь уже пень';
     const room = bagCap() - bagCount(); if (room <= 0 || slotFor(S.bag, 'logs') < 0) return 'Рюкзак полон — продайте брёвна или выложите их дома';
     // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
-    const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits)), felled = hits >= chopsFor(i);
+    const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits) + toolMore('axe')), felled = hits >= chopsFor(i);
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
     addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
@@ -320,8 +334,9 @@ export const act = {
     if (typeof x !== 'number' || typeof z !== 'number' || !waterAt(x, z)) return 'Здесь не порыбачить';
     const k = fishFor(x, z), xp = FISH[k].xp;
     if (bagCount() >= bagCap() || slotFor(S.bag, k) < 0) return 'Рюкзак полон — выложите добычу дома';
-    addTo(S.bag, k, 1, RES[k].price); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
-    return { k, n: 1, xp };
+    const n = Math.min(bagCap() - bagCount(), toolLv('rod') >= 3 ? 2 : 1);
+    addTo(S.bag, k, n, n * RES[k].price); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k, n, xp };
   },
   // шахта: вырубить клетку, к которой есть проход; S.dug — общие выработки (клетка → когда)
   dig(i) {
@@ -329,7 +344,7 @@ export const act = {
     if (!exposed(S.dug, i)) return 'Сюда пока не добраться';
     const d = dropOf(i), room = bagCap() - bagCount(), fits = d && room > 0 && slotFor(S.bag, d.k) >= 0;
     if (d?.ore && !fits) return 'Рюкзак полон — выложите добычу дома'; // земля рубится и с полным рюкзаком, камень просто остаётся
-    const n = fits ? Math.min(room, d.n) : 0, xp = d?.ore ? 4 : 1;
+    const n = fits ? Math.min(room, d.n + (d.ore && d.k !== 'emerald' ? toolMore('pick') : 0)) : 0, xp = d?.ore ? 4 : 1;
     S.dug[i] = now(); if (n) addTo(S.bag, d.k, n, n * RES[d.k].price);
     bump('dig'); train('miner', xp); gain(0, xp); checkGoals(); save(); emit('dug', [i]); emit('change');
     return { k: n ? d.k : null, n, xp };
@@ -352,11 +367,11 @@ export const act = {
   // винодельня: заказать n штук вина k (виноград со склада дома, потом из рюкзака)
   wineOrder(i, id, k, n) {
     if (!int(i, id, n) || !own(WINE, k) || n < 1 || n > WINE_QUEUE) return 'Нельзя';
-    const it = item(i, id); if (!it || !def(it).wine || S.plots[i].owner !== 'me') return 'Нельзя';
+    const it = item(i, id), rc = WINE[k]; if (!it || rc.at !== it.type || S.plots[i].owner !== 'me') return 'Нельзя';
     const w = wineSettle(it);
     if (w.rest.length + n > wineMax(it)) return t('В очереди не больше {}', wineMax(it));
-    const need = WINE[k].grape * n; if (haveGoods(WINE[k].k) < need) return t('Нужно {} × {}', need, t(goodsInfo(WINE[k].k).name));
-    takeGoods(WINE[k].k, need);
+    for (const [g, q] of rc.need) if (haveGoods(g) < q * n) return t('Нужно {} × {}', q * n, t(goodsInfo(g).name));
+    for (const [g, q] of rc.need) takeGoods(g, q * n);
     if (!it.wq.length) { it.ws = now(); it.wt = 0; }
     for (let j = 0; j < n; j++) it.wq.push(k);
     it.wt = (it.wt || 0) + n * WINE[k].time * wineSpeed(it) * 1000; emit('change'); save(); return null;
@@ -429,6 +444,12 @@ export const act = {
     if (def(it).wine && it.wq.length) it.wt = wineInfo(it).left;
     gain(0, 15); return done();
   },
+  // выковать инструмент следующей ступени
+  forge(i, id, k) {
+    const e = forgeCheck(i, id, k); if (e) return e;
+    const l = toolLv(k), xp = TOOL_XP[l]; for (const [g, n] of TOOLS[k].need[l]) takeGoods(g, n);
+    S.tools = { ...S.tools, [k]: l + 1 }; train('smith', xp); bump('forge'); gain(0, xp); done(); return { k, lv: l + 1, xp };
+  },
   // забрать готовое вино на склад дома
   wineTake(i, id) {
     if (!int(i, id)) return 'Нельзя';
@@ -438,6 +459,7 @@ export const act = {
     const free = S.store.filter(x => !x).length, need = got.filter(([k]) => !S.store.some(x => x && x.k === k)).length;
     if (need > free) return 'Склад дома полон — продайте что-нибудь';
     let xp = 0; for (const [k, n] of got) { addTo(S.store, k, n, n * RES[k].price); xp += WINE[k].xp * n; }
+    if (it.type === 'smithy') { train('smith', xp); bump('smith'); }
     it.wo = {}; gain(0, xp); bump('harvest'); emit('change'); save(); return { got, xp };
   },
   // почта: забрать вложение (деньги — в кошелёк, товар — на склад дома), удалить письмо, отметить прочитанным

@@ -11,8 +11,8 @@ import { WINTER, XT, townTree, initWinter, winterTick, pop } from './winter.js';
 import { uTime, snowy, matSolid0, matWind0, matSolid, matWind, Kit } from './kit.js';
 import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
-import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS } from './data.js';
-import { animals, cropKey, petReady, xReady, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
+import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
+import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
@@ -264,15 +264,15 @@ function bubbleMat(icon, ring) {
 }
 const bubbles = new Map();
 // колба над винодельней: наполняется снизу вверх по ходу всей очереди, под ней — сколько осталось
-function drawFlask(c, fill, text, done) {
+function drawFlask(c, fill, text, done, hot) { // hot — над кузницей: расплав вместо вина
   c.clearRect(0, 0, 128, 148);
   const cx = 64, cy = 76, r = 36;
-  const body = () => { c.beginPath(); c.moveTo(cx - 12, 12); c.lineTo(cx - 12, cy - r + 6); c.arc(cx, cy, r, -Math.PI / 2 - 1.23, -Math.PI / 2 + 1.23 + Math.PI * 2 - .0001, false); c.lineTo(cx + 12, cy - r + 6); c.lineTo(cx + 12, 12); };
+  const body = () => { c.beginPath(); c.moveTo(cx - 12, 12); c.arc(cx, cy, r, -Math.PI / 2 - .34, -Math.PI / 2 + .34, true); c.lineTo(cx + 12, 12); };
   c.fillStyle = 'rgba(0,0,0,.18)'; c.beginPath(); c.ellipse(cx, 142, 22, 5, 0, 0, 7); c.fill();
   body(); c.fillStyle = 'rgba(255,255,255,.92)'; c.fill();
   c.save(); body(); c.clip(); // вино снизу вверх
   const top = cy + r - fill * (2 * r + 6);
-  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
+  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, hot ? '#ffc23a' : done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, hot ? '#d8431a' : '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
   c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(0, top, 128, 4); c.restore();
   body(); c.lineWidth = 6; c.strokeStyle = done ? '#5ea65a' : '#7a5a8a'; c.stroke();
   c.fillStyle = '#c8a070'; c.fillRect(cx - 15, 6, 30, 9); // пробка
@@ -295,7 +295,7 @@ function wineFlask(i, it, seen) {
     overlay.add(b); bubbles.set(key, b);
   }
   const done = !w.rest.length, text = done ? '✓ ' + w.n : clock2(w.left) + (w.n ? ' · ' + w.n : ''), sig = text + '|' + Math.round(w.fill * 60);
-  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
+  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done, it.type === 'smithy'); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
   const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
   b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(c.x, (def(it).h || 2) + .3, c.z), s: 1.15, ph: it.id * .7 };
 }
@@ -347,9 +347,18 @@ function dressHero() {
   np.body.position.copy(old.position); np.body.rotation.copy(old.rotation);
   hero.root.remove(old); hero.root.add(np.body); hero.body = np.body; hero.legs = np.legs; hero.arms = np.arms;
 }
-const axe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .7, '#8a5f3a', 0, -.35, 0, 0, 0, 0, 6); k.box(.05, .16, .2, '#9aa3a8', 0, -.66, .1, 0, 0, 0, .01); const m = k.mesh(); m.visible = false; return m; })();
-const pickaxe = (() => { const k = new Kit(.02); k.cyl(.025, .03, .8, '#8a5f3a', 0, -.38, 0, 0, 0, 0, 6); for (const s of [-1, 1]) { k.box(.06, .07, .24, '#8b9399', 0, -.72, s * .12, s * -.3, 0, 0, .01); k.cone(.04, .16, '#aab2b8', 0, -.67, s * .3, s * 1.25, 0, 0, 5); } const m = k.mesh(); m.visible = false; return m; })();
-function holdAxe() { for (const t of [axe, pickaxe]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } hero.arms[1].add(rod); rod.position.set(0, -.45, 0); rod.rotation.set(-1.05, 0, 0); }
+const axe = mkAxe(0), pickaxe = mkPick(0), hammer = (() => { const k = new Kit(.02); k.cyl(.025, .03, .5, '#8a5f3a', 0, -.25, 0, 0, 0, 0, 6); k.box(.11, .11, .26, '#59616a', 0, -.5, 0, 0, 0, 0, .02); const m = k.mesh(matSolid0); m.visible = false; return m; })();
+function mkAxe(l) { const k = new Kit(.02); k.cyl(.025, .03, .7, '#8a5f3a', 0, -.35, 0, 0, 0, 0, 6); k.box(.05, .16, .2, TOOL_TIER[l][1], 0, -.66, .1, 0, 0, 0, .01); if (l) k.box(.055, .05, .06, '#4a3524', 0, -.66, 0, 0, 0, 0, .01); const m = k.mesh(matSolid0); m.visible = false; return m; }
+function mkPick(l) { const C = TOOL_TIER[l][1], k = new Kit(.02); k.cyl(.025, .03, .8, '#8a5f3a', 0, -.38, 0, 0, 0, 0, 6); for (const s of [-1, 1]) { k.box(.06, .07, .24, C, 0, -.72, s * .12, s * -.3, 0, 0, .01); k.cone(.04, .16, C, 0, -.67, s * .3, s * 1.25, 0, 0, 5); } const m = k.mesh(matSolid0); m.visible = false; return m; }
+// в руках — инструмент той ступени, что выкована
+let toolSig = '';
+const reel = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .07, 12), new THREE.MeshStandardMaterial({ roughness: .4 })); reel.rotation.z = Math.PI / 2; reel.position.z = .06; rod.add(reel);
+function syncTools() {
+  const sig = toolLv('axe') + '|' + toolLv('pick') + '|' + toolLv('rod'); if (sig === toolSig) return; toolSig = sig;
+  for (const [m, n] of [[axe, mkAxe(toolLv('axe'))], [pickaxe, mkPick(toolLv('pick'))]]) { m.geometry.dispose(); m.geometry = n.geometry; }
+  reel.visible = toolLv('rod') > 0; reel.material.color.set(TOOL_TIER[toolLv('rod')][1]);
+}
+function holdAxe() { for (const t of [axe, pickaxe, hammer]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } hero.arms[1].add(rod); rod.position.set(0, -.45, 0); rod.rotation.set(-1.05, 0, 0); }
 holdAxe();
 bus.addEventListener('wear', () => { dressHero(); holdAxe(); });
 scene.add(hero.root);
@@ -542,7 +551,7 @@ function fishTick(dt, t) {
   let sag = .5;
   if (F.phase === 'cast') { // поплавок летит дугой от кончика удилища
     const k = Math.min(1, Math.max(0, (F.t - .4) / .5)); hook.set(tip.x + (F.x - tip.x) * k, tip.y * (1 - k) + .06 * k + Math.sin(k * Math.PI) * 1.1, tip.z + (F.z - tip.z) * k); if (!k) hook.y -= .4; sag = .1;
-    if (k >= 1) { F.phase = 'wait'; F.t = 0; F.wait = 3 + Math.random() * 5; F.nib = .8 + Math.random(); ripple(scene, F.x, F.z); }
+    if (k >= 1) { F.phase = 'wait'; F.t = 0; F.wait = (3 + Math.random() * 5) * toolSpeed('rod'); F.nib = .8 + Math.random(); ripple(scene, F.x, F.z); }
   } else if (F.phase === 'wait') {
     hook.set(F.x, .05 + Math.sin(t * 2.1) * .025, F.z);
     if (F.t > F.nib) { F.nib = F.t + 1.2 + Math.random() * 1.6; ripple(scene, F.x, F.z, .5); }
@@ -558,7 +567,7 @@ function fishTick(dt, t) {
     if (F.t > 1.15) {
       f.visible = false; const j = F.job, r = act.fish(F.x, F.z);
       if (typeof r === 'string') { H.job = null; stopFish(); return UI.toast(r, 'bad'); }
-      UI.floater({ x: P.x, y: 2, z: P.z }, `${goodsInfo(r.k).icon} +1 🎒 <small>+${r.xp} ⭐</small>`, 'plant');
+      UI.floater({ x: P.x, y: 2, z: P.z }, `${goodsInfo(r.k).icon} +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant');
       if (bagFull()) { H.job = null; stopFish(); return UI.toast('Рюкзак полон — выложите добычу дома', 'bad'); }
       return cast(j); // закидываем снова, пока не уйдёт
     }
@@ -589,7 +598,7 @@ function leaveMine() {
   hero.root.position.set(back.x, 0, back.z); Object.assign(view, MN.view); Object.assign(cur, MN.view);
   MN = null; document.body.classList.remove('pit'); UI.inside(false); chunksTick();
 }
-const dropTools = () => { axe.visible = pickaxe.visible = false; hero.body.rotation.x = 0; };
+const dropTools = () => { axe.visible = pickaxe.visible = hammer.visible = false; hero.body.rotation.x = 0; };
 function stopDig() { if (H.job?.kind === 'dig') { MN?.pit.stop(H.job.cell); H.job = null; H.work = 0; H.path = []; dropTools(); } }
 // отметить клетку на вырубку или снять отметку
 function markCell(i, on) {
@@ -761,7 +770,9 @@ function beginJob(j) {
   }
   const it = item(j.pi, j.id); if (!it) return;
   if (blockedFor(hero.root.position, j.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
-  const g = itemGoal(j.pi, it), path = heroPath(g.ok, g.hint, j.kind === 'sit' ? null : null);
+  const g = itemGoal(j.pi, it); let path = null;
+  if (j.kind === 'forge') { const a = seatO(j.pi, j.id)?.localToWorld(new THREE.Vector3(.21, 0, 1.2)); if (a) path = heroPath((x, z) => Math.hypot(x - a.x, z - a.z) < .4, a); } // встать к наковальне
+  path ||= heroPath(g.ok, g.hint);
   if (!path) return UI.toast('Не подойти — путь загорожен', 'bad');
   H.job = j; H.path = path;
 }
@@ -778,6 +789,10 @@ function finishJob() {
   }
   const it = item(j.pi, j.id); if (!it) return;
   const pos = itemPos(it), wp = { ...toWorld(j.pi, pos.x, pos.z), y: (def(it).h || 1.2) };
+  if (j.kind === 'forge') {
+    const r = act.forge(j.pi, j.id, j.tool); if (typeof r === 'string') return UI.toast(r, 'bad');
+    pop(hero.root.position.x, 1.2, hero.root.position.z); UI.floater(wp, `${toolIcon(r.k, r.lv)} <small>+${r.xp} ⭐</small>`, 'plant'); UI.toast(`${toolIcon(r.k, r.lv)} ${tr(TOOLS[r.k].name)} ${'★'.repeat(r.lv)}`, 'big'); return;
+  }
   if (j.kind === 'feed') { FEED = null; UI.floater(wp, '🦆 🍞 💛', 'plant'); return; }
   if (j.kind === 'wine') {
     const r = act.wineTake(j.pi, j.id);
@@ -806,6 +821,9 @@ function heroTick(dt, t) {
     } else if (H.job && H.job.kind === 'dig') { // замах киркой; на каждый удар клетка вздрагивает и сыплется
       const ph = t * 8, s = Math.max(0, Math.sin(ph)), a = -2.7 + s * 2.2; hero.arms[0].rotation.x = hero.arms[1].rotation.x = a; hero.body.rotation.x = s * .22; pickaxe.visible = true;
       const b = Math.floor((ph - 1.2) / (Math.PI * 2)); if (b !== H.beat) { H.beat = b; MN.pit.hit(H.job.cell, 1 - Math.max(0, H.work) / H.total, hero.root.position); }
+    } else if (H.job && H.job.kind === 'forge') { // удары молотом, из-под молота искры
+      const ph = t * 6, s = Math.max(0, Math.sin(ph)); hero.arms[1].rotation.x = -2.3 + s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = .08 + s * .12; hammer.visible = true;
+      const b = Math.floor((ph - 1.5) / (Math.PI * 2)), P = hero.root.position, r = hero.root.rotation.y; if (b !== H.beat) { if (H.beat !== -1) pop(P.x + Math.sin(r) * .7, .85, P.z + Math.cos(r) * .7, true); H.beat = b; }
     } else if (H.job && H.job.kind === 'feed') { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
     if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
@@ -821,12 +839,12 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'dig') {
     if (!diggable(S.dug, H.job.cell)) { H.job = null; return; }
     const c = pitPos(H.job.cell); turn(hero.root, Math.atan2(c.x - hero.root.position.x, c.z - hero.root.position.z), 1);
-    H.work = H.total = digTime(H.job.cell); return;
+    H.work = H.total = digTime(H.job.cell) * toolSpeed('pick'); return;
   }
   if (H.job && H.job.kind === 'chop') {
     const tr = forest.trees[H.job.tree]; if (!tr || tr.chopped) { H.job = null; return; }
     turn(hero.root, Math.atan2(tr.x - hero.root.position.x, tr.z - hero.root.position.z), 1);
-    H.work = 2.4; return;
+    H.work = 2.4 * toolSpeed('axe'); return;
   }
   if (H.job) {
     const it = item(H.job.pi, H.job.id); if (!it) { H.job = null; return; }
@@ -836,6 +854,7 @@ function heroTick(dt, t) {
     if (gap > 1.25) { H.job = null; return UI.toast('Не подойти — путь загорожен', 'bad'); }
     if (H.job.kind === 'sit' || H.job.kind === 'enter') return finishJob();
     if (H.job.kind === 'feed') { FEED = H.job.pi + ':' + H.job.id; H.work = 3.5; return; }
+    if (H.job.kind === 'forge') { const e = forgeCheck(H.job.pi, H.job.id, H.job.tool); if (e) { H.job = null; return UI.toast(e, 'bad'); } H.beat = -1; H.work = 4.6; const a = seatO(H.job.pi, H.job.id)?.localToWorld(new THREE.Vector3(.21, 0, .53)), P = hero.root.position; if (a) turn(hero.root, Math.atan2(a.x - P.x, a.z - P.z), 1); return; }
     H.work = .6; return;
   }
   if (MN && nextDig(dt)) return;
@@ -1393,6 +1412,7 @@ UI.init({
   qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
   wineTake: (pi, id) => queueJob({ kind: 'wine', pi, id }),
+  forge: (pi, id, tool) => { H.queue = H.queue.filter(q => q.kind !== 'forge'); queueJob({ kind: 'forge', pi, id, tool }); },
   edit: editApi,
   sit: goSit, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
@@ -1476,7 +1496,7 @@ function frame() {
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   npcs.forEach(n => npcTickWalk(n, dt));
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
+  syncTools(); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (IN) for (const r of IN.objs.values()) { const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
