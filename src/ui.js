@@ -400,6 +400,7 @@ function render() {
     if (d.cook) { // кухня: порции ×1 ×3 ×5, печь и прибавка от блюда
       const lit = stoveLit();
       return show(h + '<div class="list dishes">' + CRAFT[it.type].map((rc, i) => {
+        if (rc.grill) return '';
         const g = goodsInfo(rc.k), nd = rc.need.map(([k, n]) => `<span class="${haveGoods(k) < n ? 'lack' : ''}" title="${t(goodsInfo(k).name)}">${goodsInfo(k).icon} ${Math.min(haveGoods(k), 99)}/${n}</span>`).join(' ') + (rc.fire ? ` <span class="${lit ? '' : 'lack'}" title="${t('Русская печь')}">🔥</span>` : '');
         return `<div class="line"><span class="gic">${g.icon}</span><div class="dsh"><div><b>${t(g.name)}</b>${buffText(rc.k)}</div><div class="ab nd">${nd}</div><div><span class="ab">${fmt(craftTime(rc, it.type))} · ≈ ${coin(RES[rc.k].price)}</span><span class="gbt">${[1, 3, COOK_MAX].map(n => `<button data-a="craft" data-v="${i}" data-n="${n}" ${!it.job && (!rc.fire || lit) && rc.need.every(([k, q]) => haveGoods(k) >= q * n) ? '' : 'disabled'}>×${n}</button>`).join('')}</span></div></div></div>`;
       }).join('') + '</div>');
@@ -420,6 +421,9 @@ function render() {
       return `<div class="line"><span class="gic">${toolIcon(k, lv)}</span><div><b>${t(T.name)} <i class="tier">${'★'.repeat(l)}${'☆'.repeat(3 - l)}</i></b><div class="ab">${plus}</div>${nd ? `<div class="ab">${need(nd)}</div>` : ''}</div>${nd ? `<button data-a="forge" data-v="${k}" ${ok ? '' : 'disabled'}>${t('Ковать')}</button>` : '<span class="ab">✔</span>'}</div>`;
     }).join('') + '</div>');
     h += '<div class="list">' + Object.entries(WINE).filter(([, d]) => d.at === it.type && (!forge || !!d.bar === (ftab === 'bar'))).map(([k, d]) => { const g = goodsInfo(k), room = wineMax(it) - w.rest.length, max = Math.min(...d.need.map(([g, q]) => Math.floor(haveGoods(g) / q))); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(d.need)} · ${fmt(d.time * wineSpeed(it))} · ≈ ${coin(RES[k].price)} · ⭐${d.xp}</div></div><span class="gbt">${[1, 5, 10].map(n => `<button data-a="worder" data-v="${k}" data-n="${n}" ${max < n || room < n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('') + '</div>';
+  }
+  else if (kind === 'grill') { // мангал
+    h += `<h2>${def(it).icon} ${t(def(it).name)}</h2><div class="list dishes">` + Object.entries(DISHES).filter(([, d]) => d.grill).map(([k, d]) => { const g = goodsInfo(k), ok = d.need.every(([q, n]) => haveGoods(q) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div class="dsh"><div><b>${t(g.name)}</b>${buffText(k)}</div><div class="ab nd">${d.need.map(([q, n]) => `<span class="${haveGoods(q) < n ? 'lack' : ''}" title="${t(goodsInfo(q).name)}">${goodsInfo(q).icon} ${Math.min(haveGoods(q), 99)}/${n}</span>`).join(' ')}</div></div><button data-a="grill" data-v="${k}" ${ok ? '' : 'disabled'}>🔥</button></div>`; }).join('') + '</div>';
   }
   else if (kind === 'market') h += marketPanel();
   else if (kind === 'site') h += sitePanel(ex);
@@ -679,6 +683,7 @@ function onPanel(e) {
   if (a === 'wear') { const r = act.wear(v); if (!r) toast(`${WEAR[v].icon} ` + t('Надето: {}', t(WEAR[v].name))); return err(r); }
   if (a === 'unwear') return err(act.unwear(v));
   if (a === 'harvest') { close(); return A.harvest(pi, id); }
+  if (a === 'grill') return A.grill(pi, id, v);
   if (a === 'sit') return A.sit(pi, id, v);
   if (a === 'all') { close(); return A.harvestAll(pi); }
   if (a === 'move') { close(); return A.startMove(pi, id); }
@@ -811,6 +816,12 @@ function renderMap() {
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;
+}
+// находки леса на плане, пока действует подзорная труба: список [x, z, редкая]
+let spySig = '';
+export function mapSpy(L) {
+  const g = $('#mhero')?.parentNode, sig = L.length + ':' + L.map(q => q[0] | 0).join(); if (!g || (sig === spySig && (!L.length || g.querySelector('.mspy')))) return; spySig = sig;
+  g.querySelectorAll('.mspy').forEach(x => x.remove()); $('#mhero').insertAdjacentHTML('beforebegin', L.map(([x, z, r]) => `<circle class="mspy" cx="${x}" cy="${z}" r="${r ? 3.4 : 2.4}" fill="${r ? '#8a4ad8' : '#e23d2f'}" stroke="#fff" stroke-width=".8"/>`).join(''));
 }
 export function mapTick(hx, hz, vx, vz, dist) {
   const c = $('#mhero'), v = $('#mview'); if (!c) return;

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 globalThis.document = { documentElement: {} }; globalThis.location = { search: '' };
-const St = await import('./state.js'), { ANIMALS, ITEMS, CROPS, WINE, DISHES, RES, DAILY, skillUp, SKILLS, SKILL_UP } = await import('./data.js');
+const St = await import('./state.js'), { CONSTS, RELAX, ANIMALS, ITEMS, CROPS, WINE, DISHES, RES, DAILY, skillUp, SKILLS, SKILL_UP } = await import('./data.js');
 const fresh = o => { const s = { ...St.newPlayer(), nid: 1, plots: [], chop: {}, dug: {}, town: {}, likes: {}, ...o }; St.useState(s); return s; };
 
 test('старый счётчик целей переезжает без повторных наград', () => {
@@ -26,5 +26,18 @@ test('у новых вещей всё на месте, дело выгодно',
   for (const k of ['cottage', 'butter', 'cheese']) { const v = WINE[k].need.reduce((a, [g, n]) => a + n * ITEMS[g].prod.coins / ANIMALS[g].base, 0); assert.ok(RES[k].price > v * 1.2, k); }
   for (const k of ['corn', 'watermelon', 'pepper', 'pineapple', 'kiwi']) assert.ok(CROPS[k].sell > CROPS[k].seed * 2);
   for (const k of ['syrniki', 'icecream', 'corncheese']) for (const [g] of DISHES[k].need) assert.ok(ITEMS[g] || CROPS[g] || RES[g], g);
+  for (const k in DISHES) if (DISHES[k].grill) for (const [g] of DISHES[k].need) assert.ok(ITEMS[g] || CROPS[g] || RES[g], g);
+  for (const C of Object.values(CONSTS)) { const used = new Set(C.e.flat()); assert.equal(used.size, C.p.length); assert.ok([...used].every(i => C.p[i])); }
   for (const k in DAILY) assert.ok(DAILY[k].n > 0);
+});
+test('отдых, звёзды, голуби и мангал: награда один раз', () => {
+  const items = ['bathhouse', 'observatory', 'dovecote', 'barbecue'].map((type, i) => ({ id: i + 1, type, x: 0, z: 0, r: 0 })), s = fresh({ plots: [{ owner: 'me', items }] });
+  const skew = St.net.skew; let ms = Math.ceil(Date.now() / 18e5) * 18e5; const at = d => { St.net.skew = ms + d - Date.now(); };
+  try {
+    at(60e3); assert.equal(St.act.relax(0, 1).k, 'work'); assert.equal(St.act.relax(0, 1).k, null); assert.equal(typeof St.act.relax(0, 2), 'string'); assert.equal(typeof St.act.star(0, 2, 0), 'string');
+    for (let n = 0; n < 8; n++) { at(n * 18e5 + 24 * 60e3); const c = s.coins, r = St.act.star(0, 2, 0); assert.ok(r.first && s.coins > c); assert.equal(r.all, n === 7); assert.equal(St.act.star(0, 2, 0).k, null); assert.equal(St.act.star(0, 2, 1).k, 'xp'); assert.equal(St.act.star(0, 2, 1).k, null); }
+    assert.equal(typeof St.act.star(0, 2, 5), 'string'); assert.ok(St.act.doves(0, 3).n > 0); assert.equal(St.act.doves(0, 3).k, null);
+    assert.equal(typeof St.act.grill(0, 4, 'grillveg'), 'string'); assert.equal(typeof St.act.grill(0, 4, 'constructor'), 'string');
+    for (const [k, n] of DISHES.grillveg.need) St.addTo(s.store, k, n, 10); assert.equal(St.act.grill(0, 4, 'grillveg').k, 'grillveg'); assert.equal(typeof St.act.grill(0, 4, 'shchi'), 'string');
+  } finally { St.net.skew = skew; }
 });

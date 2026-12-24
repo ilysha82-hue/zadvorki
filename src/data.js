@@ -516,8 +516,25 @@ export const DISHES = {
   syrniki:  { name: 'Сырники', icon: '🥞', buff: 'crop', min: 45, need: [['cottage', 1], ['coop', 2]], time: 120, xp: 24 },
   icecream: { name: 'Мороженое', icon: '🍨', buff: 'walk', min: 45, need: [['cowshed', 2], ['strawberry', 2], ['hive', 1]], time: 180, xp: 26 },
   corncheese: { name: 'Кукуруза с сыром', icon: '🌽', buff: 'work', min: 60, fire: true, need: [['corn', 2], ['cheese', 1], ['butter', 1]], time: 300, xp: 60 },
+  // на мангале (grill): готовятся сразу, у огня
+  grillveg:  { name: 'Овощи на углях', icon: '🍢', buff: 'crop', min: 25, grill: true, need: [['pepper', 2], ['tomato', 1], ['logs', 1]], time: 0, xp: 14 },
+  grillfish: { name: 'Рыба на углях', icon: BOWL('#c98a4a', '#7a4a26'), buff: 'work', min: 25, grill: true, need: [['perch', 2], ['cucumber', 1], ['logs', 1]], time: 0, xp: 12 },
+  grillcorn: { name: 'Печёная кукуруза', icon: '🌽', buff: 'walk', min: 40, grill: true, need: [['corn', 2], ['butter', 1], ['logs', 1]], time: 0, xp: 22 },
 };
-CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire }));
+CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire, grill: d.grill }));
+// отдых: какую прибавку даёт и на сколько минут; снова — через REST
+export const RELAX = { bathhouse: { buff: 'work', min: 20 }, japan: { buff: 'crop', min: 20 } }, REST = 2 * 3600e3, SPY = 5 * 60e3;
+// созвездия обсерватории: звёзды (x, y от −1 до 1) и линии; каждую ночь видно одно
+export const CONSTS = {
+  bear: { name: 'Большая Медведица', p: [[-1, -.35], [-.6, -.5], [-.28, -.3], [.08, -.1], [.18, .38], [.78, .42], [.88, -.14]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
+  cassiopeia: { name: 'Кассиопея', p: [[-.95, -.3], [-.5, .4], [0, -.12], [.45, .45], [.95, -.35]], e: [[0, 1], [1, 2], [2, 3], [3, 4]] },
+  orion: { name: 'Орион', p: [[-.5, -.8], [.45, -.7], [-.2, .02], [0, -.05], [.2, -.12], [-.4, .85], [.55, .75]], e: [[0, 1], [0, 2], [1, 4], [2, 3], [3, 4], [2, 5], [4, 6], [5, 6]] },
+  swan: { name: 'Лебедь', p: [[0, -.95], [0, -.35], [-.75, -.2], [.75, -.55], [.05, .35], [.12, .95]], e: [[0, 1], [1, 2], [1, 3], [1, 4], [4, 5]] },
+  lyra: { name: 'Лира', p: [[.1, -.9], [-.2, -.5], [.3, -.42], [-.3, .5], [.22, .62]], e: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4]] },
+  lion: { name: 'Лев', p: [[-.95, .3], [-.5, -.12], [-.45, .35], [.4, -.2], [.5, .45], [.45, -.6], [.75, -.85], [1, -.6]], e: [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [3, 4], [3, 5], [5, 6], [6, 7]] },
+  smallbear: { name: 'Малая Медведица', p: [[.85, -.8], [.6, -.4], [.25, -.1], [-.12, .12], [-.5, 0], [-.75, .45], [-.32, .6]], e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 3]] },
+  dolphin: { name: 'Дельфин', p: [[-.5, -.5], [0, -.62], [.25, -.12], [-.25, 0], [.62, .75]], e: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4]] },
+};
 // цена блюда — на треть дороже продуктов
 export const rawPrice = k => RES[k]?.price || CROPS[k]?.sell || ITEMS[k].prod.coins / (ANIMALS[k]?.base || 1);
 for (const [k, d] of Object.entries(DISHES)) RES[k] = { name: d.name, icon: d.icon, price: Math.round(d.need.reduce((s, [g, n]) => s + rawPrice(g) * n, 0) * 1.35 / 5) * 5 };

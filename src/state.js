@@ -1,7 +1,7 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
-import { WILD, wildNow } from './wild.js';
-import { skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
-import { wetBonus, fishTime } from './weather.js';
+import { WILD, wildNow, wildKinds } from './wild.js';
+import { RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
+import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
@@ -132,6 +132,8 @@ export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) 
 // благодарность участнику d, когда здание готово
 export function siteThanks(d, at) { d.mnid = (d.mnid || 0) + 1; (d.mail ??= []).unshift({ id: d.mnid, from: 'Посёлок', sys: 1, t: at, text: 'Спасибо за помощь со стройкой!', coins: SITE_THANKS, g: null, r: 0 }); }
 // прибавка от еды: S.food = { вид: до какого времени }
+export const nightOf = ms => Math.floor(ms / DAY); // номер ночи: вся ночь внутри одних суток игры
+const cheer = (k, min) => { S.food = { ...S.food, [k]: Math.min(now() + BUFF_MAX * 60e3, Math.max(now(), S.food?.[k] || 0) + min * 60e3) }; };
 export const fed = k => (S.food?.[k] || 0) > now();
 export const up = k => skillUp(k, S.skills?.[k]); // прибавка умения
 export const toolSpeed = k => TOOL_SPEED[toolLv(k)] * (fed('work') ? .75 : 1) * (1 - up(TOOL_SKILL[k]));
@@ -343,7 +345,7 @@ export function orderPool() {
   res('logs', 15); res('crucian', 5); res('perch', 4, 2); res('stone', 15, 3); res('copperore', 8, 4); res('ironore', 8, 4); res('pike', 3, 4); res('goldore', 5, 7);
   for (const k of holiday(now()) ? ['cranberry', 'cone'] : ['chanterelle', 'bolete', 'wildberry', 'blueberry']) res(k, 8, 2); // лес по времени года
   for (const k of home) if (k !== 'kitchen') for (const r of CRAFT[k] || []) res(r.k, 4);
-  if (home.has('kitchen')) { const can = new Set(out.map(q => q[0])); for (const [k, d] of Object.entries(DISHES)) if ((!d.fire || home.has('stove')) && d.need.every(([g]) => can.has(g))) res(k, 3); } // блюда — только из того, что у игрока растёт и ловится
+  if (home.has('kitchen')) { const can = new Set(out.map(q => q[0])); for (const [k, d] of Object.entries(DISHES)) if (!d.grill && (!d.fire || home.has('stove')) && d.need.every(([g]) => can.has(g))) res(k, 3); } // блюда — только из того, что у игрока растёт и ловится
   if (mine.has('smithy')) { res('horseshoe', 4); res('copperbar', 5); res('ironbar', 5); res('bell', 2, 6); res('samovar', 1, 8); }
   if (mine.has('cheesery')) { res('cottage', 5); res('butter', 4); res('cheese', 3); }
   if (mine.has('winery')) { res('winebottle', 8); res('whitebottle', 6, 7); res('goldbottle', 1, 9); }
@@ -600,6 +602,7 @@ export const act = {
   craft(id, r, n = 1) {
     if (!int(id, r, n)) return 'Нельзя';
     const it = homeItem(id), rc = it && CRAFT[it.type]?.[r]; if (!rc) return 'Нельзя';
+    if (rc.grill) return 'Нельзя';
     const cook = !!FURN[it.type].cook; if (n < 1 || n > (cook ? COOK_MAX : 1)) return 'Нельзя';
     if (it.job) return cook ? 'Плита занята' : 'Станок занят';
     if (rc.fire && !stoveLit()) return 'Растопите русскую печь';
@@ -623,6 +626,37 @@ export const act = {
     if (t0 > now() && end - now() > BUFF_MAX * 60e3) return 'Уже сыты — попробуйте позже';
     x.c -= Math.round(x.c / x.n); if (!--x.n) a[i] = null;
     S.food = { ...S.food, [d.buff]: end }; bump('eat'); done(); return { k: x.k, buff: d.buff, min: d.min };
+  },
+  // баня и японский сад: после отдыха — прибавка, раз в REST; k: null — отдохнули просто так
+  relax(i, id) {
+    const it = int(i, id) && item(i, id), R = it && own(RELAX, it.type) && RELAX[it.type]; if (!R) return 'Нельзя';
+    if ((S.rx?.[it.type] || 0) > now() - REST) return { k: null };
+    S.rx = { ...S.rx, [it.type]: now() }; cheer(R.buff, R.min); done(); return { k: R.buff, min: R.min };
+  },
+  // обсерватория ночью: собранное созвездие (fall = 0) и пойманная звезда (1), каждое — раз за ночь
+  star(i, id, fall) {
+    const it = int(i, id) && item(i, id); if (it?.type !== 'observatory' || (fall !== 0 && fall !== 1)) return 'Нельзя';
+    if (!isNight(now())) return 'Звёзды видно ночью';
+    const n = nightOf(now()); if (S.sk?.n !== n) S.sk = { n };
+    if (fall) { if (S.sk.fall) return { k: null }; S.sk.fall = 1; cheer('xp', 15); done(); return { k: 'xp', min: 15 }; }
+    if (S.sk.sky) return { k: null };
+    S.sk.sky = 1; const keys = Object.keys(CONSTS), k = keys[n % keys.length], first = !(S.cons || []).includes(k); if (first) S.cons = [...(S.cons || []), k];
+    const all = first && S.cons.length === keys.length, coins = (first ? 200 : 30) + (all ? 1500 : 0), xp = first ? 40 : 8; gain(coins, xp); done(); return { coins, xp, first, all };
+  },
+  // голубятня: голуби облетели двор и принесли находку из леса, раз в REST
+  doves(i, id) {
+    const it = int(i, id) && item(i, id); if (it?.type !== 'dovecote' || S.plots[i].owner !== 'me') return 'Нельзя';
+    if ((S.rx?.dovecote || 0) > now() - REST) return { k: null };
+    const ks = wildKinds(now()), k = ks[Math.floor(now() / 36e5) % ks.length], n = WILD[k].rare ? 1 : 3; if (slotFor(S.store, k) < 0) return 'Склад дома полон — продайте что-нибудь';
+    S.rx = { ...S.rx, dovecote: now() }; addTo(S.store, k, n, n * RES[k].price); done(); return { k, n };
+  },
+  // мангал: блюдо готовится сразу
+  grill(i, id, k) {
+    const it = int(i, id) && item(i, id), d = own(DISHES, k) && DISHES[k]; if (it?.type !== 'barbecue' || S.plots[i].owner !== 'me' || !d?.grill) return 'Нельзя';
+    for (const [g, n] of d.need) if (haveGoods(g) < n) return t('Не хватает: {}', t(goodsInfo(g).name));
+    if (slotFor(S.store, k) < 0) return 'Склад дома полон — продайте что-нибудь';
+    for (const [g, n] of d.need) takeGoods(g, n);
+    addTo(S.store, k, 1, RES[k].price); bump('cook'); train('cook', d.xp); gain(0, d.xp); done(); return { k, xp: d.xp };
   },
   // купить в магазине n штук товара k — в рюкзак
   buy(k, n) {

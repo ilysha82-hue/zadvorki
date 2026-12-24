@@ -366,3 +366,12 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 #buffs .dly.all { background: #e3f3d3; }
 .skill i { font-style: normal; font-size: 13px; font-weight: 800; color: #4f8a35; white-space: nowrap; }
 @media (max-width: 720px) { #goal { font-size: 12px; } #goal p { margin-top: 1px; } }
+
+#stars { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; align-content: center; gap: 8px; background: rgba(6, 9, 28, .86); }
+#stars canvas { cursor: pointer; touch-action: none; }
+#stars h2 { position: absolute; top: 14px; left: 0; right: 0; margin: 0; text-align: center; color: #ffe6a6; pointer-events: none; text-shadow: 0 2px 8px #000; }
+#stars .x { position: absolute; top: 12px; right: 12px; }
+#stars .cons { display: flex; gap: 6px; }
+#stars .cons span { width: 38px; height: 38px; border-radius: 10px; background: rgba(255, 255, 255, .07); border: 1.5px solid rgba(255, 255, 255, .16); }
+#stars .cons .on { border-color: #e0b25a; background: rgba(224, 178, 90, .16); }
+#stars svg { width: 100%; height: 100%; } #stars line { stroke: #ffe28a; stroke-width: .06; } #stars circle { fill: #fff; }

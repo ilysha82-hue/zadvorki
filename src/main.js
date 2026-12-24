@@ -13,7 +13,7 @@ import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
 import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, fed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
-import { CRAFT, RES } from './data.js';
+import { BUFFS, CONSTS, SPY, CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, SITES, waterAt, RIVER } from './layout.js';
 import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
 import * as NET from './net.js';
@@ -23,9 +23,12 @@ import { siteModel } from './sites.js';
 import { PROJECTS } from './data.js';
 import { siteFrac, isPlayer, waterable, watersLeft } from './state.js';
 import { EMOTES } from './data.js';
-import { WILD } from './wild.js';
+import { WILD, wildKinds, wildNow } from './wild.js';
+import { isNight } from './weather.js';
 import * as CHAT from './chat.js';
 import { cow } from './models-high.js';
+import * as AL from './alive.js';
+import { openStars, starsOpen, closeStars } from './stars.js';
 import { root as wildRoot, live as wildLive, placeOf, forageSync } from './forage.js';
 import { initSky, skyTick, setPools, headlight, SUN, W as SKY, force as skyForce } from './sky.js';
 import { now as nowMs } from './state.js';
@@ -358,6 +361,7 @@ function giftBub(key, seen, pick, x, y, z, s) {
 }
 function syncBubbles() {
   const seen = new Set();
+  if (spyT > Date.now() && !IN && !MN) for (const [i, g] of wildLive) { const key = 'spy' + i, m = bubbleMat(RES[g.userData.k].icon, WILD[g.userData.k].rare ? '#8a5ad0' : '#e0a030'); seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(m); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); } b.material = m; b.userData = { pick: { wild: i, pi: -9 }, base: new THREE.Vector3(g.position.x, 1, g.position.z), s: 1.3, ph: i }; }
   S.plots.forEach((p, i) => {
     if (!p.owner || !views[i]) return;
     const mine = p.owner === 'me', canHelp = !mine && !isPlayer(p.owner) && helpsLeft(p.owner) > 0;
@@ -531,6 +535,9 @@ const SEATS = {
   bench: { slots: [[-.42, .43, .02, 0], [.42, .43, .02, 0]] },
   swing: { slots: [[0, .57, 0, 0]], swing: true },
   pool: { slots: [0, 1, 2].map(i => { const a = i * 2.094 + .5; return [Math.sin(a) * .42, .1, Math.cos(a) * .42, a + Math.PI]; }), lie: [[-.38, .48, .62, 0], [0, .48, .62, 0], [.38, .48, .62, 0]] },
+  bathhouse: { slots: [[-.72, .76, -.9, 0], [-.08, .76, -.9, 0]], steam: true },
+  japan: { slots: [[-1.12, .2, -.12, Math.PI / 2]], zen: true },
+  treehouse: { slots: [[-.55, 1.89, .82, 0], [-.05, 1.89, .82, 0]], spy: true },
   kupel: { slots: [[-.3, .5, .06, Math.PI / 2], [.3, .5, .06, -Math.PI / 2]], lie: [[.6, 1.02, -.2, Math.PI / 2], [.6, 1.02, .2, Math.PI / 2]] },
 };
 const seated = new Map(), skey = (pi, id) => pi + ':' + id;
@@ -542,12 +549,13 @@ function seatInfo(pi, id) { const it = seatIt(pi, id), s = seatDef(it); if (!s) 
 function sitDown(w, pi, id, pose) {
   const it = seatIt(pi, id), s = seatDef(it); if (!s) return false;
   const k = skey(pi, id), a = seated.get(k) || [], n = s.slots.findIndex((_, i) => !a[i]); if (n < 0) return false;
-  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, pose: s.swing ? 'swing' : s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
+  a[n] = w; seated.set(k, a); w.seat = { pi, id, n, t: 0, pose: s.steam ? 'steam' : s.zen ? 'zen' : s.spy ? 'spy' : s.swing ? 'swing' : s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
   return true;
 }
 function standUp(w) {
   if (!w.seat) return;
   const a = seated.get(skey(w.seat.pi, w.seat.id)); if (a) a[w.seat.n] = null;
+  { const o = seatO(w.seat.pi, w.seat.id); if (o && w.seat.pose === 'steam' && !a?.some(Boolean)) AL.openBath(o, false); if (o && w.seat.pose === 'zen') AL.petals(o, false); AL.spyglass.removeFromParent(); AL.broom.removeFromParent(); for (const l of w.p.legs) l.rotation.set(0, 0, 0); }
   const sw = seatO(w.seat.pi, w.seat.id)?.userData.swingSeat; if (sw) sw.rotation.x = 0;
   w.p.root.position.set(w.seat.back.x, 0, w.seat.back.z); w.p.body.rotation.set(0, 0, 0); w.p.body.position.set(0, 0, 0); w.seat = null;
 }
@@ -565,6 +573,21 @@ function seatPose(w, t) {
     R.position.set(sv.x, sv.y - .51, sv.z); B.rotation.x = a; B.position.set(0, 0, 0);
     L[0].rotation.x = L[1].rotation.x = -1.45 - a * .6; A[0].rotation.x = A[1].rotation.x = -2.5; return;
   }
+  if (s.pose === 'steam') { // парится: хлещет себя веником
+    AL.openBath(o, true); AL.bathTick(o, t); if (AL.broom.parent !== A[1]) A[1].add(AL.broom);
+    B.rotation.x = .1; B.position.set(0, 0, 0); R.position.set(sv.x, sv.y - .51, sv.z); L[0].rotation.x = L[1].rotation.x = -1.35; A[0].rotation.x = -.5; A[1].rotation.x = -2.2 + Math.sin(t * 6) * .75; return;
+  }
+  if (s.pose === 'zen') { // медитирует, понемногу всплывая над камнями
+    AL.petals(o, true, t); const up = Math.min(1, s.t / 5) * (.16 + Math.sin(t * 1.5) * .05); B.rotation.x = 0; B.position.set(0, 0, 0); R.position.set(sv.x, sv.y - .42 + up, sv.z);
+    L.forEach((l, i) => l.rotation.set(-1.5, 0, i ? -.75 : .75)); A[0].rotation.x = A[1].rotation.x = -.6; return;
+  }
+  if (s.pose === 'spy') { // по лестнице наверх, потом смотрит в подзорную трубу
+    const c = Math.min(1, s.t / 2), m = Math.min(1, Math.max(0, (s.t - 2) / .8)), F0 = Math.PI; B.rotation.x = 0; B.position.set(0, 0, 0);
+    if (m < 1) sv.set(.75 + (lx - .75) * m, 1.89 * c, 1.66 - .3 * c - (1.36 - lz) * m); else sv.set(lx, ly, lz);
+    sv.applyMatrix4(o.matrixWorld); R.position.copy(sv); const k = Math.sin(t * 9) * (m < 1 ? .6 : 0);
+    if (m < 1) { R.rotation.y = o.rotation.y + F0; L[0].rotation.x = k - (c < 1 ? .4 : 0); L[1].rotation.x = -k - (c < 1 ? .4 : 0); A[0].rotation.x = (c < 1 ? -2 : 0) - k; A[1].rotation.x = (c < 1 ? -2 : 0) + k; return; }
+    if (AL.spyglass.parent !== B) B.add(AL.spyglass); R.rotation.y = yaw + Math.sin(t * .5) * .8; L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -1.95; return;
+  }
   if (s.pose === 'sleep') { // спит в кровати на спине, головой к изголовью
     R.position.set(sv.x, sv.y - .1, sv.z); B.rotation.x = -Math.PI / 2; B.position.set(0, Math.sin(t * 1.2) * .006, 0);
     L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -.1; return;
@@ -578,6 +601,20 @@ function seatPose(w, t) {
   if (s.pose === 'sit') { A[0].rotation.x = A[1].rotation.x = -.35; return; }
   R.position.y += Math.sin(t * 2 + s.n * 2) * .018; // плещется
   A[0].rotation.x = -1.15 + Math.sin(t * 3.4 + s.n) * .55; A[1].rotation.x = -1.15 - Math.sin(t * 3.4 + s.n) * .55;
+}
+// отдых идёт: через пять секунд бани или сада — прибавка, наверху дома на дереве — метки над находками леса
+let spyT = 0;
+function relaxTick(dt) {
+  const s = H.seat; if (!s) return; const was = s.t; s.t += dt;
+  if (s.pose === 'spy' && was < 2.8 && s.t >= 2.8) { spyT = Date.now() + SPY; view.dist = ZMAX; syncBubbles(); UI.toast(`🔭 ${wildKinds(nowMs()).map(k => RES[k].icon).join(' ')}`, 'big'); }
+  if ((s.pose === 'steam' || s.pose === 'zen') && was < 5 && s.t >= 5) { const r = act.relax(s.pi, s.id); if (typeof r === 'string') UI.toast(r, 'bad'); else cheerToast(s.pose === 'steam' ? '🧖' : '🧘', r); }
+}
+// все находки, что видны с дерева: для плана посёлка
+const spyList = () => { if (spyT < Date.now()) return []; const L = []; for (const [i, o] of wildNow(nowMs())) { const q = forest.trees[i]; if (q && !q.gone && !q.blocked && S.fg?.[i] !== o.b) L.push([q.x, q.z, !!WILD[o.k].rare]); } return L; };
+function cheerToast(icon, r) { if (r?.k) UI.toast(`${icon} ${BUFFS[r.k].icon} ${tr(BUFFS[r.k].name)} ${BUFFS[r.k].text} · ${r.min} ${tr('мин')}`, 'big'); }
+function starDone(kind, r, key) {
+  if (typeof r === 'string') return UI.toast(r, 'bad'); if (kind === 'fall') return cheerToast('🌠', r);
+  if (r?.coins) UI.toast(`✨ ${tr(CONSTS[key].name)} +${money(r.coins)} · ⭐${r.xp}${r.all ? ' 🏆' : ''}`, 'big');
 }
 function goSit(pi, id, pose) {
   if (blockedFor(hero.root.position, pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
@@ -907,6 +944,9 @@ function finishJob() {
     pop(hero.root.position.x, 1.2, hero.root.position.z); UI.floater(wp, `${toolIcon(r.k, r.lv)} <small>+${r.xp} ⭐</small>`, 'plant'); UI.toast(`${toolIcon(r.k, r.lv)} ${tr(TOOLS[r.k].name)} ${'★'.repeat(r.lv)}`, 'big'); return;
   }
   if (j.kind === 'feed') { FEED = null; UI.floater(wp, '🦆 🍞 💛', 'plant'); return; }
+  if (j.kind === 'stars') return openStars(j.pi, j.id, starDone);
+  if (j.kind === 'doves') { AL.flock(scene, wp.x, 1.9, wp.z); if (!isMine(j.pi)) return; const r = act.doves(j.pi, j.id); if (typeof r === 'string') return UI.toast(r, 'bad'); if (r.k) UI.floater(wp, `🕊️ ${RES[r.k].icon} +${r.n} 🏠`, 'plant'); return; }
+  if (j.kind === 'grill') { const r = act.grill(j.pi, j.id, j.dish); if (typeof r === 'string') return UI.toast(r, 'bad'); UI.floater(wp, `${RES[r.k].icon} +1 🏠 <small>+${r.xp} ⭐</small>`, 'plant'); return; }
   if (j.kind === 'wine') {
     const r = act.wineTake(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
@@ -928,7 +968,7 @@ function finishJob() {
 }
 function heroTick(dt, t) {
   if (F) { if (H.job !== F.job || H.path.length || H.queue.length) stopFish(); else return fishTick(dt, t); }
-  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else return seatPose(H, t); }
+  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else { seatPose(H, t); return relaxTick(dt); } }
   if (H.work > 0) {
     H.work -= dt;
     if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
@@ -944,7 +984,7 @@ function heroTick(dt, t) {
       hero.arms[1].rotation.x = -1.25 + Math.sin(t * 5) * .1; hero.body.rotation.x = .12; can.visible = true;
       if (Math.random() < dt * 14) { const P = hero.root.position, r = hero.root.rotation.y; drop(P.x + Math.sin(r) * .75 + (Math.random() - .5) * .3, .85, P.z + Math.cos(r) * .75 + (Math.random() - .5) * .3); }
     } else if (H.job && H.job.kind === 'forage') { const s = Math.sin(Math.min(1, (1 - H.work) * 1.2) * Math.PI); hero.body.rotation.x = s * .75; hero.arms[0].rotation.x = -s * .9; hero.arms[1].rotation.x = -s * 1.1; // нагнуться и сорвать
-    } else if (H.job && H.job.kind === 'feed') { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
+    } else if (H.job && (H.job.kind === 'feed' || H.job.kind === 'doves')) { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
     if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
     return;
@@ -976,6 +1016,8 @@ function heroTick(dt, t) {
     const [fw, fd] = fp(it.type, it.r), P = hero.root.position, gap = Math.hypot(Math.max(0, Math.abs(P.x - w.x) - fw / 2), Math.max(0, Math.abs(P.z - w.z) - fd / 2));
     if (gap > 1.25) { H.job = null; return UI.toast('Не подойти — путь загорожен', 'bad'); }
     if (H.job.kind === 'sit' || H.job.kind === 'enter') return finishJob();
+    if (H.job.kind === 'stars') return finishJob();
+    if (H.job.kind === 'grill' || H.job.kind === 'doves') { H.work = H.job.kind === 'grill' ? 3 : 1.6; return; }
     if (H.job.kind === 'feed') { FEED = H.job.pi + ':' + H.job.id; H.work = 3.5; return; }
     if (H.job.kind === 'forge') { const e = forgeCheck(H.job.pi, H.job.id, H.job.tool); if (e) { H.job = null; return UI.toast(e, 'bad'); } H.beat = -1; H.work = 4.6; const a = seatO(H.job.pi, H.job.id)?.localToWorld(new THREE.Vector3(.21, 0, .53)), P = hero.root.position; if (a) turn(hero.root, Math.atan2(a.x - P.x, a.z - P.z), 1); return; }
     H.work = H.job.kind === 'water' ? 1.1 : .6; return;
@@ -1414,6 +1456,13 @@ function onClick(e) {
       if (H.seat && H.seat.pi === p.pi && H.seat.id === p.id) { standUp(H); return UI.close(); }
       return goSit(p.pi, p.id, it.type === 'bench' || it.type === 'swing' ? 'sit' : 'bathe'); // скамейка, качели — сесть; бассейн, купель — сесть и плескаться
     }
+    if (SEATS[it.type]) { if (H.seat && H.seat.pi === p.pi && H.seat.id === p.id) { standUp(H); return UI.close(); } return goSit(p.pi, p.id, 'sit'); } // баня, сад, дом на дереве
+    if (it.type === 'observatory' || it.type === 'dovecote' || (it.type === 'barbecue' && mine)) {
+      if (blockedFor(hero.root.position, p.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
+      if (it.type === 'barbecue') return UI.open('grill', p.pi, p.id);
+      if (it.type === 'observatory' && !isNight(nowMs())) return UI.toast('Звёзды видно ночью');
+      standUp(H); queueJob({ kind: it.type === 'dovecote' ? 'doves' : 'stars', pi: p.pi, id: p.id }); UI.close(); return;
+    }
     if (it.type === 'pond') { // пруд: покормить уток
       if (blockedFor(hero.root.position, p.pi)) return UI.toast('🔒 Калитка закрыта', 'bad');
       standUp(H); queueJob({ kind: 'feed', pi: p.pi, id: p.id }); UI.close(); return;
@@ -1563,7 +1612,7 @@ const API = {
   wineTake: (pi, id) => queueJob({ kind: 'wine', pi, id }),
   forge: (pi, id, tool) => { H.queue = H.queue.filter(q => q.kind !== 'forge'); queueJob({ kind: 'forge', pi, id, tool }); },
   edit: editApi,
-  sit: goSit, seatInfo, previewFence, previewHouse,
+  sit: goSit, grill: (pi, id, dish) => { standUp(H); H.queue.push({ kind: 'grill', pi, id, dish }); UI.close(); }, seatInfo, previewFence, previewHouse,
   enter: pi => { const it = S.plots[pi].items.find(x => x.type === 'house'); if (it) queueJob({ kind: 'enter', pi, id: it.id }); },
   homeMove, homeRotate, inside: () => !!IN,
   ate: (icon, html) => { const p = hero.root.position; UI.floater({ x: p.x, y: p.y + 2.1, z: p.z }, `${icon} ${html}`, 'plant'); },
@@ -1650,12 +1699,12 @@ function frame() {
   npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); AL.flockTick(scene, dt); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
-  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); homeTick(); }
+  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); homeTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); emoPose(o, !o.path.length); });

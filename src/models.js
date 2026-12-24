@@ -19,7 +19,7 @@ const sh = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
 const cache = new Map();
 // на ком и на чём снег не лежит: люди, звери, посевы, дорожки
-const NOSNOW = /^(bed|gh|tr|wb|crop|pb|pl|pa|car|bunny|chick|duck|pet|path)\||^sheep/;
+const NOSNOW = /^(bed|gh|tr|wb|crop|pb|pl|pa|car|bunny|chick|duck|pet|path)\||^sheep|^hi\|bathopen/;
 export function make(key, fn) {
   let parts = cache.get(key);
   if (!parts) {
