@@ -2,6 +2,7 @@
 // Каждая модель — склеенные куски Kit (один меш на материал), геометрия кэшируется по ключу.
 import * as THREE from 'three';
 import { houseLights, xmodel } from './newyear.js';
+import { highModel } from './models-high.js';
 import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
@@ -18,8 +19,8 @@ const sh = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 2147483646 + 1; };
 const cache = new Map();
 // на ком и на чём снег не лежит: люди, звери, посевы, дорожки
-const NOSNOW = /^(bed|gh|tr|wb|crop|pb|pl|pa|car|bunny|chick|duck|pet|path)\||^sheep$/;
-function make(key, fn) {
+const NOSNOW = /^(bed|gh|tr|wb|crop|pb|pl|pa|car|bunny|chick|duck|pet|path)\||^sheep/;
+export function make(key, fn) {
   let parts = cache.get(key);
   if (!parts) {
     srand(hash(key));
@@ -191,6 +192,24 @@ function plant(k, w, c, st, x, y, z) {
         k.cyl(.02, .025, .09, '#6b8a3a', x, y + r * 1.35, z, .2, 0, 0, 5);
       }
       break;
+    case 'corn':
+      w.cyl(.022, .03, 1 * s, '#6fa53a', x, y + .5 * s, z, 0, 0, 0, 6);
+      for (let a = 0; a < 6; a++) w.leaf(.42 * s, .1, a % 2 ? '#5f9a3a' : '#78b045', x, y + (.15 + a * .12) * s, z, -.7, a0 + a * 2.4, 0);
+      if (st >= 2) for (let j = 0; j < (st === 3 ? 2 : 1); j++) { const a = a0 + j * 3; k.cyl(.035, .05, .24 * s, st === 3 ? '#f7cf3a' : '#a9c95a', x + Math.cos(a) * .08, y + (.5 + j * .16) * s, z + Math.sin(a) * .08, Math.sin(a) * .35, 0, -Math.cos(a) * .35, 8); }
+      w.cone(.04, .16 * s, '#d9b85a', x, y + 1.05 * s, z, 0, 0, 0, 5);
+      break;
+    case 'watermelon':
+      for (let a = 0; a < 4; a++) w.leaf(.3 * s, .22, '#5a9a48', x, y, z, -1.2, a0 + a * 1.6, 0);
+      if (st >= 2) { const r = st === 3 ? .2 : .11; k.ball(r, st === 3 ? '#2f7a3a' : '#7fae5a', x, y + r * .85, z, 1.15, 1, 1, 12); if (st === 3) for (let j = 0; j < 5; j++) k.torus(r * 1.0, .013, '#a9d07a', x, y + r * .85, z, 0, j * .63, 0); }
+      break;
+    case 'pepper':
+      w.cyl(.018, .022, .5 * s, '#5f8a3a', x, y + .25 * s, z, 0, 0, 0, 5); w.blob(.18 * s, '#4c8f3a', x, y + .42 * s, z, 1.1, 1, 1.1);
+      if (st === 3) for (let j = 0; j < 4; j++) { const a = a0 + j * 1.6; k.ball(.06, ['#e2402c', '#f7c12a', '#3f9a3a', '#e2402c'][j], x + Math.cos(a) * .17, y + .3 + (j % 2) * .16, z + Math.sin(a) * .17, 1, 1.45, 1, 8); }
+      break;
+    case 'pineapple':
+      for (let a = 0; a < 7; a++) w.leaf(.42 * s, .07, '#5a9a6a', x, y, z, -.75, a0 + a * .9, 0);
+      if (st >= 2) { k.ball(.12 * s, st === 3 ? '#eaa52a' : '#a8b04a', x, y + .27 * s, z, 1, 1.5, 1, 9); for (let a = 0; a < 6; a++) w.leaf(.2 * s, .05, '#3f8a4a', x, y + .42 * s, z, -.35, a0 + a * 1.05, 0); }
+      break;
     case 'sunflower':
       w.cyl(.025, .03, .95 * s, '#5f9a3a', x, y + .47 * s, z, 0, 0, 0, 5);
       for (const e of [-1, 1]) w.leaf(.22 * s, .18, '#5f9a3a', x, y + .4 * s, z, -1.2, e * 1.57, 0);
@@ -256,6 +275,7 @@ export function trellis(crop, stage) {
         if (stage === 3) {
           const y = .55 + rnd() * (top - .7);
           if (crop === 'cucumber') k.cyl(.035, .03, .2, '#3f7f2a', x + .05, y, sz * .14, 0, 0, .15, 7);
+          else if (crop === 'kiwi') { for (const [dx, dy] of [[0, 0], [.09, -.05], [.02, -.12]]) k.ball(.05, '#8a6a3a', x + dx, y + dy, sz * .14, 1, 1.25, 1, 7); }
           else if (crop === 'peas') { k.box(.05, .17, .03, '#8bc34a', x + .05, y, sz * .13, 0, 0, .2, .02); k.box(.05, .15, .03, '#8bc34a', x - .07, y + .2, sz * .13, 0, 0, -.2, .02); }
           else for (let j = 0; j < 7; j++) k.ball(.035, crop === 'goldgrape' ? '#ffc21a' : crop === 'whitegrape' ? '#cfe06a' : '#5b2a6e', x + (j % 3 - 1) * .04, y - Math.floor(j / 3) * .05, sz * .15, 1, 1, 1, 5);
         }
@@ -292,7 +312,7 @@ export function wetbed(crop, stage) {
 }
 
 // ---------- сад ----------
-const LEAF = { apple: '#6fae35', cherry: '#5d9f37', pear: '#82b23c' };
+const LEAF = { apple: '#6fae35', cherry: '#5d9f37', pear: '#82b23c', plum: '#5f9440', peach: '#8bb84a' };
 function crown(w, x, y, z, s, c) {
   w.blob(.95 * s, c, x, y, z); w.blob(.7 * s, sh(c, 1.1), x - .55 * s, y - .18 * s, z + .25 * s); w.blob(.72 * s, sh(c, .9), x + .5 * s, y + .02 * s, z - .22 * s);
   w.blob(.62 * s, sh(c, 1.14), x + .08 * s, y + .58 * s, z + .18 * s); w.blob(.55 * s, sh(c, .95), x + .1 * s, y - .25 * s, z + .6 * s);
@@ -304,7 +324,7 @@ export function fruitTree(type, ripe) {
     k.cyl(.06, .08, .7, '#8a5f3a', .22, 1.25, 0, 0, 0, -.6, 6); k.cyl(.05, .07, .6, '#8a5f3a', -.2, 1.2, .1, .3, 0, .6, 6);
     k.cyl(.5, .6, .04, '#6f9a3c', 0, .02, 0, 0, 0, 0, 14);
     crown(w, 0, 1.95, 0, 1, LEAF[type]);
-    const fc = { apple: '#e23d2f', cherry: '#b3122b', pear: '#dccf4a' }[type];
+    const fc = { apple: '#e23d2f', cherry: '#b3122b', pear: '#dccf4a', plum: '#6a3f9a', peach: '#f59a5a' }[type];
     const n = ripe ? 14 : 7;
     for (let i = 0; i < n; i++) {
       const a = i * 2.4 + rnd(), yy = 1.55 + (i % 4) * .28, r = .92 - Math.abs(yy - 1.95) * .35;
@@ -836,7 +856,8 @@ export function itemModel(it, hs, stage) {
     case 'greenhouse': return greenhouse(it.crop?.k, stage);
     case 'trellis': return trellis(it.crop?.g && stage === 3 ? 'goldgrape' : it.crop?.k, stage);
     case 'wetbed': return wetbed(it.crop?.k, stage);
-    case 'apple': case 'cherry': case 'pear': return fruitTree(it.type, stage === 1);
+    case 'cowshed': case 'cheesery': return highModel(it.type, stage === 1);
+    case 'apple': case 'cherry': case 'pear': case 'plum': case 'peach': return fruitTree(it.type, stage === 1);
     case 'birch': return birch();
     case 'spruce': return spruce();
     case 'berrybush': return berrybush(stage === 1);
@@ -867,7 +888,7 @@ export function itemModel(it, hs, stage) {
     case 'sandbox': return sandbox();
     case 'seesaw': return seesaw();
     case 'carousel': return carousel();
-    default: return xmodel(it.type) || path(it.type);
+    default: return highModel(it.type) || xmodel(it.type) || path(it.type);
   }
 }
 

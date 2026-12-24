@@ -25,6 +25,7 @@ import { siteFrac, isPlayer, waterable, watersLeft } from './state.js';
 import { EMOTES } from './data.js';
 import { WILD } from './wild.js';
 import * as CHAT from './chat.js';
+import { cow } from './models-high.js';
 import { root as wildRoot, live as wildLive, placeOf, forageSync } from './forage.js';
 import { initSky, skyTick, setPools, headlight, SUN, W as SKY, force as skyForce } from './sky.js';
 import { now as nowMs } from './state.js';
@@ -101,7 +102,7 @@ initWinter({ scene, sun, hemi }); initSky({ scene, overlay, sun, hemi });
 function poolsSync() {
   if (IN || MN || SKY.night < .01) return;
   const L = [...world.lamps];
-  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' || it.type === 'store' ? 8 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
+  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' || it.type === 'store' ? 8 : ['bathhouse', 'treehouse', 'observatory', 'cheesery'].includes(it.type) ? 6 : it.type === 'japan' || it.type === 'barbecue' ? 3.5 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
   for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]);
@@ -323,7 +324,7 @@ function drawFlask(c, fill, text, done, hot) { // hot — над кузнице�
   body(); c.fillStyle = 'rgba(255,255,255,.92)'; c.fill();
   c.save(); body(); c.clip(); // вино снизу вверх
   const top = cy + r - fill * (2 * r + 6);
-  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, hot ? '#ffc23a' : done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, hot ? '#d8431a' : '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
+  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, hot === 2 ? '#fffbe8' : hot ? '#ffc23a' : done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, hot === 2 ? '#f2d27a' : hot ? '#d8431a' : '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
   c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(0, top, 128, 4); c.restore();
   body(); c.lineWidth = 6; c.strokeStyle = done ? '#5ea65a' : '#7a5a8a'; c.stroke();
   c.fillStyle = '#c8a070'; c.fillRect(cx - 15, 6, 30, 9); // пробка
@@ -346,7 +347,7 @@ function wineFlask(i, it, seen) {
     overlay.add(b); bubbles.set(key, b);
   }
   const done = !w.rest.length, text = done ? '✓ ' + w.n : clock2(w.left) + (w.n ? ' · ' + w.n : ''), sig = text + '|' + Math.round(w.fill * 60);
-  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done, it.type === 'smithy'); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
+  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done, it.type === 'smithy' ? 1 : it.type === 'cheesery' ? 2 : 0); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
   const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
   b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(c.x, (def(it).h || 2) + .3, c.z), s: 1.15, ph: it.id * .7 };
 }
@@ -1042,6 +1043,8 @@ const cars = ROADS.flatMap(z => [[z - .8, 1], [z + .8, -1]]).map(([z, dir], i) =
   const o = M.carModel(['#d8473b', '#3d7ac4', '#f0c040', '#5a9a5a', '#f4f1ea', '#7a5aa8'][i % 6]); o.rotation.y = dir > 0 ? 0 : Math.PI; o.position.set(-90 + i * 31, 0, z); o.add(headlight()); scene.add(o);
   return { o, dir, v: 5.5 + Math.random() * 3 };
 });
+// животные не выходят за ограду своего участка
+const inYard = (i, k, v) => { const c = PLOTS[i][k], h = (k === 'x' ? PW : PD) / 2 - .9; return Math.min(c + h, Math.max(c - h, v)); };
 const hens = new Map();
 let FEED = null; // какой пруд сейчас кормят (ключ участок:предмет)
 function syncChickens() {
@@ -1056,8 +1059,8 @@ function syncChickens() {
     const n = animals(it); // куры, овцы, кролики: столько, сколько куплено
     while (n && h.length > n) scene.remove(h.pop().o);
     while (h.length < n) {
-      const j = h.length, o = it.type === 'sheepfold' ? M.sheep() : it.type === 'rabbits' ? M.bunny(['#f4f0e8', '#b8a890', '#8a7a68'][j % 3]) : M.chicken(j % 3 === 1 ? '#c8763a' : '#f8f4ea'), sh = it.type === 'sheepfold', a = j * 2.1;
-      o.position.set(c.x + Math.cos(a) * 1.5, 0, c.z + Math.sin(a) * 1.5); scene.add(o); h.push({ o, tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, r: sh ? 1.5 : 1.2, v: sh ? .45 : .7, hop: it.type === 'rabbits' });
+      const j = h.length, o = it.type === 'cowshed' ? cow(j) : it.type === 'sheepfold' ? M.sheep() : it.type === 'rabbits' ? M.bunny(['#f4f0e8', '#b8a890', '#8a7a68'][j % 3]) : M.chicken(j % 3 === 1 ? '#c8763a' : '#f8f4ea'), sh = it.type === 'sheepfold' || it.type === 'cowshed', a = j * 2.1;
+      o.position.set(inYard(i, 'x', c.x + Math.cos(a) * 1.5), 0, inYard(i, 'z', c.z + Math.sin(a) * 1.5)); scene.add(o); h.push({ o, pi: i, tx: o.position.x, tz: o.position.z, wait: Math.random() * 3, r: sh ? 1.5 : 1.2, v: sh ? .45 : .7, hop: it.type === 'rabbits' });
     }
     h.forEach(x => x.c = c);
   }));
@@ -1107,7 +1110,7 @@ function animHens(dt, t) {
       P.y = .02 + Math.sin(t * 2.4 + x.tx * 7) * .012; x.o.rotation.x = FEED === x.key && d < .1 ? Math.max(0, Math.sin(t * 6 + x.tx)) * .5 : 0; continue;
     }
     if (d > .05) { P.x += dx / d * Math.min(d, dt * x.v); P.z += dz / d * Math.min(d, dt * x.v); turn(x.o, Math.atan2(dx, dz), dt); x.o.rotation.x = 0; P.y = x.hop ? Math.abs(Math.sin(t * 9)) * .12 : Math.abs(Math.sin(t * 14)) * .03; }
-    else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = x.r + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; x.wait = 1 + Math.random() * 3; } }
+    else { x.o.rotation.x = Math.max(0, Math.sin(t * 5 + x.tx * 9)) * .5; if ((x.wait -= dt) < 0) { const a = Math.random() * 6.28, r = x.r + Math.random() * .7; x.tx = x.c.x + Math.cos(a) * r; x.tz = x.c.z + Math.sin(a) * r; if (x.pi != null) { x.tx = inYard(x.pi, 'x', x.tx); x.tz = inYard(x.pi, 'z', x.tz); } x.wait = 1 + Math.random() * 3; } }
   }
 }
 

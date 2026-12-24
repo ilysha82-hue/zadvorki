@@ -1,5 +1,6 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
 import { WILD, wildNow } from './wild.js';
+import { skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
 import { wetBonus, fishTime } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
@@ -132,7 +133,8 @@ export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) 
 export function siteThanks(d, at) { d.mnid = (d.mnid || 0) + 1; (d.mail ??= []).unshift({ id: d.mnid, from: 'Посёлок', sys: 1, t: at, text: 'Спасибо за помощь со стройкой!', coins: SITE_THANKS, g: null, r: 0 }); }
 // прибавка от еды: S.food = { вид: до какого времени }
 export const fed = k => (S.food?.[k] || 0) > now();
-export const toolSpeed = k => TOOL_SPEED[toolLv(k)] * (fed('work') ? .75 : 1);
+export const up = k => skillUp(k, S.skills?.[k]); // прибавка умения
+export const toolSpeed = k => TOOL_SPEED[toolLv(k)] * (fed('work') ? .75 : 1) * (1 - up(TOOL_SKILL[k]));
 const toolMore = k => TOOL_MORE[toolLv(k)];
 // можно ли выковать следующую ступень: null или что мешает
 export function forgeCheck(i, id, k) {
@@ -144,7 +146,7 @@ export function forgeCheck(i, id, k) {
 // сколько животных в постройке и её уровень (1–3); с 3 уровня у животных копится до 3 сборов
 export const animals = it => ANIMALS[it.type] ? it.n || ANIMALS[it.type].base : 0;
 export const bLv = it => UPS[it.type] ? it.lv || 1 : 0;
-const wineSpeed = it => [1, 1, .8, .6][bLv(it) || 1];
+export const wineSpeed = it => [1, 1, .8, .6][bLv(it) || 1] * (1 - (it.type === 'smithy' ? up('smith') : it.type === 'cheesery' ? up('cook') : 0));
 export const wineMax = it => bLv(it) >= 3 ? WINE_QUEUE * 2 : WINE_QUEUE;
 export const cycles = (i, it) => !ANIMALS[it.type] ? 1 : Math.max(1, Math.min(bLv(it) >= 3 ? 3 : 1, Math.floor((now() - it.t) / (growTime(i, it) * 1000))));
 export const cropKey = it => it.crop?.g ? 'goldgrape' : it.crop?.k;
@@ -173,6 +175,7 @@ export function harvestValue(i, it) {
   if (ANIMALS[it.type]) { const k = animals(it) / ANIMALS[it.type].base * cycles(i, it); base *= k; xp = Math.round(xp * k); n = animals(it) * cycles(i, it); }
   let m = 1 + plotBonus(i);
   if (d.bed && S.plots[i].owner === 'me') m *= 1 + .1 * toolLv('sickle');
+  if (S.plots[i].owner === 'me') m *= 1 + up('garden');
   if (S.plots[i].owner === 'me' && fed('crop')) m *= 1.15;
   if (S.plots[i].owner === 'me' && built('mill')) m *= 1.1;
   if (d.bed && near(i, it, 'crop').length) m *= 1.2;
@@ -213,8 +216,8 @@ export function wineInfo(it) {
 }
 function wineSettle(it) { const w = wineInfo(it); it.wq = w.rest; it.wo = w.out; it.ws = w.rest.length ? w.t : null; if (!w.rest.length) it.wt = 0; return w; }
 // станок: готово ли (0…1), огонь: горит ли
-export const craftTime = r => r.time * (homeExt('solar') ? .75 : 1);
-export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (craftTime(r) * (it.job.n || 1) * 1000)) : -1; };
+export const craftTime = (r, type) => r.time * (homeExt('solar') ? .75 : 1) * (1 - up(CRAFT_SKILL[type]));
+export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (craftTime(r, it.type) * (it.job.n || 1) * 1000)) : -1; };
 export const burning = it => !!it?.fire && it.fire > now();
 export const stoveLit = () => !!S.home?.items?.some(o => o.type === 'stove' && burning(o));
 // куда положить k: в ячейку с тем же k, иначе в первую пустую; -1 — некуда
@@ -289,14 +292,37 @@ export const GOALS = [
   { text: 'Помогите общей стройке на северной улице', done: () => st('town') >= 1, reward: 150 },
   { text: 'Загляните в гости и полейте соседу грядку', done: () => st('water') >= 1, reward: 100 },
   { text: 'Найдите в лесу гриб, ягоды или шишки', done: () => st('forage') >= 1, reward: 100 },
+  ...[['Поймайте 5 рыб', () => st('fish'), 5, 120], ['Срубите 20 деревьев', () => st('chop'), 20, 150], ['Выполните все задания дня', () => st('day3'), 1, 200], ['Достигните 10 уровня', () => level().lvl, 10, 400],
+    ['Поставьте коровник', () => count('cowshed'), 1, 500], ['Выполните 15 заказов', () => st('order'), 15, 400], ['Купите третий участок', () => myPlots().length, 3, 600], ['Соберите урожай 300 раз', () => st('harvest'), 300, 600],
+    ['Приготовьте 20 блюд', () => st('cook'), 20, 500], ['Сделайте сыр, масло или творог', () => st('cheese'), 1, 500], ['Доведите любое умение до 10 уровня', () => Math.max(1, ...Object.values(S.skills || {}).map(x => skillOf(x).lvl)), 10, 1000], ['Достигните 15 уровня', () => level().lvl, 15, 2000],
+  ].map(([text, v, n, reward]) => ({ text, v, n, reward, done: () => v() >= n })),
 ];
-export const goal = () => GOALS[S.goal];
+// цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
+const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
+export const goals = () => { const d = new Set(doneGoals()); return GOALS.map((g, i) => [g, i]).filter(([, i]) => !d.has(i)).slice(0, 3).map(([g]) => g); };
+export const goalsLeft = () => GOALS.length - doneGoals().length;
+// задания дня: S.day = { d: день, k: [[вид, сколько]…], b: счётчики на начало дня, got: выполненные }; выбор зависит от дня и игрока
+function newDay() {
+  const d = today(), L = level().lvl, kit = S.home?.items?.some(o => FURN[o.type]?.craft); let h = Math.imul(+d.replaceAll('-', ''), 2654435761) ^ Math.imul(net.uid || 1, 1597334677);
+  const pool = Object.keys(DAILY).filter(k => DAILY[k].lvl <= L && (k !== 'craft' || kit)), k = [];
+  while (k.length < 3 && pool.length) { h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); const q = pool.splice((h >>> 0) % pool.length, 1)[0]; k.push([q, Math.round(DAILY[q].n * (L >= 8 ? 1.5 : 1))]); }
+  return { d, k, b: Object.fromEntries(k.map(([q]) => [q, st(q)])), got: [] };
+}
+const rollDay = () => { if (S.day?.d !== today()) S.day = newDay(); };
+export const daily = () => S.day?.d === today() ? S.day : newDay();
+export const dailyHave = (D, j) => Math.min(D.k[j][1], st(D.k[j][0]) - (D.b[D.k[j][0]] || 0));
+function checkDay() {
+  const D = S.day; if (D?.d !== today()) return;
+  D.k.forEach((q, j) => { if (D.got.includes(j) || dailyHave(D, j) < q[1]) return; D.got.push(j); const p = dailyPay(level().lvl); gain(p.coins, p.xp); emit('daily', { k: q[0], ...p }); });
+  if (D.got.length >= D.k.length && !D.all) { D.all = 1; S.st.day3 = st('day3') + 1; const p = dailyGift(level().lvl); gain(p.coins, p.xp); emit('daily', { k: null, ...p }); }
+}
 export function checkGoals() {
   let g;
-  while ((g = GOALS[S.goal]) && g.done()) { S.goal++; gain(g.reward, 10); emit('goal', g); }
+  checkDay();
+  while ((g = goals().find(q => q.done()))) { S.gd = [...doneGoals(), GOALS.indexOf(g)]; delete S.goal; gain(g.reward, 10); emit('goal', g); }
 }
 function done(msg) { checkGoals(); save(); emit('change'); return msg || null; }
-const bump = (k, n = 1) => { S.st[k] = st(k) + n; };
+const bump = (k, n = 1) => { rollDay(); S.st[k] = st(k) + n; };
 
 // какая рыба клюнет: зависит от числа уже пойманных и места, поэтому браузер и сервер получают одно и то же
 export function fishFor(x, z) {
@@ -319,6 +345,7 @@ export function orderPool() {
   for (const k of home) if (k !== 'kitchen') for (const r of CRAFT[k] || []) res(r.k, 4);
   if (home.has('kitchen')) { const can = new Set(out.map(q => q[0])); for (const [k, d] of Object.entries(DISHES)) if ((!d.fire || home.has('stove')) && d.need.every(([g]) => can.has(g))) res(k, 3); } // блюда — только из того, что у игрока растёт и ловится
   if (mine.has('smithy')) { res('horseshoe', 4); res('copperbar', 5); res('ironbar', 5); res('bell', 2, 6); res('samovar', 1, 8); }
+  if (mine.has('cheesery')) { res('cottage', 5); res('butter', 4); res('cheese', 3); }
   if (mine.has('winery')) { res('winebottle', 8); res('whitebottle', 6, 7); res('goldbottle', 1, 9); }
   return out;
 }
@@ -356,14 +383,16 @@ export const act = {
     // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
     const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits) + toolMore('axe') + (built('sawmill') ? 1 : 0)), felled = hits >= chopsFor(i);
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
-    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) S.st.chop = (S.st.chop || 0) + 1; train('wood', 3); gain(0, 3);
+    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) bump('chop'); train('wood', 3); gain(0, 3);
     if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
   },
   // лесная находка под деревом i; у каждого игрока свои
   forage(i) {
     const o = Number.isInteger(i) && wildNow(now()).get(i); if (!o) return 'Здесь уже пусто';
     S.fg ??= {}; if (S.fg[i] === o.b) return 'Здесь уже пусто';
-    const n = Math.min(o.n, bagCap() - bagCount()), xp = WILD[o.k].xp; if (n <= 0 || slotFor(S.bag, o.k) < 0) return 'Рюкзак полон — выложите добычу дома';
+    // умение «Грибник»: иногда на одну больше (исход считается, поэтому у браузера и сервера он один)
+    const luck = ((Math.imul(i + 1, 2654435761) ^ Math.imul(o.b, 1597334677)) >>> 0) / 4294967296 < up('forager') ? 1 : 0;
+    const n = Math.min(o.n + luck, bagCap() - bagCount()), xp = WILD[o.k].xp; if (n <= 0 || slotFor(S.bag, o.k) < 0) return 'Рюкзак полон — выложите добычу дома';
     for (const k in S.fg) if (S.fg[k] < o.b - 8) delete S.fg[k];
     S.fg[i] = o.b; addTo(S.bag, o.k, n, n * RES[o.k].price); bump('forage'); train('forager', xp); gain(0, xp); checkGoals(); save(); emit('change');
     return { k: o.k, n, xp };
@@ -499,7 +528,8 @@ export const act = {
     if (need > free) return 'Склад дома полон — продайте что-нибудь';
     let xp = 0; for (const [k, n] of got) { addTo(S.store, k, n, n * RES[k].price); xp += WINE[k].xp * n; }
     if (it.type === 'smithy') { train('smith', xp); bump('smith'); }
-    it.wo = {}; gain(0, xp); bump('harvest'); emit('change'); save(); return { got, xp };
+    if (it.type === 'cheesery') { train('cook', xp); bump('cheese'); }
+    it.wo = {}; gain(0, xp); bump('harvest'); done(); return { got, xp };
   },
   // принести на стройку k до n штук g (или серебра): сколько есть и сколько ещё нужно
   townGive(k, g, n) {
@@ -584,7 +614,7 @@ export const act = {
     const rc = CRAFT[it.type][it.job.r], n = it.job.n || 1, xp = rc.xp * n;
     if (!addTo(S.store, rc.k, n, it.job.c || RES[rc.k].price)) return 'Склад дома полон — продайте что-нибудь';
     const sk = CRAFT_SKILL[it.type]; if (sk) train(sk, xp); if (FURN[it.type].cook) bump('cook');
-    it.job = null; gain(0, xp); bump('craft'); emit('change'); save(); return { k: rc.k, n, xp };
+    it.job = null; gain(0, xp); bump('craft'); done(); return { k: rc.k, n, xp };
   },
   // съесть блюдо из ячейки рюкзака или склада: прибавка на время, повторная еда продлевает
   eat(b, i) {

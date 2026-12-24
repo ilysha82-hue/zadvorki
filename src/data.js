@@ -9,11 +9,16 @@ export const CROPS = {
   tomato:     { name: 'Томаты',    icon: '🍅', seed: 55,  sell: 155, time: 600,  xp: 10, lvl: 3 },
   pumpkin:    { name: 'Тыква',     icon: '🎃', seed: 80,  sell: 245, time: 1200, xp: 16, lvl: 4 },
   sunflower:  { name: 'Подсолнух', icon: '🌻', seed: 110, sell: 360, time: 1800, xp: 22, lvl: 6 },
+  corn:       { name: 'Кукуруза',  icon: '🌽', seed: 150, sell: 500, time: 2700, xp: 34, lvl: 9 },
+  watermelon: { name: 'Арбуз',     icon: '🍉', seed: 180, sell: 610, time: 3300, xp: 42, lvl: 10 },
+  pepper:     { name: 'Перец',     icon: '🫑', seed: 120, sell: 345, time: 1200, xp: 24, lvl: 11 },
+  pineapple:  { name: 'Ананас',    icon: '🍍', seed: 320, sell: 1150, time: 5400, xp: 75, lvl: 14 },
   // вьющиеся — только на шпалере
   cucumber:   { name: 'Огурцы',    icon: '🥒', seed: 40,  sell: 112, time: 420,  xp: 8,  lvl: 3, bed: 'trellis' },
   peas:       { name: 'Горох',     icon: '🫛', seed: 60,  sell: 172, time: 720,  xp: 12, lvl: 4, bed: 'trellis' },
   grape:      { name: 'Красный виноград', icon: '🍇', seed: 120, sell: 410, time: 1800, xp: 25, lvl: 6, bed: 'trellis' },
   whitegrape: { name: 'Белый виноград', icon: grapeIcon('#b9d45a', '#eef7b8'), seed: 140, sell: 470, time: 2100, xp: 28, lvl: 7, bed: 'trellis' },
+  kiwi:       { name: 'Киви',      icon: '🥝', seed: 230, sell: 780, time: 3600, xp: 50, lvl: 12, bed: 'trellis' },
   // водные — только на мокрой грядке
   rice:       { name: 'Рис',       icon: '🌾', seed: 70,  sell: 215, time: 900,  xp: 15, lvl: 7, bed: 'wet' },
   lotus:      { name: 'Лотос',     icon: '🪷', seed: 130, sell: 440, time: 2400, xp: 30, lvl: 8, bed: 'wet' },
@@ -24,6 +29,7 @@ export const GOLD_FROM = ['grape', 'whitegrape'], GOLD_CHANCE = .15;
 export const ANIMALS = {
   coop:      { base: 3, max: 6, price: 120, name: 'Курица', icon: '🐔' },
   sheepfold: { base: 2, max: 6, price: 350, name: 'Овца', icon: '🐑' },
+  cowshed:   { base: 2, max: 6, price: 700, name: 'Корова', icon: '🐄' },
   rabbits:   { base: 2, max: 6, price: 250, name: 'Кролик', icon: '🐰' },
 };
 // улучшения построек: цены 2 и 3 уровня и что они дают
@@ -32,6 +38,7 @@ export const UPS = {
   coop: { price: [500, 1200], text: KEEP }, sheepfold: { price: [900, 2000], text: KEEP }, rabbits: { price: [700, 1600], text: KEEP },
   greenhouse: { price: [600, 1500], text: ['Растёт на 20% быстрее', 'Урожай дороже на 50%'] },
   winery: { price: [2000, 4500], text: ['Вино на 20% быстрее', 'Вино на 40% быстрее, очередь 40'] },
+  cowshed: { price: [1600, 3500], text: KEEP }, cheesery: { price: [2800, 6000], text: ['Работает на 20% быстрее', 'Работает на 40% быстрее, очередь 40'] },
   smithy: { price: [1800, 4000], text: ['Ковка на 20% быстрее', 'Ковка на 40% быстрее, очередь 40'] },
 };
 // заказы жителей: три сразу, новый — через ORDER_WAIT после сданного, ORDER_SKIP — после отказа; за каждый пятый подарок
@@ -70,6 +77,17 @@ export const SKILLS = {
 const barIcon = (c, hi, lo) => `<svg class="gi" viewBox="0 0 32 32"><path d="M3 22l5-10h16l5 10-3 4H6z" fill="${lo}"/><path d="M8 12h16l5 10H3z" fill="${c}"/><path d="M10 9h12l2 3H8z" fill="${hi}"/><path d="M9.500 14h6l-2 5h-6z" fill="#fff" opacity=".4"/></svg>`;
 export const CRAFT_SKILL = { workbench: 'carpenter', loom: 'tailor', kitchen: 'cook' }; // какой станок какое умение качает
 export function skillOf(xp = 0) { let l = 1; const need = k => 20 + (k - 1) * 20; while (xp >= need(l)) { xp -= need(l); l++; } return { lvl: l, cur: xp, need: need(l) }; }
+// что дают умения: доля за каждый уровень выше первого (не больше SKILL_TOP уровней)
+export const SKILL_UP = { garden: .02, wood: .03, carpenter: .04, smith: .03, miner: .03, tailor: .04, fisher: .03, cook: .04, forager: .05 }, SKILL_TOP = 10;
+export const skillUp = (k, xp) => (SKILL_UP[k] || 0) * Math.min(SKILL_TOP, skillOf(xp).lvl - 1);
+export const TOOL_SKILL = { axe: 'wood', pick: 'miner', rod: 'fisher' };
+// задания дня: три из этого списка, новые — в полночь по Москве; n — сколько нужно, lvl — с какого уровня
+export const DAILY = {
+  harvest: { icon: '🧺', text: 'Соберите урожай', n: 15, lvl: 1 }, plant: { icon: '🌱', text: 'Посадите растения', n: 10, lvl: 1 }, chop: { icon: '🪓', text: 'Срубите деревья', n: 4, lvl: 1 },
+  forage: { icon: '🍄', text: 'Найдите лесные дары', n: 6, lvl: 1 }, fish: { icon: '🎣', text: 'Поймайте рыбу', n: 4, lvl: 2 }, help: { icon: '🤝', text: 'Помогите соседям', n: 2, lvl: 2 },
+  order: { icon: '📋', text: 'Выполните заказы', n: 2, lvl: 2 }, dig: { icon: '⛏️', text: 'Вырубите породу в шахте', n: 15, lvl: 3 }, craft: { icon: '🔨', text: 'Сделайте вещи на станках и кухне', n: 2, lvl: 4 },
+};
+export const dailyPay = l => ({ coins: 40 + l * 15, xp: 8 + l * 2 }), dailyGift = l => ({ coins: 100 + l * 30, xp: 15 + l * 3 });
 export const BAG_CAP = 30, BAG_UP = 5, BAG_SLOTS = 12, STORE_SLOTS = 25; // штук в рюкзаке на 1 уровне, прибавка за уровень, ячеек в рюкзаке и на складе дома
 // матчбокс — своя картинка (эмодзи спичек нет)
 const MATCH_ICON = '<svg class="gi" viewBox="0 0 32 32"><rect x="4" y="10" width="24" height="15" rx="2" fill="#e8c27a"/><rect x="4" y="10" width="24" height="5" fill="#c0453a"/><rect x="4" y="22" width="24" height="3" fill="#6b4a33"/><rect x="9" y="16" width="14" height="4" rx="1" fill="#fff4dc"/><g transform="rotate(-28 20 8)"><rect x="12" y="6.4" width="13" height="2.2" rx="1" fill="#f4dfb4"/><circle cx="25" cy="7.5" r="2.3" fill="#d4432f"/></g></svg>';
@@ -90,6 +108,8 @@ Object.assign(WINE, {
   forgelamp: { at: 'smithy', need: [['ironbar', 2], ['copperbar', 1]], time: 240, xp: 14 },
   ring: { at: 'smithy', need: [['goldbar', 1], ['emerald', 1]], time: 300, xp: 22 },
   samovar: { at: 'smithy', need: [['copperbar', 5], ['ironbar', 1]], time: 600, xp: 35 },
+  // сыроварня: молоко со склада
+  cottage: { at: 'cheesery', need: [['cowshed', 2]], time: 240, xp: 14 }, butter: { at: 'cheesery', need: [['cowshed', 3]], time: 420, xp: 20 }, cheese: { at: 'cheesery', need: [['cowshed', 5]], time: 1200, xp: 45 },
 });
 // инструменты: ступени — медь, железо, золото; speed — доля времени работы, more — прибавка к добыче
 export const TOOL_TIER = [['', '#9aa3a8'], ['Медный', '#e8763a'], ['Железный', '#a9c0da'], ['Золотой', '#ffcc33']];
@@ -138,6 +158,8 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   planks: { name: 'Доски', icon: '🟫', price: 40 }, casket: { name: 'Резная шкатулка', icon: '🎁', price: 260 },
   cloth: { name: 'Ткань', icon: '🧵', price: 420 }, plaid: { name: 'Плед', icon: '🧣', price: 1700 },
   still: { name: 'Натюрморт', icon: '🖼️', price: 520 }, landscape: { name: 'Пейзаж', icon: '🏞️', price: 950 },
+  // из сыроварни
+  cottage: { name: 'Творог', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M4 15h24q0 12-12 12T4 15z" fill="#4d8ac9"/><path d="M4 15q2-7 7-6 5-5 9 0 6-1 8 6-12 5-24 0z" fill="#fffaf0"/><g fill="#e4dcc8"><circle cx="10" cy="13" r="1.500"/><circle cx="16" cy="11" r="1.500"/><circle cx="21" cy="14" r="1.500"/></g></svg>', price: 330 }, butter: { name: 'Масло', icon: '🧈', price: 500 }, cheese: { name: 'Сыр', icon: '🧀', price: 900 },
   // из кузницы
   copperbar: { name: 'Медный слиток', icon: barIcon('#e8763a', '#f9b48a', '#a8481c'), price: 75 }, ironbar: { name: 'Железный слиток', icon: barIcon('#9fb4cc', '#dbe6f2', '#62758c'), price: 90 }, goldbar: { name: 'Золотой слиток', icon: barIcon('#ffcc33', '#fff0a8', '#c08a14'), price: 190 },
   horseshoe: { name: 'Подкова', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M8 27Q1 5 16 4t8 23" fill="none" stroke="#4a5666" stroke-width="7" stroke-linecap="round"/><path d="M8 27Q1 5 16 4t8 23" fill="none" stroke="#9fb4cc" stroke-width="4.500" stroke-linecap="round"/><g fill="#3a4450"><circle cx="6.500" cy="18" r="1.100"/><circle cx="9" cy="9.500" r="1.100"/><circle cx="23" cy="9.500" r="1.100"/><circle cx="25.500" cy="18" r="1.100"/></g></svg>', price: 130 },
@@ -148,7 +170,7 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   goldgrape: { name: 'Золотой виноград', icon: grapeIcon('#f2b21c', '#fff3b0'), price: 1230 },
   goldbottle: { name: 'Бутылка золотого вина 0,75 л', icon: bottleIcon('#b8860b', '#ffd23a', '#ffe680'), price: 2400 }, gold30: { name: 'Бочка золотого вина 30 л', icon: barrelIcon(false, '#ffc81a'), price: 16000 } };
 // что дают плодовые деревья и животные (для склада дома)
-export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', sheepfold: 'Шерсть', winery: 'Вино' };
+export const PRODUCE = { berrybush: 'Смородина', apple: 'Яблоки', cherry: 'Вишня', pear: 'Груши', coop: 'Яйца', hive: 'Мёд', rabbits: 'Крольчата', cowshed: 'Молоко', plum: 'Сливы', peach: 'Персики', sheepfold: 'Шерсть', winery: 'Вино' };
 // общественные участки: у каждого своя оградка (fence) и раскладка, которой участок наполняется сразу (layout: [тип, x, z, поворот])
 // дорожки от входа к входу: крест через участок (11×15 клеток, входы посередине сторон); skip — клетки, где дорожки нет
 const CROSS = (type, skip = () => false) => {
@@ -200,6 +222,8 @@ export const ITEMS = {
   apple:      { name: 'Яблоня', cat: 'orchard', price: 180, lvl: 1, w: 2, d: 2, icon: '🍎', tree: true, prod: { time: 480, coins: 50, xp: 6, icon: '🍎' }, h: 3.2, desc: 'Яблоки каждые 8 минут.' },
   cherry:     { name: 'Вишня', cat: 'orchard', price: 260, lvl: 3, w: 2, d: 2, icon: '🍒', tree: true, prod: { time: 720, coins: 82, xp: 9, icon: '🍒' }, h: 3.2, desc: 'Вишня каждые 12 минут.' },
   pear:       { name: 'Груша', cat: 'orchard', price: 340, lvl: 5, w: 2, d: 2, icon: '🍐', tree: true, prod: { time: 900, coins: 112, xp: 12, icon: '🍐' }, h: 3.4, desc: 'Груши каждые 15 минут.' },
+  plum:       { name: 'Слива', cat: 'orchard', price: 900, lvl: 9, w: 2, d: 2, icon: '🟣', tree: true, prod: { time: 1200, coins: 170, xp: 18, icon: '<svg class="gi" viewBox="0 0 32 32"><ellipse cx="16" cy="18" rx="10" ry="11" fill="#6a3f9a"/><path d="M16 8q-4 10 0 20" stroke="#4a2870" stroke-width="1.800" fill="none"/><ellipse cx="11.500" cy="14" rx="2.200" ry="4" fill="#a888d0"/><path d="M16 8q1-6 9-6-1 6-9 6z" fill="#5d9d47"/></svg>' }, h: 3.2, desc: 'Сливы каждые 20 минут.' },
+  peach:      { name: 'Персик', cat: 'orchard', price: 1600, lvl: 11, w: 2, d: 2, icon: '🍑', tree: true, prod: { time: 1800, coins: 270, xp: 28, icon: '🍑' }, h: 3.2, desc: 'Персики каждые 30 минут.' },
   birch:      { name: 'Берёза', cat: 'trees', price: 70, lvl: 1, w: 2, d: 2, icon: '🌳', uyut: 4, h: 3.6, desc: 'Тень и шелест листвы. Уют +4.' },
   spruce:     { name: 'Ель', cat: 'trees', price: 80, lvl: 2, w: 2, d: 2, icon: '🌲', uyut: 4, h: 3.6, desc: 'Зелёная круглый год. Уют +4.' },
 
@@ -209,6 +233,9 @@ export const ITEMS = {
   winery:     { name: 'Винодельня', cat: 'animals', price: 1500, lvl: 7, w: 2, d: 2, icon: '🍷', unique: true, wine: true, h: 2.3, desc: 'Делает вино из винограда со склада дома: бочки по 30 и 60 литров и бутылки.' },
   smithy:     { name: 'Кузница', cat: 'animals', price: 1200, lvl: 5, w: 2, d: 2, icon: '⚒️', unique: true, wine: true, h: 2.3, desc: 'Плавит руду в слитки, куёт изделия и инструменты.' },
   rabbits:    { name: 'Крольчатник', cat: 'animals', price: 650, lvl: 6, w: 2, d: 2, icon: '🐰', prod: { time: 600, coins: 88, xp: 10, icon: '🐇' }, h: 1.8, desc: 'Крольчата каждые 10 минут.' },
+
+  cowshed:    { name: 'Коровник', cat: 'animals', price: 2200, lvl: 9, w: 2, d: 2, icon: '🐄', prod: { time: 1200, coins: 240, xp: 20, icon: '🥛' }, h: 2.1, desc: 'Молоко раз в 20 минут.' },
+  cheesery:   { name: 'Сыроварня', cat: 'animals', price: 3500, lvl: 10, w: 2, d: 2, icon: '🧀', unique: true, wine: true, h: 2.3, desc: 'Делает из молока творог, масло и сыр.' },
 
   xtree:      { name: 'Новогодняя ёлка', cat: 'newyear', price: 250, lvl: 1, w: 2, d: 2, icon: '🎄', uyut: 10, h: 3.9, desc: 'Уют +10.' },
   snowman:    { name: 'Снеговик', cat: 'newyear', price: 60, lvl: 1, w: 1, d: 1, icon: '⛄', uyut: 4, h: 1.6, desc: 'Уют +4.' },
@@ -229,6 +256,12 @@ export const ITEMS = {
   swing:      { name: 'Качели', cat: 'decor', price: 220, lvl: 3, w: 1, d: 1, icon: '🎠', uyut: 8, seat: true, desc: 'Нажмите — покачаться. Уют +8.' },
   pond:       { name: 'Пруд', cat: 'decor', price: 400, lvl: 4, w: 3, d: 3, icon: '💧', uyut: 12, desc: 'С утками: нажмите — покормить. Уют +12.' },
   gazebo:     { name: 'Беседка', cat: 'decor', price: 650, lvl: 5, w: 3, d: 3, icon: '⛺', uyut: 16, desc: 'Уют +16.' },
+  barbecue:   { name: 'Мангал', cat: 'decor', price: 900, lvl: 10, w: 1, d: 1, icon: '🍢', uyut: 12, h: 1.1, desc: 'Уют +12.' },
+  dovecote:   { name: 'Голубятня', cat: 'decor', price: 2000, lvl: 12, w: 1, d: 1, icon: '🕊️', uyut: 18, h: 2.6, desc: 'Уют +18.' },
+  bathhouse:  { name: 'Баня', cat: 'build', price: 4000, lvl: 11, w: 3, d: 3, icon: '🧖', uyut: 28, unique: true, h: 3.2, desc: 'Уют +28.' },
+  japan:      { name: 'Японский сад', cat: 'decor', price: 6000, lvl: 13, w: 3, d: 3, icon: '⛩️', uyut: 32, h: 2.1, desc: 'Уют +32.' },
+  treehouse:  { name: 'Дом на дереве', cat: 'build', price: 9000, lvl: 14, w: 3, d: 3, icon: '🏡', uyut: 40, unique: true, h: 4.4, desc: 'Уют +40.' },
+  observatory:{ name: 'Обсерватория', cat: 'build', price: 15000, lvl: 15, w: 3, d: 3, icon: '🔭', uyut: 50, unique: true, h: 3.2, desc: 'Уют +50.' },
   // для общественных участков (ставит только админ)
   store:      { name: 'Деревенский магазин', cat: 'build', price: 0, lvl: 1, w: 5, d: 4, icon: '🏪', unique: true, h: 3.6, pub: true, desc: '' },
   slide:      { name: 'Горка', cat: 'decor', price: 0, lvl: 1, w: 3, d: 2, icon: '🛝', h: 1.9, pub: true, desc: '' },
@@ -480,6 +513,9 @@ export const DISHES = {
   conejam:  { name: 'Варенье из шишек', icon: JAR('#a8632a'), buff: 'crop', min: 25, need: [['cone', 5], ['hive', 1]], time: 150, xp: 11 },
   oysters:  { name: 'Жареные вешенки', icon: BOWL('#8f97a6', '#e0c48a'), buff: 'work', min: 30, need: [['oyster', 1], ['carrot', 2]], time: 90, xp: 12 },
   whitepie: { name: 'Пирог с белыми грибами', icon: '🥮', buff: 'xp', min: 45, fire: true, need: [['porcini', 2], ['coop', 2], ['cabbage', 1]], time: 240, xp: 30 },
+  syrniki:  { name: 'Сырники', icon: '🥞', buff: 'crop', min: 45, need: [['cottage', 1], ['coop', 2]], time: 120, xp: 24 },
+  icecream: { name: 'Мороженое', icon: '🍨', buff: 'walk', min: 45, need: [['cowshed', 2], ['strawberry', 2], ['hive', 1]], time: 180, xp: 26 },
+  corncheese: { name: 'Кукуруза с сыром', icon: '🌽', buff: 'work', min: 60, fire: true, need: [['corn', 2], ['cheese', 1], ['butter', 1]], time: 300, xp: 60 },
 };
 CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire }));
 // цена блюда — на треть дороже продуктов

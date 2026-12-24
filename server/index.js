@@ -18,7 +18,7 @@ const St = await import('../src/state.js');
 const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC } = await import('../src/layout.js');
 const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
 const Mk = await import('../src/market.js');
-const { EMOTES, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
+const { skillUp, TOOL_SKILL, EMOTES, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
 St.net.on = true; St.net.srv = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -194,7 +194,7 @@ const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
   const t = Date.now(), touched = new Set((PLOT_ARGS[a] || []).map(k => args[k]).filter(i => Number.isInteger(i) && W.plots[i]));
-  const gap = (GAP[a] || 0) * (TOOL_OF[a] ? TOOL_SPEED[Math.min(3, u.data.tools?.[TOOL_OF[a]] | 0)] * ((u.data.food?.work || 0) > t - 8000 ? .75 : 1) : 1); // с хорошим инструментом работают быстрее
+  const gap = (GAP[a] || 0) * (TOOL_OF[a] ? TOOL_SPEED[Math.min(3, u.data.tools?.[TOOL_OF[a]] | 0)] * ((u.data.food?.work || 0) > t - 8000 ? .75 : 1) * (1 - skillUp(TOOL_SKILL[TOOL_OF[a]], u.data.skills?.[TOOL_SKILL[TOOL_OF[a]]])) : 1); // с хорошим инструментом работают быстрее
   if (gap && t - (u.last[a] || 0) < gap) { if (a === 'dig' && Number.isInteger(args[0]) && args[0] >= 0 && args[0] < PITW * PITH) touchDug(args[0]); return { error: 'Слишком быстро', touched }; }
   const v = viewFor(u, touched);
   let r;

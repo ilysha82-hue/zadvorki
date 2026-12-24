@@ -360,3 +360,9 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 /* погода */
 #buffs .wth { pointer-events: auto; background: #fffaf0; color: #4a3524; border: 2px solid var(--line); border-radius: 12px; padding: 3px 8px; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); cursor: pointer; }
 #panel .fcast { display: grid; grid-template-columns: repeat(6, 1fr); gap: 5px; margin-top: 10px; } #panel .fcast > div { display: grid; justify-items: center; gap: 1px; padding: 6px 0 5px; background: #fff; border: 2px solid var(--line); border-radius: 12px; } #panel .fcast .on { border-color: var(--ok); background: #f1fbe9; } #panel .fcast small { font-size: 10px; font-weight: 800; color: var(--soft); min-height: 15px; white-space: nowrap; } #panel .fcast b { font-size: 23px; line-height: 1.2; } #panel .fcast i { font-style: normal; font-size: 13px; min-height: 18px; }
+
+#goal p { margin: 2px 0 0; display: flex; gap: 10px; justify-content: space-between; line-height: 1.25; }
+#buffs .dly { pointer-events: auto; background: #fffaf0; color: #4a3524; border: 2px solid var(--line); border-radius: 12px; padding: 3px 8px; font-size: 13px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .15); cursor: pointer; }
+#buffs .dly.all { background: #e3f3d3; }
+.skill i { font-style: normal; font-size: 13px; font-weight: 800; color: #4f8a35; white-space: nowrap; }
+@media (max-width: 720px) { #goal { font-size: 12px; } #goal p { margin-top: 1px; } }
