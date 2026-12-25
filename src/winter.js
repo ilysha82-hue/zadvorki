@@ -41,11 +41,11 @@ export function winterTick(t, dt, cur, outdoors, height, amt = 1, wind = 0) {
 }
 // хлопушка: горсть конфетти
 const pops = [], SP = ['#fff0a0', '#ffc93a', '#ff8a2a'], CC = ['#ff4a3d', '#ffc93a', '#3fd06a', '#4aa8ff', '#ff7ad0', '#ffffff'];
-export function pop(x, y, z, spark = false) { // spark — искры из-под молота
-  const C = spark ? SP : CC, n = spark ? 16 : 70, p = new Float32Array(n * 3), c = new Float32Array(n * 3), v = [], q = new THREE.Color();
+export function pop(x, y, z, kind = false) { // true — искры из-под молота, 'snow' — разлетелся снежок
+  const snow = kind === 'snow', spark = !!kind, C = snow ? ['#ffffff', '#e6f0fa'] : spark ? SP : CC, n = snow ? 26 : spark ? 16 : 70, p = new Float32Array(n * 3), c = new Float32Array(n * 3), v = [], q = new THREE.Color();
   for (let i = 0; i < n; i++) { p.set([x, y, z], i * 3); q.set(C[i % C.length]).toArray(c, i * 3); const a = Math.random() * 6.28, s = 1 + Math.random() * 2.6; v.push([Math.cos(a) * s, (spark ? 1 : 3.5) + Math.random() * 3, Math.sin(a) * s]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-  const o = new THREE.Points(g, new THREE.PointsMaterial({ size: spark ? .07 : .16, vertexColors: true, transparent: true, depthWrite: false })); o.frustumCulled = false; L.scene.add(o); pops.push({ o, v, t: spark ? 1.5 : 0 });
+  const o = new THREE.Points(g, new THREE.PointsMaterial({ size: snow ? .12 : spark ? .07 : .16, vertexColors: true, transparent: true, depthWrite: false })); o.frustumCulled = false; L.scene.add(o); pops.push({ o, v, t: spark ? 1.5 : 0 });
 }
 function popTick(dt) {
   for (let j = pops.length - 1; j >= 0; j--) {

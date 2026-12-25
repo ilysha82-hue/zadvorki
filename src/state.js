@@ -7,6 +7,7 @@ import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
+import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
@@ -333,6 +334,15 @@ export function checkGoals() {
 function done(msg) { checkGoals(); save(); emit('change'); return msg || null; }
 // сорта, растущие на своих клумбах: { сорт: сколько клумб }
 export function planted() { const G = {}; S.plots.forEach((p, i) => { if (isMine(i)) for (const it of p.items || []) if (it.v) G[it.v] = (G[it.v] || 0) + 1; }); return G; }
+// зимний день игрока; новая зима — снежинки с нуля
+export const winterNow = () => { const w = S.wn, s = season(), d = today(); return w?.y === s ? w.d === d ? w : { ...w, d, sk: 0, sl: 0, sb: 0 } : { y: s, d, sk: 0, sl: 0, sb: 0, f: 0 }; };
+export const winterDate = () => today();
+function winterDay() { return S.wn = { ...winterNow() }; }
+function flakeAdd() { // +1 снежинка; на пороге — подарок
+  const f = ++S.wn.f, P = PRIZES.find(p => p[0] === f); if (!P) return { k: 1, f }; const [, kind, k] = P;
+  if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
+  if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } return { k: 1, f, gift: k, kind };
+}
 function learn(k) { // новый сорт; все девять цветов вида — премия
   if (S.fl?.[k]) return false; S.fl = { ...S.fl, [k]: 1 }; const s = partsOf(k).s, all = FLOWERS.filter(q => partsOf(q).s === s).every(q => S.fl[q]); if (all) gain(SET_COINS, 50); return all;
 }
@@ -597,6 +607,28 @@ export const act = {
     if (P.need.every(([q, m]) => (T.have[q] || 0) >= m)) { T.done = now(); if (!net.on) siteThanks(S, T.done); }
     bump('town'); gain(0, xp); done(); return { n, g, xp, ready: !!T.done };
   },
+  // зимние забавы: снежинка с катка, спуск с горки, попадание снежком; первые за день дают снежинки
+  iceFlake(k) {
+    if (!holiday(now())) return 'Зима закончилась'; if (!int(k) || k < 0 || k >= FLAKES) return 'Нельзя';
+    const w = winterDay(); if (w.sk >> k & 1) return 'Нельзя'; w.sk |= 1 << k; const all = w.sk === (1 << FLAKES) - 1; gain(all ? 55 : 5, 2); const g = flakeAdd(); done(); return { ...g, all };
+  },
+  slide() {
+    if (!holiday(now())) return 'Зима закончилась';
+    const w = winterDay(); bump('slide'); if (w.sl >= RIDES) { done(); return { k: null }; } w.sl++; gain(0, 4); const g = flakeAdd(); done(); return g;
+  },
+  snowball() {
+    if (!holiday(now())) return 'Зима закончилась';
+    const w = winterDay(); bump('snowball'); if (w.sb >= BALLS) { done(); return { k: null }; } w.sb++; gain(0, 2); const g = flakeAdd(); done(); return g;
+  },
+  // снеговик: скатать следующий ком, нарядить
+  snowRoll(i, id) {
+    const it = int(i, id) && item(i, id); if (it?.type !== 'snowman' || !isMine(i) || it.sg == null) return 'Нельзя'; if (!holiday(now())) return 'Зима закончилась';
+    it.sg++; const full = it.sg >= 3; if (full) { delete it.sg; bump('snowman'); gain(0, 8); } done(); return { full };
+  },
+  snowDress(i, id, h, s, f) {
+    const it = int(i, id) && item(i, id); if (it?.type !== 'snowman' || !isMine(i) || it.sg != null || !int(h, s, f) || h < 0 || h >= SM_HATS.length || s < 0 || s >= SM_SCARF.length || f < 0 || f >= SM_FACES.length) return 'Нельзя';
+    it.sm = [h, s, f]; return done();
+  },
   // музей: отдать находку на витрину и получить подарок за собранный зал
   museumGive(k) {
     const z = Object.keys(HALLS).find(h => HALLS[h].give && HALLS[h].k.includes(k)); if (!z) return 'Нельзя';
@@ -821,7 +853,7 @@ export const act = {
     if (S.coins < price) return 'Не хватает монет';
     const it = { id: S.nid++, type, x, z, r };
     if (!canPlace(p.items, it)) return 'Здесь не помещается';
-    if (d.prod) it.t = now();
+    if (d.prod) it.t = now(); if (type === 'snowman' && !town) it.sg = 0; // первый ком: дальше катать самому
     if (type === 'house') p.house = p.house || { ...START_HOUSE };
     S.coins -= price; p.items.push(it);
     if (!town) gain(0, Math.max(1, Math.round(d.price / 40)));

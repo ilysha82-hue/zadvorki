@@ -19,7 +19,7 @@ const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC 
 const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
 const Mk = await import('../src/market.js');
 const Fr = await import('../src/fair.js');
-const { skillUp, TOOL_SKILL, EMOTES, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
+const { skillUp, TOOL_SKILL, EMOTES, NEIGHBORS, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
 St.net.on = true; St.net.srv = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -170,7 +170,7 @@ function sync(u, b) {
   const t = Date.now();
   out.online = [...users.values()].filter(o => t - o.seen < 20e3).map(o => o.id);
   out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
-    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n } : null }));
+    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n, to: o.emo.to } : null }));
   return out;
 }
 
@@ -186,12 +186,12 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'forage', 'relax', 'star', 'doves', 'grill', 'critter', 'museumGive', 'museumPrize', 'seedling', 'bloom', 'cross', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'forage', 'relax', 'star', 'doves', 'grill', 'critter', 'museumGive', 'museumPrize', 'seedling', 'bloom', 'cross', 'iceFlake', 'slide', 'snowball', 'snowRoll', 'snowDress', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
-const GAP = { critter: 600, museumGive: 400, museumPrize: 800, grill: 2500, relax: 1000, doves: 1000, star: 300, water: 500, forage: 600, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
+const GAP = { slide: 3000, snowball: 500, snowRoll: 1000, critter: 600, museumGive: 400, museumPrize: 800, grill: 2500, relax: 1000, doves: 1000, star: 300, water: 500, forage: 600, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };
 // какие аргументы — номера участков
-const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0], houseExt: [0], animalBuy: [0], buildUp: [0], water: [0], bloom: [0], cross: [0], relax: [0], star: [0], doves: [0], grill: [0] };
+const PLOT_ARGS = { place: [0], move: [0, 2], sell: [0], plant: [0], harvest: [0], buyPlot: [0], fence: [0], paint: [0], toggleGate: [0], upgradeHouse: [0], houseExt: [0], animalBuy: [0], buildUp: [0], water: [0], bloom: [0], cross: [0], snowRoll: [0], snowDress: [0], relax: [0], star: [0], doves: [0], grill: [0] };
 function doAct(u, a, args) {
   if (!ACTS.has(a) || !Array.isArray(args) || args.length > 6 || !args.every(x => x === null || ['number', 'string'].includes(typeof x) && String(x).length <= 40)) return { error: 'Нельзя' };
   const t = Date.now(), touched = new Set((PLOT_ARGS[a] || []).map(k => args[k]).filter(i => Number.isInteger(i) && W.plots[i]));
@@ -226,9 +226,10 @@ function chat(u, b) {
     touch('cdel'); return { ok: true };
   }
   if (b.e != null) {
-    if (typeof b.e !== 'string' || !Object.hasOwn(EMOTES, b.e)) return { error: 'Нельзя' };
+    const to = b.e === 'snow' && (users.has(b.to) || NEIGHBORS.some(n => n.id === b.to)) ? b.to : undefined; // снежок — в игрока или жителя
+    if (typeof b.e !== 'string' || (to === undefined && !Object.hasOwn(EMOTES, b.e))) return { error: 'Нельзя' };
     if (t - (u.emo?.t || 0) < 1000) return { error: 'Слишком быстро' };
-    u.emo = { k: b.e, t, n: (u.emo?.n || 0) + 1 }; return { ok: true };
+    u.emo = { k: b.e, to, t, n: (u.emo?.n || 0) + 1 }; return { ok: true };
   }
   const x = (typeof b.text === 'string' ? b.text : '').replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, CHAT_MAX); if (!x) return { error: 'Пустое сообщение' };
   if (W.mute[u.id] > t) return { error: 'Админ отключил вам чат на час' };

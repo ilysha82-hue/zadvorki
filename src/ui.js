@@ -9,6 +9,8 @@ import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
 import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
 import { planted } from './state.js';
+import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
+import { RINK, HILL } from './layout.js';
 import { HALLS, hasEx, hallHave, hallFull, hintOf } from './museum.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
 import { GUESTS, CONSTS } from './data.js';
@@ -104,7 +106,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const f = e.target.closest('[data-fun]'); if (f) return A.focusFun(f.dataset.fun); } if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -280,6 +282,17 @@ let fcat = 'harvest', fdata = null, fAt = 0, fbusy = false;
 const fload = () => { fAt = Date.now(); fair('list').then(fgot); };
 function fgot(j) { if (j.fair) fdata = j.fair; if (cur?.kind === 'fair') render(); return j; }
 const fscore = (c, s) => CONTESTS[c].kg ? `${String(s).replace('.', LANG === 'en' ? '.' : ',')} ${t('кг')}` : s;
+// ---------- зима: подарки за снежинки, наряд снеговика ----------
+function winterPanel() {
+  const w = A.winter(), top = PRIZES.at(-1)[0], G = k => WEAR[k] || PETS[k] || FURN[k];
+  return `<h2>❄️ ${w.f}</h2><div class="wday"><span>⛸️ ${popc(w.sk)}/${FLAKES}</span><span>🛷 ${w.sl}/${RIDES}</span><span>⚪ ${w.sb}/${BALLS}</span></div>
+    <div class="wpr">${PRIZES.map(([n, kind, k]) => { const ok = w.f >= n; return `<div class="${ok ? 'ok' : ''}" title="${t(G(k).name)}">${kind === 'pet' ? img(petIcon(k), G(k).icon, 'li') : kind === 'won' ? img(furnIcon(k), G(k).icon, 'li') : `<span class="li" ${''}>${G(k).icon}</span>`}<b>${t(G(k).name)}</b><i>${ok ? '✔' : `❄️ ${n}`}</i></div>`; }).join('')}</div><div class="pb"><div style="width:${Math.min(100, w.f / top * 100)}%"></div></div>`;
+}
+const popc = n => { let c = 0; for (; n; n &= n - 1) c++; return c; };
+function snowmanPanel(it) {
+  const m = it.sm || [0, 0, 0], row = (j, L, f) => `<div class="kinds">${L.map((x, i) => `<button data-a="smd" data-v="${j}:${i}" class="${m[j] === i ? 'on' : ''}">${f(x)}</button>`).join('')}</div>`;
+  return `<h2>⛄ ${t('Снеговик')}</h2>` + row(0, SM_HATS, x => x) + row(1, SM_SCARF, c => `<i class="smc" style="background:${c}"></i>`) + row(2, SM_FACES, x => x) + `<div class="guest"><button data-a="smove" class="ghost">⚙️</button></div>`;
+}
 // ---------- питомник и клумбы ----------
 let flA = null, flB = null, flS = 'rose';
 function bloomPanel(pi, it) { // клумба: высадить сорт со склада или выкопать
@@ -460,6 +473,8 @@ function render() {
     }
     h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(craftTime(rc, it.type))} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
   }
+  else if (kind === 'winter') h += winterPanel();
+  else if (kind === 'snowman') h += snowmanPanel(it);
   else if (kind === 'bloom') h += bloomPanel(pi, it);
   else if (kind === 'wine' && it.type === 'nursery') h += nurseryPanel(pi, it);
   else if (kind === 'wine') { // винодельня и кузница: заказ, очередь, готовое
@@ -489,7 +504,7 @@ function render() {
   else if (kind === 'man') { // другой игрок
     const m = A.man(ex); if (!m) return close(); const o = 'u' + m.id, has = S.plots.some(p => p.owner === o);
     h += `<h2>🧑‍🌾 ${esc(m.name)}</h2><div class="stats"><div>⭐ ${t('Уровень')} <b>${m.lvl}</b></div><div>❤️ <b>${likesOf(o).length}</b></div></div>
-      <div class="guest"><button data-a="emo" data-v="wave">👋 ${t('Помахать')}</button>${has ? `<button data-a="visit" data-v="${o}">🏠 ${t('В гости')}</button>` : ''}<button data-a="mailto" data-v="${esc(m.name)}" class="ghost" title="${t('Написать письмо')}">✉️</button></div>`;
+      <div class="guest"><button data-a="emo" data-v="wave">👋 ${t('Помахать')}</button>${holiday() ? `<button data-a="snowat" data-v="${m.id}" title="${t('Снежок')}">⚪</button>` : ''}${has ? `<button data-a="visit" data-v="${o}">🏠 ${t('В гости')}</button>` : ''}<button data-a="mailto" data-v="${esc(m.name)}" class="ghost" title="${t('Написать письмо')}">✉️</button></div>`;
   }
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо
     const list = S.mail || [], un = list.filter(m => !m.r).length;
@@ -652,6 +667,9 @@ function onPanel(e) {
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
   if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
+  if (a === 'smd') { const it = item(pi, id), m = [...(it?.sm || [0, 0, 0])], [j, i] = v.split(':').map(Number); m[j] = i; const r = act.snowDress(pi, id, ...m); if (typeof r === 'string') return err(r); return render(); }
+  if (a === 'smove') return open('item', pi, id);
+  if (a === 'snowat') return A.snowMan(+v);
   if (a === 'bloom') { close(); return A.bloom(pi, id, v || null); }
   if (a === 'fls') { flS = v; return render(); }
   if (a === 'flun') { if (v === 'a') { flA = flB; flB = null; } else flB = null; return render(); }
@@ -840,7 +858,7 @@ function wslotCell(s) {
 let ptab = 'look'; // вкладка окна персонажа
 function petPanel(L) {
   return '<div class="list">' + Object.entries(PETS).map(([k, d]) => {
-    const own = S.pet?.own.includes(k), on = S.pet?.k === k, lock = !own && (d.gift || L < d.lvl); if (d.gift && !own && !holiday()) return '';
+    const own = S.pet?.own.includes(k), on = S.pet?.k === k, lock = !own && (d.gift || L < d.lvl); if (d.gift && !own && (d.win || !holiday())) return '';
     return `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}">${img(petIcon(k), d.icon, 'li')}<div><b>${t(d.name)}</b><div class="finds">${d.finds.map(f => f === 'coins' ? '<i class="mc s"></i>' : goodsInfo(f).icon).join(' ')}</div></div>
       ${on ? `<button data-a="pet" data-v="" class="ghost">${t('Отпустить')}</button>` : lock ? `<span class="ab">${d.gift ? '🎄🎁' : t('🔒 {} ур.', d.lvl)}</span>` : own ? `<button data-a="pet" data-v="${k}">${t('Позвать')}</button>` : `<button data-a="pet" data-v="${k}" ${S.coins < d.price ? 'disabled' : ''}>${coin(d.price)}</button>`}</div>`;
   }).join('') + '</div>';
@@ -892,6 +910,7 @@ function renderMap() {
   for (const s of SITES) h += `<g class="mp pit" data-site="${s.k}"><title>${t(PROJECTS[s.k].name)}</title><circle cx="${s.x}" cy="${s.z + 1}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 4.2}" style="font-size:8.5px">${PROJECTS[s.k].icon}</text></g>`;
   h += `<g class="mp pit" data-fair="1"><title>${t('Ярмарка')}</title><circle cx="${FAIR.x}" cy="${FAIR.z + 3}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${FAIR.x}" y="${FAIR.z + 6.2}" style="font-size:8.5px">🎪</text></g>`;
   h += `<g class="mp pit" data-museum="1"><title>${t('Музей')}</title><circle cx="${MUSEUM.x}" cy="${MUSEUM.z + 2}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${MUSEUM.x}" y="${MUSEUM.z + 5.2}" style="font-size:8.5px">🏛️</text></g>`;
+  if (holiday()) for (const [k, s, i, n] of [['rink', RINK, '⛸️', 'Каток'], ['hill', HILL, '🛷', 'Горка']]) h += `<g class="mp pit" data-fun="${k}"><title>${t(n)}</title><circle cx="${s.x}" cy="${s.z + 2}" r="7" fill="#dff1fb" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 5.2}" style="font-size:8.5px">${i}</text></g>`;
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;

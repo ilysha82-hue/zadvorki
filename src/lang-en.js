@@ -581,4 +581,11 @@ export default {
   '🥇 Цветы: 1 место': '🥇 Flowers: place 1',
   '🥈 Цветы: 2 место': '🥈 Flowers: place 2',
   '🥉 Цветы: 3 место': '🥉 Flowers: place 3',
+  'Пингвин': 'Penguin',
+  'Шапка с помпоном': 'Pom-pom hat',
+  'Свитер с оленем': 'Deer sweater',
+  'Снежный шар': 'Snow globe',
+  'Каток': 'Ice rink',
+  'Снежок': 'Snowball',
+  'Зима закончилась': 'Winter is over',
 };

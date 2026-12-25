@@ -26,6 +26,10 @@ import { EMOTES } from './data.js';
 import { WILD, wildKinds, wildNow } from './wild.js';
 import { isNight } from './weather.js';
 import { LIFE, planAt, darkAt } from './village.js';
+import * as SF from './snowfun.js';
+import { FLAKES, RIDES, BALLS, flakeSpots } from './snow.js';
+import { winterNow, winterDate } from './state.js';
+import { RINK, HILL } from './layout.js';
 import * as CHAT from './chat.js';
 import { cow } from './models-high.js';
 import * as AL from './alive.js';
@@ -120,6 +124,7 @@ function poolsSync() {
   for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
+  if (fun) L.push([RINK.x - 4, RINK.z, 8], [RINK.x + 4, RINK.z, 8], [HILL.x - 5, HILL.z, 7], [HILL.x + 3, HILL.z, 7]);
   if (fairG?.on) L.push([FAIR.x, FAIR.z - 2.6, 9], [FAIR.x - 6, FAIR.z + 3, 6], [FAIR.x + 6, FAIR.z + 3, 6], [FAIR.x + 6.4, FAIR.z - 3, 6], [FAIR.x - 6.4, FAIR.z - 4, 5], [FAIR.x, FAIR.z + 6.2, 6]);
   setPools(L.sort((a, b) => Math.hypot(a[0] - cur.tx, a[1] - cur.tz) - Math.hypot(b[0] - cur.tx, b[1] - cur.tz)));
 }
@@ -268,6 +273,68 @@ function rideTick(dt) {
   const s = H.seat, h = fairG?.g.userData.horse; if (!h) return standUp(H); s.t += dt; h.updateWorldMatrix(true, false); rideV.set(0, -.42, -.05).applyMatrix4(h.matrixWorld);
   hero.root.position.copy(rideV); hero.root.rotation.y = h.rotation.y + h.parent.rotation.y; sitOn(hero); hero.body.rotation.set(0, 0, 0); hero.body.position.set(0, 0, 0); if (Math.sin(s.t * .8) > .5) hero.arms[1].rotation.x = -2.7 + Math.sin(s.t * 9) * .3;
   if (s.t > 14) { const p = { x: rideV.x, y: 2.6, z: rideV.z }; standUp(H); NET.fair('ride').then(j => { if (j.tok) UI.floater(p, `🎠 +${j.tok} 🎟️`, 'plant'); }); }
+}
+// ---------- зимние забавы: каток, горка, снежки ----------
+const fun = WINTER ? { rink: SF.rinkModel(), hill: SF.hillModel(), fl: [], day: '' } : null;
+if (fun) { scene.add(fun.rink, fun.hill); for (let i = 0; i < FLAKES; i++) { const o = SF.flake(); scene.add(o); fun.fl.push(o); } }
+const onIce = P => !!fun && !IN && !MN && SF.inRink(P);
+function flakeGot(r, p) { // показать полученную снежинку и подарок
+  if (typeof r === 'string') return UI.toast(r, 'bad'); if (!r?.k) return;
+  UI.floater(p, `❄️ +1${r.all ? ` &nbsp;+${money(55)}` : ''}`, 'plant');
+  if (r.gift) { const d = WEAR[r.gift] || PETS[r.gift] || FURN[r.gift]; pop(p.x, 1.2, p.z); UI.toast(`🎁 ${d.icon} ${tr(d.name)}!`, 'big'); }
+}
+function funTick(dt, t) {
+  SF.ballsTick(scene, dt); if (!fun) return;
+  const w = winterNow(), P = hero.root.position, d = winterDate(); if (fun.day !== d) { fun.day = d; fun.spots = flakeSpots(d); }
+  const ice = onIce(P); fun.fl.forEach((o, i) => {
+    const [x, z] = fun.spots[i]; o.visible = !(w.sk >> i & 1); if (!o.visible) return;
+    o.position.set(RINK.x + x * RINK.rx, .6 + Math.sin(t * 2 + i) * .08, RINK.z + z * RINK.rz); o.rotation.y = t * 1.6 + i;
+    if (ice && Math.hypot(o.position.x - P.x, o.position.z - P.z) < .75) flakeGot(act.iceFlake(i), { x: o.position.x, y: 1.9, z: o.position.z });
+  });
+}
+// скольжение героя: разгон и торможение по льду, клик — куда катиться
+function skateStep(dt) {
+  const P = hero.root.position, on = onIce(P); if (!on) { if (H.v) { H.v = null; SF.skates(hero, false); hero.body.rotation.set(0, 0, 0); } return false; }
+  SF.skates(hero, true); const v = H.v ??= { x: Math.sin(hero.root.rotation.y) * 2.5, z: Math.cos(hero.root.rotation.y) * 2.5 };
+  while (H.path.length > 1 && SF.inRink(H.path[1]) && SF.inRink(H.path[0])) H.path.shift();
+  const g = H.path[0];
+  if (g) { const dx = g.x - P.x, dz = g.z - P.z, d = Math.hypot(dx, dz) || 1, sp = Math.min(5.8, 1.8 + d * 1.5), k = Math.min(1, dt * 2.6); if (d < .5) H.path.shift(); v.x += (dx / d * sp - v.x) * k; v.z += (dz / d * sp - v.z) * k; }
+  else { const k = Math.max(0, 1 - dt * 1.2); v.x *= k; v.z *= k; }
+  let n = { x: P.x + v.x * dt, z: P.z + v.z * dt }; if (!g && !SF.inRink(n, .95)) { v.x *= .2; v.z *= .2; n = P; }
+  P.x = n.x; P.z = n.z; P.y = .07; const s = Math.hypot(v.x, v.z); if (s > .3) turn(hero.root, Math.atan2(v.x, v.z), dt * .7); SF.skatePose(H, s, dt);
+  if (!g && s < .3) { v.x = v.z = 0; return false; } return !!g || !(H.job || H.queue.length);
+}
+// спуск: w — кто едет, t — время от начала; true — ещё едет
+function ridePose(w, t, c) {
+  w.tube ??= SF.tube(c); if (t > SF.RIDE) { w.tube.removeFromParent(); return false; }
+  const r = SF.rideAt(t), R = w.p.root, [L, Q] = w.p.legs, [A, B] = w.p.arms; R.position.set(HILL.x + r.x, r.y, HILL.z); R.rotation.y = r.ry;
+  if (r.walk) { const s = Math.sin(t * 9); L.rotation.x = s * .7; Q.rotation.x = -s * .7; A.rotation.x = -s * .5; B.rotation.x = s * .5; w.tube.removeFromParent(); return true; }
+  if (!w.tube.parent) scene.add(w.tube); w.tube.position.set(HILL.x + r.x, r.y, HILL.z); w.tube.rotation.set(0, r.ry, 0); w.tube.rotateX(r.tilt); R.position.y = r.y - .28 * .82;
+  w.p.body.rotation.x = r.tilt * .8 - .12; L.rotation.set(-1.45, 0, -.16); Q.rotation.set(-1.45, 0, .16); A.rotation.x = B.rotation.x = r.fast ? -2.7 + Math.sin(t * 16) * .15 : -.7;
+  if (r.fast && Math.random() < .5) SF.puff(scene, HILL.x + r.x + .4, r.y + .15, HILL.z + (Math.random() - .5)); return true;
+}
+function rideOff(w) { w.tube?.removeFromParent(); w.p.body.rotation.set(0, 0, 0); for (const l of w.p.legs) l.rotation.set(0, 0, 0); }
+function startHill() { H.path = []; H.seat = { pi: 'hill', id: 0, n: 0, t: 0, pose: 'hill', back: { ...SF.HILL_OUT } }; }
+function hillTick(dt) { const s = H.seat; s.t += dt; if (ridePose(H, s.t, 0)) return; standUp(H); flakeGot(act.slide(), { x: SF.HILL_OUT.x, y: 2.2, z: SF.HILL_OUT.z }); }
+// снежки: цель — житель (его имя) или другой игрок (номер)
+const snowWho = id => { if (typeof id === 'number') return others.get(id) || (id === (NET.ME.id || 1) ? H : null); const n = npcs.find(q => q.n.id === id); return n && !n.hid ? n : null; };
+const headOf = w => { const P = w.p.root.position; return { x: P.x, y: P.y + 1, z: P.z }; };
+function hurl(from, id, hit) { // замах и бросок
+  const to = snowWho(id); if (!to) return; const A = from.p.root.position, B = to.p.root.position; if (!from.path.length && !from.seat && !from.fun) turn(from.p.root, Math.atan2(B.x - A.x, B.z - A.z), 1); from.emo = { k: 'throw', t: T };
+  setTimeout(() => { const o = headOf(from); SF.throwBall(scene, new THREE.Vector3(o.x, o.y + .35, o.z), () => { const w = snowWho(id); return w && !(w === H && (IN || MN)) ? headOf(w) : null; }, e => { pop(e.x, e.y + .1, e.z, 'snow'); hit?.(to); }); }, 260);
+}
+let snowT = 0;
+function throwAt(id) {
+  if (T < snowT) return; snowT = T + .8; const who = snowWho(id); if (!who) return; NET.say({ e: 'snow', to: id });
+  hurl(H, id, w => {
+    flakeGot(act.snowball(), { x: w.p.root.position.x, y: 2.3, z: w.p.root.position.z }); if (typeof id === 'number') return;
+    if (!w.seat && !w.fun) { if (!w.on) w.pause = Math.max(w.pause || 0, 3); w.mate = H; w.emo = { k: 'laugh', t: T }; }
+    if (Math.random() < .7) setTimeout(() => { if (!w.hid && !IN && !MN && Math.hypot(w.p.root.position.x - hero.root.position.x, w.p.root.position.z - hero.root.position.z) < 13) hurl(w, NET.ME.id || 1); }, 1300); // сдачи
+  });
+}
+function funClick(k) {
+  if (k === 'sign') { const s = SF.HILL_IN, P = hero.root.position; return UI.open('winter', null, null, Math.abs(P.x - s.x) < 14 ? 'hill' : 'rink'); }
+  UI.close(); if (H.seat?.pose === 'hill') return; walkTo([]); queueJob({ kind: 'hill', pi: -13, id: 'hill' });
 }
 // ---------- музей ----------
 const musG = MZ.museumHouse(canvasTex(1024, 166, c => { c.fillStyle = '#3a2a1e'; c.fillRect(0, 0, 1024, 166); c.strokeStyle = '#e8c36a'; c.lineWidth = 8; c.strokeRect(10, 10, 1004, 146); c.fillStyle = '#ffe9b0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 100px Nunito, sans-serif'; c.fillText(tr('МУЗЕЙ'), 512, 90, 960); }));
@@ -507,6 +574,7 @@ let T = 0, mapT = 0;
 const npcs = NEIGHBORS.map(n => {
   const p = M.person({ ...n.look, skin: '#f0c8a4' }); scene.add(p.root);
   const c = cellPos(GATE.x, GATE.z - 1), w = toWorld(n.plot, c.x, c.z); p.root.position.set(w.x, 0, w.z);
+  tag(p.root, { npc: n.id });
   return { p, n, path: [], wait: 1 + Math.random() * 4, walk: 0, speed: .55 };
 });
 const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
@@ -572,8 +640,9 @@ function turn(o, a, dt) { let d = a - o.rotation.y; d = Math.atan2(Math.sin(d), 
 // w.emo = { k, t — когда начат }; поза накладывается поверх покоя, движение её прерывает
 function emoPose(w, still) {
   const E = w.emo; if (!E) return;
-  const a = T - E.t, D = EMOTES[E.k][1], [L, R] = w.p.arms, B = w.p.body;
+  const a = T - E.t, D = E.k === 'throw' ? .75 : EMOTES[E.k][1], [L, R] = w.p.arms, B = w.p.body;
   if (a < 0) return;
+  if (E.k === 'throw') { if (a > D) { w.emo = null; R.rotation.x = 0; return; } R.rotation.x = a < .28 ? -a / .28 * 3 : -3 + Math.min(1, (a - .28) / .2) * 2.6; return; } // бросок снежка — и на ходу
   if (a > D || !still) { w.emo = null; L.rotation.z = R.rotation.z = 0; B.rotation.set(0, 0, 0); B.position.y = 0; return; }
   const q = Math.min(1, a * 5, (D - a) * 5), s = Math.sin(a * 9); // плавно начать и закончить
   if (E.k === 'wave') { R.rotation.z = q * (2.55 + s * .35); R.rotation.x = 0; }
@@ -586,7 +655,7 @@ function emoPose(w, still) {
 function heroEmote(k) {
   H.emo = { k, t: T }; bubble('me', EMOTES[k][0], EMOTES[k][1], true);
   if (k === 'wave' && !IN && !MN) for (const n of npcs) { // соседи машут в ответ
-    const P = hero.root.position, N = n.p.root.position; if (n.seat || n.hid || Math.hypot(P.x - N.x, P.z - N.z) > 8) continue;
+    const P = hero.root.position, N = n.p.root.position; if (n.seat || n.hid || n.fun || Math.hypot(P.x - N.x, P.z - N.z) > 8) continue;
     if (!n.on) { n.path = []; n.go = n.dest = null; } n.wait = 4; n.look = 3.5; n.emo = { k, t: T + .7 + Math.random() * .5 }; setTimeout(() => bubble(n, '👋', 2.5, true), 700);
   }
 }
@@ -634,6 +703,7 @@ function standUp(w) {
   if (!w.seat) return;
   const a = seated.get(skey(w.seat.pi, w.seat.id)); if (a) a[w.seat.n] = null;
   { const o = seatO(w.seat.pi, w.seat.id); if (o && w.seat.pose === 'steam' && !a?.some(Boolean)) AL.openBath(o, false); if (o && w.seat.pose === 'zen') AL.petals(o, false); AL.spyglass.removeFromParent(); AL.broom.removeFromParent(); for (const l of w.p.legs) l.rotation.set(0, 0, 0); }
+  if (w.seat.pose === 'hill') rideOff(w);
   const sw = seatO(w.seat.pi, w.seat.id)?.userData.swingSeat; if (sw) sw.rotation.x = 0;
   w.p.root.position.set(w.seat.back.x, 0, w.seat.back.z); w.p.body.rotation.set(0, 0, 0); w.p.body.position.set(0, 0, 0); w.seat = null;
 }
@@ -728,6 +798,7 @@ function navBuild(ignore) {
   for (const s of SITES) { const P = PROJECTS[s.k], f = siteFrac(s.k), e = f >= 1 ? .1 : .6; if (f > 0) out.rects.push([s.x - P.w / 2 - e, s.z - P.d / 2 - e, s.x + P.w / 2 + e, s.z + P.d / 2 + e]); } // стройки
   out.rects.push([MUSEUM.x - 6.6, MUSEUM.z - 4.7, MUSEUM.x + 6.6, MUSEUM.z + 4.1]); // музей
   for (const m of MARKETS) out.rects.push([m.x - 1.3, m.z - 1, m.x + 1.3, m.z + .85]); // рынок
+  if (fun) out.rects.push([HILL.x - 4.6, HILL.z - 1.3, HILL.x + 9.4, HILL.z + 1.3], [HILL.x + 4.4, HILL.z + 3.7, HILL.x + 6, HILL.z + 4.1], [RINK.x + 2.8, RINK.z + RINK.rz + .7, RINK.x + 4.4, RINK.z + RINK.rz + 1.1]); // горка, щиты
   if (fairG) for (const [a, b, c, d] of fairG.on ? BLOCKS : []) out.rects.push([FAIR.x + a, FAIR.z + b, FAIR.x + c, FAIR.z + d]); // ярмарка
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
   if (townTree) out.circles.push([XT.x, XT.z, 1.15]);
@@ -973,6 +1044,8 @@ function itemGoal(pi, it) {
   return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
 }
 function beginJob(j) {
+  if (j.kind === 'hill') { const path = heroPath(SF.HILL_IN); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
+  if (j.kind === 'snow') { const w = snowWho(j.id), A = hero.root.position; if (!w) return; const B = { ...w.p.root.position }, near = Math.hypot(A.x - B.x, A.z - B.z) < 7.5, path = near ? [] : heroPath((x, z) => Math.hypot(x - B.x, z - B.z) < 5.5, { x: w.p.root.position.x, z: w.p.root.position.z }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'critter') { // к ночному гостю: он замирает и ждёт
     const g = NG.guests.get(j.id); if (!g || g.mode === 'leave') return; const w = g.o.position, R = j.id === 'fox' ? 1.9 : j.id === 'owl' ? 1.3 : .95;
     const path = heroPath((x, z) => Math.hypot(x - w.x, z - w.z) <= R, { x: w.x, z: w.z }); if (!path) return UI.toast('Не подойти — путь загорожен', 'bad'); H.job = j; H.path = path; return;
@@ -1043,6 +1116,8 @@ function finishJob() {
     if (typeof r === 'string') return UI.toast(r, 'bad');
     UI.floater(wp, `${r.got.map(([k, n]) => `${RES[k].icon} ×${n}`).join(' ')} 🏠 <small>+${r.xp} ⭐</small>`, ''); syncAll();
     if (r.fresh) { pop(wp.x, 1.3, wp.z); UI.toast(`${RES[r.got[0][0]].icon} ${tr('Новый сорт')}: ${tr(RES[r.got[0][0]].name)}!`, 'big'); } if (r.all) setTimeout(() => UI.toast('💐 ' + tr('Собраны все девять цветов!') + ` +${money(SET_COINS)}`, 'big'), 1600);
+  } else if (j.kind === 'roll') {
+    const r = act.snowRoll(j.pi, j.id); if (typeof r === 'string') return UI.toast(r, 'bad'); syncAll(); pop(wp.x, .7, wp.z, 'snow'); if (r.full) UI.open('snowman', j.pi, j.id);
   } else if (j.kind === 'bloom') {
     const r = act.bloom(j.pi, j.id, j.v); if (typeof r === 'string') return UI.toast(r, 'bad'); syncAll(); UI.floater(wp, r.k ? `${RES[r.k].icon} 🌱` : `${RES[r.old].icon} 🏠`, 'plant');
   } else if (j.kind === 'water') {
@@ -1062,7 +1137,7 @@ function finishJob() {
 }
 function heroTick(dt, t) {
   if (F) { if (H.job !== F.job || H.path.length || H.queue.length) stopFish(); else return fishTick(dt, t); }
-  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else if (H.seat.pose === 'ride') return rideTick(dt); else { seatPose(H, t); return relaxTick(dt); } }
+  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else if (H.seat.pose === 'hill') return hillTick(dt); else if (H.seat.pose === 'ride') return rideTick(dt); else { seatPose(H, t); return relaxTick(dt); } }
   if (H.work > 0) {
     H.work -= dt;
     if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
@@ -1084,7 +1159,9 @@ function heroTick(dt, t) {
     if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
     return;
   }
-  if (stepWalker(H, dt, fed('walk') ? 5.2 : 4)) return;
+  if (skateStep(dt) || stepWalker(H, dt, fed('walk') ? 5.2 : 4)) return;
+  if (H.job?.kind === 'hill') { H.job = null; return startHill(); }
+  if (H.job?.kind === 'snow') { const j = H.job, w = snowWho(j.id); H.job = null; if (!w) return; const A = hero.root.position, B = w.p.root.position; if (Math.hypot(A.x - B.x, A.z - B.z) > 9 && (j.n = (j.n || 0) + 1) < 4) return beginJob(j); return throwAt(j.id); }
   if (H.exit === 'floor') { H.exit = false; return IN && setFloor(1 - IN.floor); }
   if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
@@ -1119,7 +1196,7 @@ function heroTick(dt, t) {
     if (H.job.kind === 'grill' || H.job.kind === 'doves') { H.work = H.job.kind === 'grill' ? 3 : 1.6; return; }
     if (H.job.kind === 'feed') { FEED = H.job.pi + ':' + H.job.id; H.work = 3.5; return; }
     if (H.job.kind === 'forge') { const e = forgeCheck(H.job.pi, H.job.id, H.job.tool); if (e) { H.job = null; return UI.toast(e, 'bad'); } H.beat = -1; H.work = 4.6; const a = seatO(H.job.pi, H.job.id)?.localToWorld(new THREE.Vector3(.21, 0, .53)), P = hero.root.position; if (a) turn(hero.root, Math.atan2(a.x - P.x, a.z - P.z), 1); return; }
-    H.work = H.job.kind === 'water' ? 1.1 : .6; return;
+    H.work = H.job.kind === 'water' ? 1.1 : H.job.kind === 'roll' ? 2 : .6; return;
   }
   if (MN && nextDig(dt)) return;
   if (H.queue.length) return beginJob(H.queue.shift());
@@ -1179,7 +1256,15 @@ function npcPlan(n) {
   const pl = planAt(n.n.id, nowMs(), !!fairG?.on); if (n.plan?.key === pl.key) return;
   const inside = pl.k === 'sleep' || pl.k === 'home'; n.plan = pl; n.done = false;
   if (inside && n.hid === 'home') return;
-  if (n.seat) standUp(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
+  if (n.seat) standUp(n); npcFunOff(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
+}
+function npcFunOff(n) { if (!n.fun) return; const f = n.fun; n.fun = null; rideOff(n); SF.skates(n.p, false); n.p.root.position.set(f.x, 0, f.z); }
+function npcFun(n, dt) { // катается, пока не кончится его время
+  const f = n.fun, i = npcs.indexOf(n); f.t += dt;
+  if (f.k === 'hill') { if (f.t < 0) { n.p.root.position.set(f.x, 0, f.z); turn(n.p.root, -Math.PI / 2, dt); idle(n, dt); return; } if (!ridePose(n, f.t, i)) { rideOff(n); f.t = -2 - Math.random() * 5; } return; }
+  const R = n.p.root, a = f.a -= dt * (.34 + i % 3 * .06), q = .6 + (i % 4) * .09, x = RINK.x + Math.cos(a) * RINK.rx * q, z = RINK.z + Math.sin(a) * RINK.rz * q, dx = x - R.position.x, dz = z - R.position.z, d = Math.hypot(dx, dz);
+  const st = Math.min(d, dt * 3.4); if (d > .001) { R.position.x += dx / d * st; R.position.z += dz / d * st; } R.position.y = .07; SF.skates(n.p, true); SF.skatePose(n, 2.4, dt);
+  if (f.t % 13 > 11.2) { R.rotation.y += dt * 11; n.p.arms[0].rotation.x = n.p.arms[1].rotation.x = -2.9; } else turn(R, Math.atan2(dx, dz), dt * .8); // пируэт
 }
 function npcDecide(n) { // чем заняться прямо сейчас
   const P = n.p.root.position, mine = n.n.plot, k = n.done ? 'yard' : n.plan.k, D = n.dog, onRoad = (x, z) => route(P, -1, null, null, { x, z });
@@ -1189,6 +1274,8 @@ function npcDecide(n) { // чем заняться прямо сейчас
   if (k === 'shop' || k === 'job' && LIFE[n.n.id].job === 'shop') { const s = shopAt(); if (s && !blockedFor(P, s.i, n.n.id)) return npcGo(n, route(P, s.i, nearItem(s.it), s.it.id), { hide: 'shop', sec: k === 'job' ? 1e9 : 25 + Math.random() * 30 }); }
   if (k === 'job' && LIFE[n.n.id].job !== 'shop') { const j = LIFE[n.n.id].job, [x, z, face] = jobSpot(j); return npcGo(n, onRoad(x, z), { face, work: j }); }
   if (k === 'market') { const m = MARKETS[npcs.indexOf(n) % 2]; return npcGo(n, onRoad(m.x - 1.6 + (npcs.indexOf(n) >> 1) * .68, m.z + 1.6), { face: Math.PI }); }
+  if (k === 'skate' && fun) return npcGo(n, onRoad(RINK.x + 1 - npcs.indexOf(n) % 3, RINK.z + RINK.rz + .6), { fun: 'skate' });
+  if (k === 'hill' && fun) return npcGo(n, onRoad(SF.HILL_IN.x, HILL.z + 2.2 + npcs.indexOf(n) % 3 * .5), { fun: 'hill' });
   if (k === 'fair') return npcGo(n, onRoad(FAIR.x - 4 + npcs.indexOf(n) * .9, FAIR.z + 6.3 + Math.random()), { face: Math.PI });
   if (k === 'bench') { // свободная скамейка в парке или сквере
     const L = townPlots().filter(i => !blockedFor(P, i, n.n.id)).flatMap(i => S.plots[i].items.filter(it => it.type === 'bench' && (seatInfo(i, it.id)?.used || 0) < 2).map(it => [i, it]));
@@ -1209,6 +1296,7 @@ function npcTickWalk(n, dt) {
   }
   if (n.hid) { if ((n.hidT -= dt) > 0) return; npcShow(n); n.done = true; n.wait = .5; }
   if (n.seat) { seatPose(n, T); if ((n.wait -= dt) > 0) return; if (n.plan.k === 'bench' && !n.done) { n.wait = 5; return; } standUp(n); n.wait = 1 + Math.random() * 2; return; }
+  if (n.fun) return npcFun(n, dt);
   if (n.pause > 0) { n.pause -= dt; const N = n.p.root.position, Q = n.mate.p.root.position; turn(n.p.root, Math.atan2(Q.x - N.x, Q.z - N.z), dt); idle(n, dt); return; }
   if (n.look > 0) { n.look -= dt; const P = hero.root.position, N = n.p.root.position; turn(n.p.root, Math.atan2(P.x - N.x, P.z - N.z), dt); }
   if (stepWalker(n, dt, 1.9)) return;
@@ -1216,6 +1304,7 @@ function npcTickWalk(n, dt) {
   if (n.dest) {
     const d = n.dest; n.dest = null;
     if (d.hide) { n.hid = d.hide; n.hidT = d.sec || 1e9; n.p.root.visible = false; n.emo = null; return; }
+    if (d.fun) { const P = n.p.root.position; n.fun = { k: d.fun, t: 0, a: 1.57, x: P.x, z: P.z }; return; }
     if (d.face != null) { n.on = d; if (d.work) npcTool(n, SHOVEL[d.work] || null); }
   }
   idle(n, dt);
@@ -1237,7 +1326,7 @@ function npcWork(n, dt) {
 // встретились на улице — остановились и помахали друг другу
 function npcMeet() {
   for (let i = 0; i < npcs.length; i++) for (let j = i + 1; j < npcs.length; j++) {
-    const a = npcs[i], b = npcs[j]; if (a.hid || b.hid || a.seat || b.seat || !a.path.length || a.pause > 0 || b.pause > 0 || T < (a.met || 0) || T < (b.met || 0)) continue;
+    const a = npcs[i], b = npcs[j]; if (a.hid || b.hid || a.seat || b.seat || a.fun || b.fun || !a.path.length || a.pause > 0 || b.pause > 0 || T < (a.met || 0) || T < (b.met || 0)) continue;
     const A = a.p.root.position, B = b.p.root.position; if (Math.hypot(A.x - B.x, A.z - B.z) > 2) continue;
     for (const [n, m, d] of [[a, b, .2], [b, a, .7]]) { n.met = T + 50; if (n.on?.work) { n.emo = { k: 'wave', t: T + d }; continue; } n.pause = 3.4; n.mate = m; n.emo = { k: 'wave', t: T + d }; }
   }
@@ -1627,6 +1716,7 @@ function pickAt() {
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   if (!editing()) list.push(wildRoot); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
+  if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
   if (fairG) list.push(fairG.g); list.push(world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
@@ -1677,6 +1767,8 @@ function onClick(e) {
   if (F?.phase === 'pull' && g && waterAt(g.x, g.z)) return;
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.man != null) return UI.open('man', null, null, p.man); // другой игрок
+  if (p && p.snow) return funClick(p.snow);
+  if (p && p.npc) { if (!WINTER) return CHAT.emote('wave'); UI.close(); if (H.path.length || H.job) walkTo([]); return queueJob({ kind: 'snow', pi: -14, id: p.npc }); } // в жителя — снежком, летом помахать
   if (p && p.critter) { const j = { kind: 'critter', pi: -10, id: p.critter }; UI.close(); if (queued(j)) return; walkTo([]); queueJob(j); return; }
   if (p && p.pet) return petClick();
   if (p && p.xt) { UI.close(); walkTo([]); queueJob({ kind: 'xgift', pi: -6 }); return; }
@@ -1736,6 +1828,7 @@ function onClick(e) {
     }
     if (it.type === 'xtree' && WINTER && xReady()) { UI.close(); queueJob({ kind: 'xgift', pi: p.pi, id: p.id }); return; }
     if (mine && (it.type === 'flowers' || it.type === 'roses')) return UI.open('bloom', p.pi, p.id); // клумба: какой сорт растёт
+    if (mine && it.type === 'snowman' && WINTER) { if (it.sg == null) return UI.open('snowman', p.pi, p.id); UI.close(); return queueJob({ kind: 'roll', pi: p.pi, id: p.id }); } // катать ком или нарядить
     if (it.type === 'store') return UI.open('shop', p.pi, p.id); // магазин: покупка и продажа
     return UI.open('item', p.pi, p.id);
   }
@@ -1850,6 +1943,8 @@ const API = {
   man: id => NET.players.find(p => p.id === id),
   focusSite: k => { if (MN || IN) return; const s = SITES.find(o => o.k === k); view.tx = s.x; view.tz = s.z + 1; view.dist = Math.min(view.dist, 34); },
   museumGive, focusMuseum: () => { if (MN || IN) return; view.tx = MUSEUM.x; view.tz = MUSEUM.z + 2; view.dist = Math.min(view.dist, 34); },
+  winter: () => ({ ...winterNow() }), focusFun: k => { if (MN || IN) return; const s = k === 'hill' ? HILL : RINK; view.tx = s.x; view.tz = s.z + 2; view.dist = Math.min(view.dist, 30); },
+  snowMan: id => { UI.close(); queueJob({ kind: 'snow', pi: -14, id }); },
   focusFair: () => { if (MN || IN) return; view.tx = FAIR.x; view.tz = FAIR.z + 1; view.dist = Math.min(view.dist, 34); },
   focusMarket: () => { if (MN || IN) return; const m = [...MARKETS].sort((a, b) => Math.abs(a.x - view.tx) - Math.abs(b.x - view.tx))[0]; view.tx = m.x; view.tz = m.z + 1; view.dist = Math.min(view.dist, 30); },
   goFloor, focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
@@ -1905,6 +2000,7 @@ bus.addEventListener('players', () => {
       o = { p, path: [], walk: 0, speed: 1, wk, tag: tg, en: pl.emo?.n }; others.set(pl.id, o); tag(p.root, { man: pl.id });
     }
     o.petK = pl.pet;
+    if (pl.emo?.k === 'snow' && pl.emo.n !== o.en) { o.en = pl.emo.n; hurl(o, pl.emo.to); }
     if (pl.emo && pl.emo.n !== o.en && EMOTES[pl.emo.k]) { o.en = pl.emo.n; o.emo = { k: pl.emo.k, t: T }; if (!CHAT.isHidden(pl.id)) bubble(pl.id, EMOTES[pl.emo.k][0], EMOTES[pl.emo.k][1], true); }
     const P = o.p.root.position, to = { x: pl.x, z: pl.z };
     if (to.z < -1000) { if (Math.hypot(P.x - to.x, P.z - to.z) > 25) P.set(to.x, 0, to.z); else o.path = [to]; continue; } // под землёй — напрямик
@@ -1947,10 +2043,10 @@ function frame() {
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
-  npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat); });
+  npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (!IN && !MN && fairG) { fairG.g.userData.tick?.(t); if (fairG.on) fairG.g.userData.roof.visible = H.seat?.pose !== 'ride'; } // катаемся — крыша не заслоняет
@@ -1959,10 +2055,10 @@ function frame() {
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); homeTick(); npcMeet(); windowsTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
-  others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); emoPose(o, !o.path.length); });
+  others.forEach(o => { const ice = onIce(o.p.root.position), P = o.p.root.position, x = P.x, z = P.z, mv = stepWalker(o, dt, ice ? 3.6 : 1.9); if (ice || o.p.blades) SF.skates(o.p, ice); if (ice) { o.sv = (o.sv || 0) + (Math.hypot(P.x - x, P.z - z) / Math.max(dt, .01) - (o.sv || 0)) * Math.min(1, dt * 3); SF.skatePose(o, o.sv, dt); P.y = .07; } else if (o.sv) { o.sv = 0; o.p.body.rotation.set(0, 0, 0); } else if (!mv) idle(o, dt); emoPose(o, !o.path.length); });
   UI.updateFloaters(dt, project); queueMarks(); saysTick();
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
