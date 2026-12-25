@@ -2,6 +2,7 @@
 // S.pal[id] = { p — очки, h — день разговора, g — день подарка, b — день гостинца, w — день помощи, k — узнанные вкусы { товар: 0…3 }, q — просьба { k, n, c, d } | null, qd — день, когда выполнена }
 import { RES, CROPS, ITEMS, DISHES, PRODUCE, rawPrice } from './data.js';
 import { isFlower, partsOf } from './flowers.js';
+import { EXOTIC } from './ship.js';
 
 export const HEARTS = [40, 100, 200, 340, 520]; // очки до каждого сердечка
 export const PTS = { hi: 3, ask: 25, gift: [1, 6, 15, 30] }, COINS = [30, 50, 100, 200, 300], HELP_CUT = .25;
@@ -25,7 +26,7 @@ export const isGoods = k => has(RES, k) || has(CROPS, k) || has(PRODUCE, k) && !
 const inList = (L, k) => L.includes(k) || isFlower(k) && L.includes(partsOf(k).s);
 // как понравится подарок: 0 — не то, 1 — спасибо, 2 — приятно, 3 — обожает
 export function tasteOf(id, k) {
-  const P = PALS[id]; if (inList(P.love, k)) return 3; if (P.bad.includes(k)) return 0;
+  const P = PALS[id]; if (inList(P.love, k) || has(EXOTIC, k)) return 3; if (P.bad.includes(k)) return 0;
   return has(DISHES, k) || isFlower(k) || rawPrice(k) >= 100 ? 2 : 1;
 }
 export const heartsOf = p => { let l = 0; while (l < HEARTS.length && p >= HEARTS[l]) l++; return l; };

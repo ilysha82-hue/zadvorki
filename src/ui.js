@@ -10,6 +10,8 @@ import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY,
 import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
 import { planted } from './state.js';
 import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
+import { docked, voyage, shipLeft, shipWait, shipGoods, cargoBonus, SHIP_PRIZES } from './ship.js';
+import { PIER } from './layout.js';
 import { PALS, HEARTS, TASTE, heartsOf, heartFill } from './friends.js';
 import { pal, friendDay } from './state.js';
 import { NEIGHBORS } from './data.js';
@@ -77,7 +79,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -110,7 +112,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const f = e.target.closest('[data-fun]'); if (f) return A.focusFun(f.dataset.fun); } if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-ship]')) return A.shipGo(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const f = e.target.closest('[data-fun]'); if (f) return A.focusFun(f.dataset.fun); } if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -309,6 +311,18 @@ function friendPanel(id) {
   return h + `<h3>🎁 ${t('Подарить')}</h3><div class="inv big frg">${Object.entries(G).map(([k, n]) => { const g = goodsInfo(k), q = f.k?.[k]; return `<button class="cell f" data-a="frgift" data-v="${k}" title="${t(g.name)}"><span>${g.icon}</span><b>${n}</b>${q != null ? `<em>${TASTE[q]}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 const friendList = () => `<div class="list frl">${NEIGHBORS.map(n => { const f = pal(n.id), at = A.friendAt(n.id), d = friendDay(); return `<button class="line" data-a="friend" data-v="${n.id}"><span class="face">${PALS[n.id].icon}</span><div><b>${t(n.name)}</b>${hearts(f.p)}</div><span class="ab">${f.g === d ? '' : '🎁'}${f.q ? goodsInfo(f.q.k).icon : ''} ${at === 'sleep' ? '😴' : at === 'home' ? '🏠' : ''}</span></button>`; }).join('')}</div>`;
+// теплоход: три груза, заморские товары, подарки за погрузки
+const prize = (n, kind, k, have, ic) => { const G = WEAR[k] || PETS[k] || FURN[k], ok = have >= n; return `<div class="${ok ? 'ok' : ''}">${kind === 'pet' ? img(petIcon(k), G.icon, 'li') : kind === 'won' ? img(furnIcon(k), G.icon, 'li') : `<span class="li">${G.icon}</span>`}<b>${t(G.name)}</b><i>${ok ? '✔' : `${ic} ${n}`}</i></div>`; };
+function shipPanel() {
+  const n = now(), on = docked(n), H = S.sh, my = on && H?.v === voyage(n) ? H : null; let h = `<h2>⛴️ ${t('Теплоход')}</h2><div class="wday"><span>${on ? '⚓' : '🌊'} ${fmt((on ? shipLeft(n) : shipWait(n)) / 1000)}</span><span>📦 ${H?.n || 0}</span></div>`;
+  if (my) {
+    h += `<div class="goods lots">${my.o.map((o, j) => { const g = goodsInfo(o.k), full = o.f >= o.n, q = Math.min(o.n - o.f, haveGoods(o.k)); return `<div class="good shc ${full ? 'full' : ''}"><span class="gic">${g.icon}</span><div class="lt"><b>${t(g.name)}</b><div class="pb"><div style="width:${o.f / o.n * 100}%"></div></div><small>${o.f}/${o.n} · 🏠 ${haveGoods(o.k)}</small></div><em>${coin(o.c * o.n + cargoBonus(o))}</em>${full ? '<span class="ab okk">✔</span>' : `<span class="gbt"><button data-a="shload" data-v="${j}" title="${t('Погрузить')}" ${q ? '' : 'disabled'}>📦 ${q || ''}</button></span>`}</div>`; }).join('')}</div>`;
+    const G = shipGoods(my.v), [kind, tk, tp] = G.thing, W = WEAR[tk] || FURN[tk], got = my.b[tk] || kind === 'wear' && S.owned.includes(tk);
+    h += `<div class="goods lots">${G.goods.map(([k, p, m]) => { const g = goodsInfo(k), left = m - (my.b[k] || 0); return `<div class="good"><span class="gic">${g.icon}<i>${left}</i></span><div class="lt"><b>${t(g.name)}</b><small>❤️</small></div><em>${coin(p)}</em>${left ? `<span class="gbt">${[...new Set([1, left])].map(q => `<button data-a="shbuy" data-v="${k}" data-n="${q}" title="${p * q}" ${S.coins < p * q ? 'disabled' : ''}>×${q}</button>`).join('')}</span>` : '<span class="ab okk">✔</span>'}</div>`; }).join('')}
+      <div class="good"><span class="gic">${kind === 'won' ? img(furnIcon(tk), W.icon, 'fi') : W.icon}</span><div class="lt"><b>${t(W.name)}</b></div><em>${coin(tp)}</em>${got ? '<span class="ab okk">✔</span>' : `<span class="gbt"><button data-a="shbuy" data-v="${tk}" data-n="1" ${S.coins < tp ? 'disabled' : ''}>×1</button></span>`}</div></div>`;
+  }
+  return h + `<div class="wpr tr3">${SHIP_PRIZES.map(([q, kind, k]) => prize(q, kind, k, H?.n || 0, '📦')).join('')}</div>`;
+}
 // карта сокровищ: старая бумага, посёлок чернилами, три креста
 const PAPER = (() => {
   const I = '#7a5230', q = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }; let h = '';
@@ -425,7 +439,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
@@ -444,7 +458,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -513,6 +527,7 @@ function render() {
   else if (kind === 'winter') h += winterPanel();
   else if (kind === 'snowman') h += snowmanPanel(it);
   else if (kind === 'friend') h += friendPanel(ex);
+  else if (kind === 'ship') h += shipPanel();
   else if (kind === 'treasure') h += treasurePanel();
   else if (kind === 'bloom') h += bloomPanel(pi, it);
   else if (kind === 'wine' && it.type === 'nursery') h += nurseryPanel(pi, it);
@@ -709,6 +724,8 @@ function onPanel(e) {
   if (a === 'smd') { const it = item(pi, id), m = [...(it?.sm || [0, 0, 0])], [j, i] = v.split(':').map(Number); m[j] = i; const r = act.snowDress(pi, id, ...m); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'smove') return open('item', pi, id);
   if (a === 'friend') { frTip = false; return A.friendFind(v); }
+  if (a === 'shload') { const r = act.shipLoad(+v); if (r && r.n) { A.shipGot(`${goodsInfo(r.k).icon} ×${r.n} +${coin(r.coins)} <small>+${r.xp} ⭐</small>`, r.full); if (r.all) toast(`⛴️ 📦📦📦 +${coin(r.all)}`, 'big'); if (r.gift) { const G = WEAR[r.gift] || FURN[r.gift] || PETS[r.gift]; toast(`🎁 ${G.icon} ${t(G.name)}!`, 'big'); } } return err(r); }
+  if (a === 'shbuy') { const r = act.shipBuy(v, +b.dataset.n); if (r && r.n) { const G = WEAR[v] || FURN[v]; toast(G ? `🎁 ${G.icon} ${t(G.name)}` : `${goodsInfo(v).icon} ×${r.n} → 🏠`); } return err(r); }
   if (a === 'trgo') { close(); return A.treasureGo(+v); }
   if (a === 'trhint') { const r = act.treasureHint(ex); if (r && r.j != null) A.treasureTold(ex); return err(r); }
   if (a === 'frgo') return A.friendGo(ex);
@@ -851,6 +868,7 @@ function figure() {
     kerchief: part('M42 68q-2-50 38-50t38 50q-8-16-38-18t-38 18z', L.headC) + part('M70 92l10 16 10-16z', L.headC) + '<circle cx="66" cy="34" r="3" fill="#fff9"/><circle cx="92" cy="30" r="3" fill="#fff9"/><circle cx="80" cy="44" r="3" fill="#fff9"/>',
     santa: part('M44 54q2-40 40-42q28 2 42 30l-12 6q-6-8-10-8l12 14z', L.headC) + part('M40 46h80q6 0 6 8t-6 8H40q-6 0-6-8t6-8z', '#f7f3ea') + `<circle cx="122" cy="50" r="9" fill="#f7f3ea" stroke="${OUT}" stroke-width="2"/>`,
     ushanka: part('M36 62h20v34q-10 4-20-2z', '#8a6a50') + part('M104 62h20v32q-10 6-20 2z', '#8a6a50') + part('M42 54q0-40 38-40t38 40z', L.headC) + part('M38 46h84v16q-42 6-84 0z', '#8a6a50'),
+    captain: part('M34 40q4-24 46-24t46 24q-8 10-46 10t-46-10z', L.headC) + part('M46 44h68v13H46z', '#24324a') + part('M54 56h52q-4 6-26 6t-26-6z', '#1c1f28') + '<path d="M46 48h68" stroke="#e8b23a" stroke-width="3"/><circle cx="80" cy="36" r="6" fill="#e8b23a" stroke="#4a3524" stroke-width="1.5"/>',
     pompom: part('M42 56q0-42 38-42t38 42z', L.headC) + part('M38 46h84q6 0 6 8t-6 8H38q-6 0-6-8t6-8z', '#fbf6ea') + '<circle cx="80" cy="12" r="10" fill="#fbf6ea" stroke="#4a3524" stroke-width="2.5"/>',
     pirate: part('M34 56q-6-14 6-26q20 2 40-14q20 16 40 14q12 12 6 26q-46-14-92 0z', L.headC) + '<path d="M42 32q20 2 38-12q18 14 38 12" fill="none" stroke="#e8b23a" stroke-width="3"/><circle cx="80" cy="37" r="6" fill="#fbf6ea"/><circle cx="77.6" cy="36.5" r="1.4"/><circle cx="82.4" cy="36.5" r="1.4"/>',
   }[L.head] || part('M44 62q-4-46 36-46t36 46q-4-18-18-20q-6 8-18 7q-12-2-18-8q-14 4-18 21z', L.hair) + part('M44 62q-2 14 4 24l4-24z', L.hair, 1.5) + part('M116 62q2 14-4 24l-4-24z', L.hair, 1.5);
@@ -877,7 +895,7 @@ function figure() {
     ? part('M54 190h24v32q0 6-6 6H50q-6 0-5-6q1-6 9-8z', bt) + part('M82 190h24v24q8 2 9 8q1 6-5 6H88q-6 0-6-6z', bt)
     : part('M54 210h24v12q0 6-6 6H50q-7 0-6-6q1-8 10-12z', bt) + part('M82 210h24q9 4 10 12q1 6-6 6H88q-6 0-6-6z', bt);
   const torso = coat ? part('M56 102q24-8 48 0q10 4 10 16l8 70q-42 10-84 0l8-70q0-12 10-16z', sh) : dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
-  const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
+  const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'stripes' ? '<path d="M50 112h60M50 122h60M50 132h60M50 142h60M50 152h60M50 162h60" stroke="#2f5f9c" stroke-width="4"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
   const sleeve = dress ? sk : sh;
   return `<svg viewBox="0 0 160 240" aria-hidden="true">
     <defs><linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#3a2010" stop-opacity=".2"/></linearGradient>
@@ -961,6 +979,7 @@ function renderMap() {
   h += `<g class="mp pit" data-fair="1"><title>${t('Ярмарка')}</title><circle cx="${FAIR.x}" cy="${FAIR.z + 3}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${FAIR.x}" y="${FAIR.z + 6.2}" style="font-size:8.5px">🎪</text></g>`;
   h += `<g class="mp pit" data-museum="1"><title>${t('Музей')}</title><circle cx="${MUSEUM.x}" cy="${MUSEUM.z + 2}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${MUSEUM.x}" y="${MUSEUM.z + 5.2}" style="font-size:8.5px">🏛️</text></g>`;
   if (holiday()) for (const [k, s, i, n] of [['rink', RINK, '⛸️', 'Каток'], ['hill', HILL, '🛷', 'Горка']]) h += `<g class="mp pit" data-fun="${k}"><title>${t(n)}</title><circle cx="${s.x}" cy="${s.z + 2}" r="7" fill="#dff1fb" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 5.2}" style="font-size:8.5px">${i}</text></g>`;
+  h += `<g class="mp pit" data-ship="1"><title>${t('Причал')}</title><circle cx="${PIER.x}" cy="${PIER.z - 2}" r="7" fill="#dff1fb" stroke="#4a3524" stroke-width=".8"/><text x="${PIER.x}" y="${PIER.z + 1.2}" style="font-size:8.5px">⛴️</text></g>`;
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;

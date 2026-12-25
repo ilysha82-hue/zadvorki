@@ -9,6 +9,7 @@ import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
+import { voyage, docked, shipGoods, cargoFor, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
@@ -310,6 +311,7 @@ export const GOALS = [
   { text: 'Скрестите цветы в питомнике', done: () => st('crossed') >= 1, reward: 200 },
   { text: 'Подружитесь с жителем посёлка', done: () => Object.values(S.pal || {}).some(f => f.p >= HEARTS[0]), reward: 100 },
   { text: 'Найдите клад', done: () => (S.tr?.n || 0) >= 1, reward: 200 },
+  { text: 'Погрузите товар на теплоход', done: () => (S.sh?.n || 0) >= 1, reward: 150 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -346,6 +348,11 @@ function flakeAdd() { // +1 снежинка; на пороге — подаро
   const f = ++S.wn.f, P = PRIZES.find(p => p[0] === f); if (!P) return { k: 1, f }; const [, kind, k] = P;
   if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
   if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } return { k: 1, f, gift: k, kind };
+}
+// подарок: одежда, вещь для дома или питомец
+function award(kind, k) {
+  if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
+  if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); }
 }
 // клады: попытка найти обрывок; удача копится, поэтому обрывок рано или поздно выпадет. Браузер и сервер считают одинаково
 const uidN = () => net.uid || 1;
@@ -418,7 +425,7 @@ export const petReady = () => !!S.pet?.k && now() >= S.pet.t + PET_TIME;
 // что принёс: зависит от числа прошлых находок, поэтому браузер и сервер получают одно и то же
 export function petFind() {
   const n = st('pet') + 1; let h = Math.imul(n, 2654435761) ^ Math.imul(S.pet.t % 1e6 | 0, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-  if (S.pet.k === 'cat' || S.pet.k === 'penguin') return h < .55 ? ['crucian', 2] : h < .85 ? ['perch', 1] : ['pike', 1];
+  if (['cat', 'penguin', 'gull'].includes(S.pet.k)) return h < .55 ? ['crucian', 2] : h < .85 ? ['perch', 1] : ['pike', 1];
   if (S.pet.k === 'dog') return ['logs', 3 + Math.floor(h * 4)];
   if (S.pet.k === 'raccoon') return h < .4 ? ['stone', 5] : h < .7 ? ['copperore', 3] : h < .93 ? ['ironore', 3] : ['emerald', 1];
   return ['coins', 60 + Math.floor(h * 90)];
@@ -670,6 +677,29 @@ export const act = {
     const L = lootOf(uidN(), T.q + T.n * 7919); T.n++; T.m = null; let coins = L.coins; const got = L.got.filter(([k, n]) => addTo(S.store, k, n, n * RES[k].price) || (coins += n * RES[k].price, false)); // нет места — монетами
     const P = TREASURE_PRIZES.find(p => p[0] === T.n); if (P) { const [, kind, k] = P; if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 }; if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } }
     const next = mapReady(); bump('treasure'); gain(coins, 40); done(); return { coins, got, n: T.n, gift: P?.[2] || null, next };
+  },
+  // теплоход: список грузов рейса, погрузка (сколько есть), покупка
+  shipCall() {
+    const t = now(), v = voyage(t); if (!docked(t)) return 'Теплоход уже ушёл'; if (S.sh?.v === v) return null;
+    S.sh = { n: 0, ...S.sh, v, o: cargoFor(uidN(), v, level().lvl, orderPool()), b: {} }; save(); emit('change'); return null;
+  },
+  shipLoad(j) {
+    const t = now(), H = S.sh; if (!docked(t) || H?.v !== voyage(t)) return 'Теплоход уже ушёл'; const o = int(j) && H.o[j]; if (!o || o.f >= o.n) return 'Нельзя';
+    const n = Math.min(o.n - o.f, haveGoods(o.k)); if (!n) return 'Пока не хватает товара';
+    takeGoods(o.k, n); o.f += n; let coins = n * o.c, xp = 1; const full = o.f >= o.n; let gift = null, all = 0;
+    if (full) {
+      coins += cargoBonus(o); xp += 8 + level().lvl * 2; H.n++; bump('cargo');
+      const P = SHIP_PRIZES.find(p => p[0] === H.n); if (P) { gift = P[2]; award(P[1], gift); }
+      if (H.o.every(q => q.f >= q.n)) { all = 100 + level().lvl * 20; coins += all; }
+    }
+    gain(coins, xp); done(); return { k: o.k, n, coins, xp, full, gift, all };
+  },
+  shipBuy(k, n) {
+    const t = now(), v = voyage(t), H = S.sh; if (!docked(t) || H?.v !== v) return 'Теплоход уже ушёл'; if (!int(n) || n < 1) return 'Нельзя';
+    const G = shipGoods(v), g = G.goods.find(q => q[0] === k), T = G.thing[1] === k ? G.thing : null; if (!g && !T) return 'Нельзя';
+    const had = H.b[k] || 0, sum = (g ? g[1] : T[2]) * n; if (had + n > (g ? g[2] : 1) || T?.[0] === 'wear' && S.owned.includes(k)) return 'Нельзя'; if (S.coins < sum) return 'Не хватает монет';
+    if (g) { if (!addTo(S.store, k, n, n * RES[k].price)) return 'Склад дома полон — продайте что-нибудь'; } else award(T[0], k);
+    S.coins -= sum; H.b[k] = had + n; done(); return { k, n, sum };
   },
   treasureHint(id) {
     const m = S.tr?.m; if (!isPal(id) || heartsOf(palOf(id).p) < 1 || !m || m.h) return 'Нельзя';

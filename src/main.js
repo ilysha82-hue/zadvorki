@@ -42,6 +42,9 @@ import { fairOn, fairNext, SHOTS } from './fair.js';
 import { fairField, sitOn, SPOTS, BLOCKS } from './fair-art.js';
 import { openTir } from './tir.js';
 import { FAIR, MUSEUM } from './layout.js';
+import { PIER } from './layout.js';
+import { shipAt, docked, voyage } from './ship.js';
+import { shipModel, shipPose, pierModel } from './ship3d.js';
 import * as MZ from './museum-art.js';
 import { FISH } from './data.js';
 import { SET_COINS } from './flowers.js';
@@ -128,6 +131,7 @@ function poolsSync() {
   for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
+  L.push([PIER.x - 4.5, PIER.z - .5, 6], [PIER.x + 3.7, PIER.z - 1.6, 5]);
   if (fun) L.push([RINK.x - 4, RINK.z, 8], [RINK.x + 4, RINK.z, 8], [HILL.x - 5, HILL.z, 7], [HILL.x + 3, HILL.z, 7]);
   if (fairG?.on) L.push([FAIR.x, FAIR.z - 2.6, 9], [FAIR.x - 6, FAIR.z + 3, 6], [FAIR.x + 6, FAIR.z + 3, 6], [FAIR.x + 6.4, FAIR.z - 3, 6], [FAIR.x - 6.4, FAIR.z - 4, 5], [FAIR.x, FAIR.z + 6.2, 6]);
   setPools(L.sort((a, b) => Math.hypot(a[0] - cur.tx, a[1] - cur.tz) - Math.hypot(b[0] - cur.tx, b[1] - cur.tz)));
@@ -609,6 +613,15 @@ const can = (() => { const k = new Kit(.02), C = '#4f9a6a'; k.cyl(.12, .13, .22,
 const drops = [], dropGeo = new THREE.SphereGeometry(.035, 6, 5), dropMat = new THREE.MeshBasicMaterial({ color: '#7fd0ee' });
 function drop(x, y, z) { const m = new THREE.Mesh(dropGeo, dropMat); m.position.set(x, y, z); m.scale.y = 1.7; m.userData.v = 0; scene.add(m); drops.push(m); }
 function dropsTick(dt) { for (let i = drops.length - 1; i >= 0; i--) { const m = drops[i]; m.userData.v += dt * 7; m.position.y -= m.userData.v * dt; if (m.position.y < .12) { scene.remove(m); drops.splice(i, 1); } } }
+// ---------- теплоход ----------
+const pierG = pierModel(canvasTex(512, 100, c => { c.fillStyle = '#fbf7ee'; c.fillRect(0, 0, 512, 100); c.fillStyle = '#24466f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 72px "Nunito Variable", Nunito, sans-serif'; c.fillText(tr('ПРИЧАЛ'), 256, 55, 480); }));
+pierG.position.set(PIER.x, 0, PIER.z); scene.add(pierG); let shipG = null, shipIn = null;
+const SHIP_Z = PIER.z + 3.05, SHIP_MID = (RIVER.z0 + RIVER.z1) / 2;
+function shipTick(t) {
+  const ms = nowMs(), P = IN || MN ? null : shipAt(ms, PIER.x + .4, SHIP_Z, SHIP_MID), on = docked(ms);
+  if (P && !shipG) { shipG = shipModel(); scene.add(shipG); } if (shipG) { shipG.visible = !!P; if (P) { shipG.position.set(P.x, 0, P.z); shipG.rotation.set(0, P.ry, 0); shipPose(shipG, t, P.move); } }
+  if (shipIn !== null && on && !shipIn) UI.toast('⛴️ ' + tr('Теплоход у причала!'), 'big'); shipIn = on;
+}
 const spade = TR.shovel();
 function holdAxe() { hero.arms[1].add(spade); spade.position.set(0, -.45, 0); spade.rotation.set(Math.PI / 2 - .5, 0, 0); hero.arms[1].add(can); can.position.set(0, -.5, .05); can.rotation.set(1.5, 0, 0); for (const t of [axe, pickaxe, hammer]) { hero.arms[1].add(t); t.position.set(0, -.45, 0); t.rotation.set(Math.PI / 2, 0, 0); } hero.arms[1].add(rod); rod.position.set(0, -.45, 0); rod.rotation.set(-1.05, 0, 0); }
 holdAxe();
@@ -845,6 +858,7 @@ function navBuild(ignore) {
   out.rects.push([MUSEUM.x - 6.6, MUSEUM.z - 4.7, MUSEUM.x + 6.6, MUSEUM.z + 4.1]); // музей
   for (const m of MARKETS) out.rects.push([m.x - 1.3, m.z - 1, m.x + 1.3, m.z + .85]); // рынок
   if (fun) out.rects.push([HILL.x - 4.6, HILL.z - 1.3, HILL.x + 9.4, HILL.z + 1.3], [HILL.x + 4.4, HILL.z + 3.7, HILL.x + 6, HILL.z + 4.1], [RINK.x + 2.8, RINK.z + RINK.rz + .7, RINK.x + 4.4, RINK.z + RINK.rz + 1.1]); // горка, щиты
+  out.rects.push([PIER.x + 2.5, PIER.z - 3.7, PIER.x + 4.9, PIER.z - 1.7], [PIER.x - 4.1, PIER.z - 3, PIER.x - 1.2, PIER.z - 1.5]); // будка и ящики у причала
   if (fairG) for (const [a, b, c, d] of fairG.on ? BLOCKS : []) out.rects.push([FAIR.x + a, FAIR.z + b, FAIR.x + c, FAIR.z + d]); // ярмарка
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
   if (townTree) out.circles.push([XT.x, XT.z, 1.15]);
@@ -1109,6 +1123,7 @@ function beginJob(j) {
   if (j.kind === 'fair') {
     const s = SPOTS[j.id], path = heroPath({ x: FAIR.x + s[0], z: FAIR.z + s[1] }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return;
   }
+  if (j.kind === 'ship') { const path = heroPath({ x: PIER.x, z: PIER.front }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'museum') { const path = heroPath({ x: MUSEUM.x, z: MUSEUM.z + 5.2 }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'market') {
     const P = hero.root.position, m = [...MARKETS].sort((a, b) => Math.hypot(a.x - P.x, a.z - P.z) - Math.hypot(b.x - P.x, b.z - P.z))[0], path = heroPath({ x: m.x, z: m.z + 1.5 });
@@ -1226,6 +1241,7 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'site') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return UI.open('site', null, null, k); }
   if (H.job?.kind === 'fair') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return fairAct(k); }
   if (H.job?.kind === 'market') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('market'); }
+  if (H.job?.kind === 'ship') { H.job = null; turn(hero.root, 0, 1); act.shipCall(); return UI.open('ship'); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'museum') { H.job = null; return enterMuseum(); }
   if (H.job?.kind === 'exhibit') { const k = H.job.id; H.job = null; return exhibitAt(k); }
@@ -1490,7 +1506,7 @@ function petsTick(dt, t) {
     const Q = p.o.position; if (!follow(p, P, ry, dt)) continue;
     petLegs(p, dt, t);
     if (id === 'me' && petHop > 0) petHop -= dt;
-    Q.y = (IN || MN ? P.y : groundY(Q.x, Q.z)) + (k === 'parrot' ? .85 + Math.sin(t * 2.6) * .08 : 0) + (p.run ? Math.abs(Math.sin(p.walk)) * .05 : id === 'me' && petHop > 0 ? Math.abs(Math.sin(petHop * 9)) * .25 : 0);
+    Q.y = (IN || MN ? P.y : groundY(Q.x, Q.z)) + (k === 'parrot' || k === 'gull' ? .85 + Math.sin(t * 2.6) * .08 : 0) + (p.run ? Math.abs(Math.sin(p.walk)) * .05 : id === 'me' && petHop > 0 ? Math.abs(Math.sin(petHop * 9)) * .25 : 0);
   }
   for (const [id, p] of pets) if (!seen.has(id)) { scene.remove(p.o); pets.delete(id); }
   // находка: подарок над головой
@@ -1772,7 +1788,7 @@ function pickAt() {
   if (!editing()) list.push(wildRoot, trG); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
   if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
-  if (fairG) list.push(fairG.g); list.push(world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
+  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); list.push(pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1832,6 +1848,7 @@ function onClick(e) {
   if (p && p.fair) { UI.close(); if (H.seat?.pose === 'ride') return standUp(H); walkTo([]); queueJob({ kind: 'fair', pi: -11, id: p.fair }); return; } // ярмарка
   if (p && p.market) { UI.close(); walkTo([]); queueJob({ kind: 'market', pi: -7, id: 0 }); return; } // рынок: подойти к прилавку
   if (p && p.museum) { UI.close(); walkTo([]); queueJob({ kind: 'museum', pi: -12, id: 0 }); return; }
+  if (p && p.ship) { UI.close(); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); return; } // теплоход и причал
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
   if (p && p.plot != null) return UI.open('plot', p.plot);
@@ -2000,6 +2017,8 @@ const API = {
   focusSite: k => { if (MN || IN) return; const s = SITES.find(o => o.k === k); view.tx = s.x; view.tz = s.z + 1; view.dist = Math.min(view.dist, 34); },
   museumGive, focusMuseum: () => { if (MN || IN) return; view.tx = MUSEUM.x; view.tz = MUSEUM.z + 2; view.dist = Math.min(view.dist, 34); },
   winter: () => ({ ...winterNow() }), focusFun: k => { if (MN || IN) return; const s = k === 'hill' ? HILL : RINK; view.tx = s.x; view.tz = s.z + 2; view.dist = Math.min(view.dist, 30); },
+  shipGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = PIER.x; view.tz = PIER.z; view.dist = Math.min(view.dist, 26); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); },
+  shipGot: (html, big) => { const P = hero.root.position; UI.floater({ x: P.x, y: P.y + 2.2, z: P.z }, html, 'plant'); if (big) { pop(P.x, 1.2, P.z + .6); H.emo = { k: 'love', t: T }; } },
   heroAt: () => IN || MN ? null : hero.root.position,
   treasureGo: j => { const w = trAt(j); if (!w) return; if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); view.tx = w.x; view.tz = w.z; view.dist = Math.min(view.dist, 24); walkTo([]); const p = heroPath((x, z) => Math.hypot(x - w.x, z - w.z) <= 1.6, w); if (p) walkTo(p); },
   treasureTold: id => { const n = snowWho(id); if (n) { palHold(n, 4); bubble(n, tr('Там точно ничего нет!'), 4); } trSync(); UI.toast('🗺️ ✏️', 'big'); },
@@ -2107,7 +2126,7 @@ function frame() {
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
-  trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
+  shipTick(t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
@@ -2125,4 +2144,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
