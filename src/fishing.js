@@ -30,7 +30,12 @@ export const bobber = (() => { const k = new Kit(.02); k.ball(.1, '#e8402c', 0, 
 const N = 12, lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
 export const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: '#f4f4ee', transparent: true, opacity: .8 })); line.frustumCulled = false; line.visible = false;
 // леска от кончика удилища a до точки b, sag — провис
-export function setLine(a, b, sag) { const p = lg.attributes.position; for (let i = 0; i < N; i++) { const t = i / (N - 1); p.setXYZ(i, a.x + (b.x - a.x) * t, Math.max(.06, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag), a.z + (b.z - a.z) * t); } p.needsUpdate = true; }
+export function setLine(a, b, sag, l = line) { const p = l.geometry.attributes.position; for (let i = 0; i < N; i++) { const t = i / (N - 1); p.setXYZ(i, a.x + (b.x - a.x) * t, Math.max(.06, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * sag), a.z + (b.z - a.z) * t); } p.needsUpdate = true; }
+// снасть другого игрока
+export function gear() {
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  const l = new THREE.Line(g, line.material), r = rod.clone(false), b = bobber.clone(); l.frustumCulled = false; r.visible = b.visible = true; r.position.set(0, -.45, 0); r.rotation.set(-1.05, 0, 0); return { rod: r, bob: b, line: l, fish: null };
+}
 // рыбка носом вверх (висит на леске)
 export const fishes = (() => {
   const mk = (len, w, body, back, belly, fin, bars) => { // len — длина, w — высота тела; x — к спине

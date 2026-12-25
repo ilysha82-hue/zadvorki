@@ -172,7 +172,7 @@ function tick() {
   queue(async () => {
     busy = false;
     if (pending) return;
-    const p = heroPos() || {}, q = req(), j = await call('tick', { x: p.x, z: p.z, ...q });
+    const p = heroPos() || {}, q = req(), j = await call('tick', { x: p.x, z: p.z, do: p.do || null, ...q });
     if (j.error || pending) return;
     players = j.players || [];
     apply(j, q);

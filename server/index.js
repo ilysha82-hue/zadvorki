@@ -20,6 +20,7 @@ const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
 const Mk = await import('../src/market.js');
 const Fr = await import('../src/fair.js');
 const { skillUp, TOOL_SKILL, EMOTES, NEIGHBORS, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
+const { cleanDo } = await import('../src/doing.js');
 St.net.on = true; St.net.srv = true;
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -170,7 +171,7 @@ function sync(u, b) {
   const t = Date.now();
   out.online = [...users.values()].filter(o => t - o.seen < 20e3).map(o => o.id);
   out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
-    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, bk: o.data.bk?.on ? { c: o.data.bk.c, t: o.data.bk.t } : null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n, to: o.emo.to } : null }));
+    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, bk: o.data.bk?.on ? { c: o.data.bk.c, t: o.data.bk.t } : null, lvl: levelOf(o.data.xp || 0).lvl, do: o.do || null, tl: o.do ? ['axe', 'pick', 'rod'].map(k => o.data.tools?.[k] | 0) : null, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n, to: o.emo.to } : null }));
   return out;
 }
 
@@ -439,6 +440,7 @@ http.createServer(async (req, res) => {
   if (p === '/api/mail') { const r = mailSend(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках
     if (Number.isFinite(b.x) && Number.isFinite(b.z) && Math.abs(b.x) < 300 && (Math.abs(b.z) < 300 || Math.abs(b.z - PZ) < 60)) { u.x = b.x; u.z = b.z; }
+    u.do = cleanDo(b.do); // чем занят — увидят соседи
     return send(res, 200, sync(u, b));
   }
   send(res, 404, { error: 'Нет такого адреса' });

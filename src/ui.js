@@ -12,6 +12,7 @@ import { planted } from './state.js';
 import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
 import { docked, voyage, shipLeft, shipWait, shipGoods, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { PIER } from './layout.js';
+import { DOING } from './doing.js';
 import { BIKE, BIKE_COLORS, CARTS } from './bike.js';
 import { bikeIcon } from './icons.js';
 import { FESTS, FINDS, FUNS, festAt, festNext } from './fest.js';
@@ -583,7 +584,7 @@ function render() {
   else if (kind === 'daily') h += dailyPanel();
   else if (kind === 'man') { // другой игрок
     const m = A.man(ex); if (!m) return close(); const o = 'u' + m.id, has = S.plots.some(p => p.owner === o);
-    h += `<h2>🧑‍🌾 ${esc(m.name)}</h2><div class="stats"><div>⭐ ${t('Уровень')} <b>${m.lvl}</b></div><div>❤️ <b>${likesOf(o).length}</b></div></div>
+    h += `<h2>🧑‍🌾 ${esc(m.name)}</h2>${m.do && DOING[m.do.k] ? `<div class="wday"><span>${DOING[m.do.k][0]} ${t(DOING[m.do.k][1])}</span></div>` : ''}<div class="stats"><div>⭐ ${t('Уровень')} <b>${m.lvl}</b></div><div>❤️ <b>${likesOf(o).length}</b></div></div>
       <div class="guest"><button data-a="emo" data-v="wave">👋 ${t('Помахать')}</button>${holiday() ? `<button data-a="snowat" data-v="${m.id}" title="${t('Снежок')}">⚪</button>` : ''}${has ? `<button data-a="visit" data-v="${o}">🏠 ${t('В гости')}</button>` : ''}<button data-a="mailto" data-v="${esc(m.name)}" class="ghost" title="${t('Написать письмо')}">✉️</button></div>`;
   }
   else if (kind === 'mail') { // почтовый ящик: входящие и новое письмо

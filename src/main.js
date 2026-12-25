@@ -47,6 +47,8 @@ import { shipAt, docked, voyage } from './ship.js';
 import { shipModel, shipPose, pierModel } from './ship3d.js';
 import { FESTS, FUNS, festAt, festSpots, effigyOn } from './fest.js';
 import * as FS from './fest3d.js';
+import { isWork } from './doing.js';
+import { gear } from './fishing.js';
 import { BIKE } from './bike.js';
 import * as BK from './bike3d.js';
 import { hourAt } from './weather.js';
@@ -283,10 +285,13 @@ function fairAct(k) {
   if (k === 'gun') return fairShot().then(ok => ok && openTir({ again: fairShot, left: () => SHOTS - (S.fr?.shots || 0), finish: async n => { const j = await NET.fair('shoot', { n }); if (j.error) UI.toast(j.error, 'bad'); return j; } }));
   const P = hero.root.position; H.path = []; H.seat = { pi: 'fair', id: 0, n: 0, t: 0, pose: 'ride', back: { x: P.x, z: P.z } }; // на лошадку
 }
+function horsePose(p, t) {
+  const h = fairG.g.userData.horse; h.updateWorldMatrix(true, false); rideV.set(0, -.42, -.05).applyMatrix4(h.matrixWorld);
+  p.root.position.copy(rideV); p.root.rotation.y = h.rotation.y + h.parent.rotation.y; sitOn(p); p.body.rotation.set(0, 0, 0); p.body.position.set(0, 0, 0); if (Math.sin(t * .8) > .5) p.arms[1].rotation.x = -2.7 + Math.sin(t * 9) * .3;
+}
 const rideV = new THREE.Vector3();
 function rideTick(dt) {
-  const s = H.seat, h = fairG?.g.userData.horse; if (!h) return standUp(H); s.t += dt; h.updateWorldMatrix(true, false); rideV.set(0, -.42, -.05).applyMatrix4(h.matrixWorld);
-  hero.root.position.copy(rideV); hero.root.rotation.y = h.rotation.y + h.parent.rotation.y; sitOn(hero); hero.body.rotation.set(0, 0, 0); hero.body.position.set(0, 0, 0); if (Math.sin(s.t * .8) > .5) hero.arms[1].rotation.x = -2.7 + Math.sin(s.t * 9) * .3;
+  const s = H.seat; if (!fairG?.g.userData.horse) return standUp(H); s.t += dt; horsePose(hero, s.t);
   if (s.t > 14) { const p = { x: rideV.x, y: 2.6, z: rideV.z }; standUp(H); NET.fair('ride').then(j => { if (j.tok) UI.floater(p, `🎠 +${j.tok} 🎟️`, 'plant'); }); }
 }
 // ---------- зимние забавы: каток, горка, снежки ----------
@@ -653,7 +658,10 @@ function festAct(k) { // дошёл до стола, забавы или щит�
   H.path = []; H.seat = { pi: 'fest', id: 0, n: 0, t: 0, pose: 'fest', k: festG.k, back: { x: RINK.x + FS.FUN_AT[0], z: RINK.z + FS.FUN_AT[1] } }; festG.g.userData.n = festNow().f;
 }
 function festPlay(dt) { // забава: лезет на столб, катает яйца, пускает салют, варит зелье
-  const s = H.seat, a = s.t, t = s.t += dt, R = hero.root, [A, B] = hero.arms, [L, Q] = hero.legs; turn(R, Math.PI, dt);
+  if (!festPose(H, H.seat, dt)) return; standUp(H); for (const l of [...hero.arms, ...hero.legs]) l.rotation.set(0, 0, 0); festGot(act.festFun(), { x: RINK.x, y: 2.3, z: RINK.z + 1.7 }); H.emo = { k: 'love', t: T };
+}
+function festPose(w, s, dt) { // true — забава кончилась
+  const a = s.t, t = s.t += dt, R = w.p.root, [A, B] = w.p.arms, [L, Q] = w.p.legs; turn(R, Math.PI, dt);
   if (s.k === 'pancake') {
     const up = Math.min(1, t / 2.6), dn = Math.max(0, Math.min(1, (t - 3.5) / .8)), y = (up * up * (3 - 2 * up)) * 3.3 * (1 - dn * dn), on = t < 2.6; R.position.set(RINK.x, y, RINK.z - .28); const w = Math.sin(t * 9);
     A.rotation.x = on ? -2.6 + w * .35 : dn ? -1.9 : -1.9; B.rotation.x = on ? -2.6 - w * .35 : dn ? -1.9 : -3 + Math.sin(t * 14) * .2; L.rotation.x = -.9 + (on ? w * .3 : 0); Q.rotation.x = -.9 - (on ? w * .3 : 0); if (a < 2.7 && t >= 2.7) pop(RINK.x, 5, RINK.z - .6);
@@ -662,11 +670,11 @@ function festPlay(dt) { // забава: лезет на столб, катае�
     if (s.k === 'village') for (const q of [.3, .75, 1.1, 1.5, 1.8]) if (a < q && t >= q) FS.rocket(scene, RINK.x - 1 + q * 1.1, RINK.z - .8, 7);
     if (s.k === 'halloween' && a < .8 && t >= .8) pop(RINK.x, 1.6, RINK.z - .8, true);
   }
-  if (t < 4.3) return; standUp(H); for (const l of [...hero.arms, ...hero.legs]) l.rotation.set(0, 0, 0); festGot(act.festFun(), { x: RINK.x, y: 2.3, z: RINK.z + 1.7 }); H.emo = { k: 'love', t: T };
+  return t >= 4.3;
 }
 function festTick(dt, t) {
   FS.rocketsTick(scene, dt); if (!festG || IN || MN) return; const ms = nowMs(), e = festNow(), P = hero.root.position; if (!e) return;
-  FS.fieldTick(festG.g, t, H.seat?.pose === 'fest' ? H.seat.t : null, effigyOn(festG.F, hourAt(ms)), SKY.night);
+  FS.fieldTick(festG.g, t, H.seat?.pose === 'fest' ? H.seat.t : [...others.values()].find(o => o.fs)?.fs.t ?? null, effigyOn(festG.F, hourAt(ms)), SKY.night);
   festG.finds.children.forEach((o, i) => { o.visible = !(e.h >> i & 1); if (!o.visible) return; o.position.y = .62 + Math.sin(t * 2 + i) * .08; o.rotation.y = t * 1.4 + i; if (Math.hypot(o.position.x - P.x, o.position.z - P.z) < .8) festGot(act.festFind(i), { x: o.position.x, y: 1.9, z: o.position.z }, FESTS[festG.k].find[0]); });
   if (festG.k === 'village' && SKY.night > .35 && (festSky -= dt) < 0) { festSky = .7 + Math.random() * 1.6; const near = Math.random() < .6; FS.rocket(scene, (near ? cur.tx : RINK.x) + (Math.random() - .5) * 22, (near ? cur.tz : RINK.z) - 6 + Math.random() * 6, 7); }
 }
@@ -772,7 +780,7 @@ function bikeMove(dt, x, z) { // после хода: педали, камера
 }
 function otherBike(o, dt, moved) { // другой игрок на велосипеде
   const P = o.p.root.position, b = o.bk, sig = b ? b.c + b.t : ''; if (sig !== (o.bsig || '')) { if (o.riding) dismount(o); o.bsig = sig; o.bike = b ? newBike(b.c, b.t) : null; if (b?.t) BK.cargoShow(o.bike, .4); }
-  o.bt = o.path.length ? 1.2 : (o.bt || 0) - dt; const go = b && P.z > -1000 && plotAt(P.x, P.z) < 0 && !onIce(P) && (o.riding ? o.bt > 0 : streetLeft(o) > 2);
+  o.bt = o.path.length ? 1.2 : (o.bt || 0) - dt; const go = b && P.z > -1000 && !(o.do && !o.path.length) && plotAt(P.x, P.z) < 0 && !onIce(P) && (o.riding ? o.bt > 0 : streetLeft(o) > 2);
   if (go && !o.riding) mount(o); if (!go && o.riding) dismount(o); if (o.riding) ridePedal(o, dt, moved);
 }
 // ---------- жесты ----------
@@ -832,16 +840,17 @@ const seatIt = (pi, id) => pi === 'home' ? S.home?.items.find(o => o.id === id) 
 const seatO = (pi, id) => pi === 'home' ? IN?.objs.get(id)?.o : views[pi]?.objs.get(id)?.o;
 const seatDef = it => it && (SEATS[it.type] || ROOM.FURN_SEATS[it.type]);
 function seatInfo(pi, id) { const it = seatIt(pi, id), s = seatDef(it); if (!s) return null; const a = seated.get(skey(pi, id)) || []; return { used: a.filter(Boolean).length, cap: s.slots.length, me: a.includes(H) }; }
-function sitDown(w, pi, id, pose) {
+function sitDown(w, pi, id, pose, slot) {
   const it = seatIt(pi, id), s = seatDef(it); if (!s) return false;
-  const k = skey(pi, id), a = seated.get(k) || [], n = s.slots.findIndex((_, i) => !a[i]); if (n < 0) return false;
+  const k = skey(pi, id), a = seated.get(k) || [], n = s.slots[slot] && !a[slot] ? slot : s.slots.findIndex((_, i) => !a[i]); if (n < 0) return false;
   a[n] = w; seated.set(k, a); w.seat = { pi, id, n, t: 0, pose: s.steam ? 'steam' : s.zen ? 'zen' : s.spy ? 'spy' : s.swing ? 'swing' : s.bed ? 'sleep' : s.lie ? pose : 'sit', back: { x: w.p.root.position.x, z: w.p.root.position.z } }; w.path = [];
   return true;
 }
+const propOf = (w, k) => w === H ? AL[k] : (w.props ??= {})[k] ??= AL[k].clone();
 function standUp(w) {
   if (!w.seat) return;
   const a = seated.get(skey(w.seat.pi, w.seat.id)); if (a) a[w.seat.n] = null;
-  { const o = seatO(w.seat.pi, w.seat.id); if (o && w.seat.pose === 'steam' && !a?.some(Boolean)) AL.openBath(o, false); if (o && w.seat.pose === 'zen') AL.petals(o, false); AL.spyglass.removeFromParent(); AL.broom.removeFromParent(); for (const l of w.p.legs) l.rotation.set(0, 0, 0); }
+  { const o = seatO(w.seat.pi, w.seat.id); if (o && w.seat.pose === 'steam' && !a?.some(Boolean)) AL.openBath(o, false); if (o && w.seat.pose === 'zen') AL.petals(o, false); for (const k of ['spyglass', 'broom']) if (w === H || w.props?.[k]) propOf(w, k).removeFromParent(); for (const l of w.p.legs) l.rotation.set(0, 0, 0); }
   if (w.seat.pose === 'hill') rideOff(w);
   const sw = seatO(w.seat.pi, w.seat.id)?.userData.swingSeat; if (sw) sw.rotation.x = 0;
   w.p.root.position.set(w.seat.back.x, 0, w.seat.back.z); w.p.body.rotation.set(0, 0, 0); w.p.body.position.set(0, 0, 0); w.seat = null;
@@ -861,7 +870,7 @@ function seatPose(w, t) {
     L[0].rotation.x = L[1].rotation.x = -1.45 - a * .6; A[0].rotation.x = A[1].rotation.x = -2.5; return;
   }
   if (s.pose === 'steam') { // парится: хлещет себя веником
-    AL.openBath(o, true); AL.bathTick(o, t); if (AL.broom.parent !== A[1]) A[1].add(AL.broom);
+    AL.openBath(o, true); AL.bathTick(o, t); { const b = propOf(w, 'broom'); if (b.parent !== A[1]) A[1].add(b); }
     B.rotation.x = .1; B.position.set(0, 0, 0); R.position.set(sv.x, sv.y - .51, sv.z); L[0].rotation.x = L[1].rotation.x = -1.35; A[0].rotation.x = -.5; A[1].rotation.x = -2.2 + Math.sin(t * 6) * .75; return;
   }
   if (s.pose === 'zen') { // медитирует, понемногу всплывая над камнями
@@ -873,7 +882,7 @@ function seatPose(w, t) {
     if (m < 1) sv.set(.75 + (lx - .75) * m, 1.89 * c, 1.66 - .3 * c - (1.36 - lz) * m); else sv.set(lx, ly, lz);
     sv.applyMatrix4(o.matrixWorld); R.position.copy(sv); const k = Math.sin(t * 9) * (m < 1 ? .6 : 0);
     if (m < 1) { R.rotation.y = o.rotation.y + F0; L[0].rotation.x = k - (c < 1 ? .4 : 0); L[1].rotation.x = -k - (c < 1 ? .4 : 0); A[0].rotation.x = (c < 1 ? -2 : 0) - k; A[1].rotation.x = (c < 1 ? -2 : 0) + k; return; }
-    if (AL.spyglass.parent !== B) B.add(AL.spyglass); R.rotation.y = yaw + Math.sin(t * .5) * .8; L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -1.95; return;
+    { const g = propOf(w, 'spyglass'); if (g.parent !== B) B.add(g); } R.rotation.y = yaw + Math.sin(t * .5) * .8; L[0].rotation.x = L[1].rotation.x = 0; A[0].rotation.x = A[1].rotation.x = -1.95; return;
   }
   if (s.pose === 'sleep') { // спит в кровати на спине, головой к изголовью
     R.position.set(sv.x, sv.y - .1, sv.z); B.rotation.x = -Math.PI / 2; B.position.set(0, Math.sin(t * 1.2) * .006, 0);
@@ -1586,7 +1595,7 @@ function petsTick(dt, t) {
   const want = [['me', S.pet?.k, hero.root.position, hero.root.rotation.y]]; others.forEach((o, id) => want.push([id, o.petK, o.p.root.position, o.p.root.rotation.y]));
   const seen = new Set();
   for (const [id, k, P, ry] of want) {
-    if (!k) continue; seen.add(id);
+    if (!k || others.get(id)?.hid) continue; seen.add(id);
     let p = pets.get(id); if (p && p.k !== k) { scene.remove(p.o); p = null; }
     if (!p) { p = { o: M.pet(k), k, walk: 0, run: false }; p.o.position.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); if (id === 'me') tag(p.o, { pet: 1 }); scene.add(p.o); pets.set(id, p); }
     const Q = p.o.position, w = id === 'me' ? H : others.get(id), air = k === 'parrot' || k === 'gull' || k === 'ghost';
@@ -2164,27 +2173,96 @@ bus.addEventListener('synced', () => {
 bus.addEventListener('neterror', e => UI.toast(e.detail, 'bad'));
 bus.addEventListener('plan', () => { rebuildWorld(); seenChop = new Set(Object.keys(S.chop).map(Number)); seenGone = new Set(Object.keys(S.gone).map(Number)); viewBounds(); chunksTick(); });
 const others = new Map(); // id → {p, path, walk, speed, wear, tag}
-NET.trackHero(() => { const P = IN ? IN.back : hero.root.position; return { x: +P.x.toFixed(2), z: +P.z.toFixed(2) }; }); // дома — для других стоим у двери
+NET.trackHero(() => { const P = IN ? IN.back : H.seat ? H.seat.back : hero.root.position; return { x: +P.x.toFixed(2), z: +P.z.toFixed(2), do: myDoing() }; }); // дома — для других стоим у двери
+// ---------- чем занят: своё — соседям, чужое — на экран ----------
+let mine = null, mineN = 0; // { d, sig, at }
+function doWatch() { // каждый кадр: что я делаю сейчас
+  let d = null, sig = ''; const s = H.seat, j = H.job;
+  if (IN) d = { k: 'home' };
+  else if (s) { d = s.pose === 'hill' || s.pose === 'ride' ? { k: s.pose } : s.pose === 'fest' ? { k: 'fest', v: s.k } : typeof s.pi === 'number' ? { k: 'sit', pi: s.pi, id: s.id, s: s.n, v: s.pose } : null; if (d) sig = s.pi + ':' + s.id; }
+  else if (F) { d = { k: 'fish', x: +F.x.toFixed(2), z: +F.z.toFixed(2), p: F.phase === 'bite' ? 1 : F.phase === 'pull' ? 2 : 0, ...(F.phase === 'pull' ? { f: F.k } : {}) }; sig = d.x + ':' + d.z; }
+  else if (H.work > 0 && j) { d = { k: MARK[j.kind] || WORK_K.has(j.kind) ? j.kind : 'work', r: +hero.root.rotation.y.toFixed(2) }; sig = j.pi + ':' + (j.tree ?? j.cell ?? j.id); }
+  if (!d) { if (mine) mine.now = false; return; }
+  sig = d.k + sig; if (!mine?.now || mine.sig !== sig) mineN++; mine = { d: { ...d, n: mineN }, sig, at: T, now: true };
+}
+const WORK_K = new Set(['dig', 'forge', 'feed', 'doves', 'grill', 'roll']);
+const myDoing = () => mine && (mine.now || (isWork(mine.d.k) && T - mine.at < 1.1)) ? mine.d : null;
+const TOOLP = { chop: l => mkAxe(l), dig: l => mkPick(l), forge: () => hammer, treasure: () => spade, water: () => can }, protos = new Map();
+function takeTool(o, k) { // инструмент в руку: той же ступени, что у соседа
+  const l = Math.min(3, k === 'chop' ? o.tl?.[0] || 0 : k === 'dig' ? o.tl?.[1] || 0 : 0), key = TOOLP[k] ? k + l : ''; if (o.toolK === key) return; o.toolK = key; o.tool?.removeFromParent(); o.tool = null; if (!key) return;
+  if (!protos.has(key)) protos.set(key, TOOLP[k](l)); const m = o.tool = protos.get(key).clone(); m.visible = true; o.p.arms[1].add(m); m.position.set(0, k === 'water' ? -.5 : -.45, k === 'water' ? .05 : 0); m.rotation.set(k === 'water' ? 1.5 : k === 'treasure' ? Math.PI / 2 - .5 : Math.PI / 2, 0, 0);
+}
+function workPose(o, D, dt, t) {
+  const [A, B] = o.p.arms, Q = o.p.body, R = o.p.root, P = R.position, ry = D.r; turn(R, ry, dt); takeTool(o, D.k); for (const l of o.p.legs) l.rotation.x *= .8; Q.position.y = 0;
+  const beat = (ph, f) => { const b = Math.floor(ph / (Math.PI * 2)); if (b !== o.beat) { if (o.beat != null) f(); o.beat = b; } };
+  if (D.k === 'chop') { const s = Math.max(0, Math.sin(t * 7)); A.rotation.x = B.rotation.x = -2.6 + s * 2.1; Q.rotation.x = s * .25; }
+  else if (D.k === 'dig') { const s = Math.max(0, Math.sin(t * 8)); A.rotation.x = B.rotation.x = -2.7 + s * 2.2; Q.rotation.x = s * .22; }
+  else if (D.k === 'treasure') { const s = Math.max(0, Math.sin(t * 5)); B.rotation.x = -.55 - s * .9; A.rotation.x = -.85 - s * .8; Q.rotation.x = .32 - s * .3; beat(t * 5 - .6, () => TR.dirt(scene, P.x + Math.sin(ry) * .7, P.z + Math.cos(ry) * .7)); }
+  else if (D.k === 'forge') { const s = Math.max(0, Math.sin(t * 6)); B.rotation.x = -2.3 + s * 1.5; A.rotation.x = -.9; Q.rotation.x = .08 + s * .12; beat(t * 6 - 1.5, () => pop(P.x + Math.sin(ry) * .7, .85, P.z + Math.cos(ry) * .7, true)); }
+  else if (D.k === 'water') { B.rotation.x = -1.25 + Math.sin(t * 5) * .1; Q.rotation.x = .12; if (Math.random() < dt * 14) drop(P.x + Math.sin(ry) * .75 + (Math.random() - .5) * .3, .85, P.z + Math.cos(ry) * .75 + (Math.random() - .5) * .3); }
+  else if (D.k === 'forage') { const s = Math.abs(Math.sin(t * 2.6)); Q.rotation.x = s * .75; A.rotation.x = -s * .9; B.rotation.x = -s * 1.1; }
+  else if (D.k === 'feed' || D.k === 'doves') { const s = Math.max(0, Math.sin(t * 5)); B.rotation.x = -.4 - s * 1.5; A.rotation.x = -.9; Q.rotation.x = s * .12; }
+  else if (D.k === 'critter') { Q.rotation.x = .4; B.rotation.x = -1.3 + Math.sin(t * 8) * .2; }
+  else { const s = Math.sin(t * 16); A.rotation.x = -1.2 + s * .4; B.rotation.x = -1.2 - s * .4; Q.position.y = Math.abs(s) * .03; }
+}
+const oTip = new THREE.Vector3(), oHook = new THREE.Vector3();
+function fishPose(o, D, dt, t) { // сосед рыбачит: заброс, поплавок, рыба
+  const g = o.gear ??= gear(), [A, B] = o.p.arms, P = o.p.root.position; if (!g.on) { g.on = true; g.c = 0; g.p = 0; o.p.arms[1].add(g.rod); scene.add(g.bob, g.line); }
+  if (g.x !== D.x || g.z !== D.z || (g.p === 2 && D.p !== 2)) { g.x = D.x; g.z = D.z; g.c = 0; } if (g.p !== D.p) { g.p = D.p; g.t = 0; if (D.p === 2) { ripple(scene, D.x, D.z, 1.4); g.fish?.removeFromParent(); g.fish = fishes[D.f].clone(); g.fish.visible = true; scene.add(g.fish); } } g.c += dt; g.t = (g.t || 0) + dt;
+  takeTool(o, ''); turn(o.p.root, Math.atan2(D.x - P.x, D.z - P.z), dt); for (const l of o.p.legs) l.rotation.x *= .8;
+  const cast = g.c < .95 && D.p !== 2, a = cast ? (g.c < .35 ? -1.3 - g.c / .35 * 1.25 : -2.55 + Math.min(1, (g.c - .35) / .2) * 1.25) : D.p === 2 ? -1.3 - Math.min(1, g.t / .5) * .7 : -1.3 + Math.sin(t * (D.p ? 34 : 1.4)) * (D.p ? .06 : .03);
+  B.rotation.x = a; A.rotation.x = a + .12; o.p.body.rotation.x = D.p === 2 ? -.12 : .03; o.p.root.updateMatrixWorld(true); g.rod.localToWorld(oTip.set(0, -ROD, 0)); let sag = .5; g.bob.visible = D.p !== 2;
+  if (D.p === 2) { const k = Math.min(1, g.t / .75), e = k * k * (3 - 2 * k), f = g.fish; oHook.set(D.x + (oTip.x - D.x) * e * .75, .1 + oTip.y * .62 * e + Math.sin(k * Math.PI) * .5, D.z + (oTip.z - D.z) * e * .75); f.position.copy(oHook); f.rotation.set(0, Math.atan2(D.x - P.x, D.z - P.z), Math.sin(t * 26) * .35 * (1 - k * .5)); sag = .05; }
+  else { if (g.fish) { g.fish.removeFromParent(); g.fish = null; }
+    if (cast) { const k = Math.min(1, Math.max(0, (g.c - .4) / .5)); oHook.set(oTip.x + (D.x - oTip.x) * k, oTip.y * (1 - k) + .06 * k + Math.sin(k * Math.PI) * 1.1 - (k ? 0 : .4), oTip.z + (D.z - oTip.z) * k); sag = .1; g.rp = 0; }
+    else { oHook.set(D.x + (D.p ? Math.sin(t * 17) * .05 : 0), D.p ? -.06 + Math.sin(t * 13) * .07 : .05 + Math.sin(t * 2.1) * .025, D.z); if ((g.rp -= dt) < 0) { ripple(scene, D.x, D.z, D.p ? 1.1 : .5); g.rp = D.p ? .3 : 1.5 + Math.random() * 1.5; } } }
+  g.bob.position.copy(oHook); setLine(oTip, oHook, sag, g.line);
+}
+function fishOff(o) { const g = o.gear; if (!g?.on) return; g.on = false; g.x = null; g.p = 0; for (const m of [g.rod, g.bob, g.line, g.fish]) m?.removeFromParent(); g.fish = null; }
+function workOff(o) { if (!o.busy) return; o.busy = false; o.beat = null; takeTool(o, ''); fishOff(o); o.p.body.rotation.set(0, 0, 0); o.p.body.position.y = 0; }
+function tagName(o, home) { if (o.tagH === home) return; o.tagH = home; const g = label((home ? '🏠 ' : '') + o.name, '#5a3a8a'); g.position.y = 2.3; o.tag.removeFromParent(); o.tag.material.map?.dispose(); o.tag.material.dispose(); o.tag = g; o.p.root.add(g); }
+function dropOther(id, o) { if (o.seat) standUp(o); workOff(o); if (o.run != null) rideOff(o); scene.remove(o.p.root); overlay.remove(o.tag); others.delete(id); }
+function otherTick(o, dt, t) {
+  const P = o.p.root.position, there = !o.path.length; if (o.next !== undefined && (o.next || T > o.doT)) { o.do = o.next; o.next = undefined; } const D = o.do, k = there ? D?.k : null;
+  if ((k === 'home') !== !!o.hid) { o.hid = k === 'home'; o.p.body.visible = !o.hid; tagName(o, o.hid); }
+  if (o.run != null) { if (ridePose(o, o.run += dt, 2)) return; o.run = null; rideOff(o); P.set(SF.HILL_OUT.x, 0, SF.HILL_OUT.z); return; }
+  if (o.fs) { if (!festPose(o, o.fs, dt)) return; o.fs = null; P.set(RINK.x + FS.FUN_AT[0], 0, RINK.z + FS.FUN_AT[1]); for (const l of [...o.p.arms, ...o.p.legs]) l.rotation.set(0, 0, 0); o.emo = { k: 'love', t: T }; return; }
+  if (o.seat && !(D?.k === 'sit' && D.pi === o.seat.pi && D.id === o.seat.id)) standUp(o);
+  if (o.horse && (k !== 'ride' || !fairG?.on)) { o.horse = 0; P.y = 0; for (const l of [...o.p.arms, ...o.p.legs]) l.rotation.set(0, 0, 0); }
+  if (k && k !== 'home' && o.riding) dismount(o);
+  if (k === 'hill' && fun && D.n !== o.dn) { o.dn = D.n; workOff(o); o.run = 0; return; }
+  if (k === 'fest' && festG?.k === D.v && D.n !== o.dn) { o.dn = D.n; workOff(o); o.fs = { t: 0, k: D.v }; return; }
+  if (k === 'sit' && !o.seat && seatO(D.pi, D.id)) { workOff(o); sitDown(o, D.pi, D.id, D.v, D.s); }
+  if (o.seat) { o.seat.t += dt; seatPose(o, t); return; }
+  if (k === 'ride' && fairG?.on && H.seat?.pose !== 'ride') { workOff(o); o.horse = (o.horse || 0) + dt; horsePose(o.p, o.horse); return; }
+  const work = k && (k === 'fish' || isWork(k)); if (!work) workOff(o);
+  const ice = onIce(P), x = P.x, z = P.z, mv = stepWalker(o, dt, ice ? 3.6 : o.v || 1.9); otherBike(o, dt, Math.hypot(P.x - x, P.z - z)); if (ice || o.p.blades) SF.skates(o.p, ice);
+  if (ice) { o.sv = (o.sv || 0) + (Math.hypot(P.x - x, P.z - z) / Math.max(dt, .01) - (o.sv || 0)) * Math.min(1, dt * 3); SF.skatePose(o, o.sv, dt); P.y = .07; } else if (o.sv) { o.sv = 0; o.p.body.rotation.set(0, 0, 0); }
+  else if (work) { o.busy = true; if (k === 'fish') fishPose(o, D, dt, t); else { fishOff(o); workPose(o, D, dt, t); } } else if (!mv && !o.riding) idle(o, dt);
+  emoPose(o, !o.path.length && !o.riding && !work);
+}
 bus.addEventListener('players', () => {
   const live = new Set();
   for (const pl of NET.players) {
     live.add(pl.id);
     let o = others.get(pl.id); const wk = JSON.stringify(pl.wear) + pl.name;
-    if (o && o.wk !== wk) { scene.remove(o.p.root); overlay.remove(o.tag); others.delete(pl.id); o = null; }
+    if (o && o.wk !== wk) { dropOther(pl.id, o); o = null; }
     if (!o) {
       const p = M.person(wearLook(pl.wear || {})); p.root.position.set(pl.x, 0, pl.z); scene.add(p.root);
       const tg = label(pl.name, '#5a3a8a'); tg.position.y = 2.3; p.root.add(tg);
-      o = { p, path: [], walk: 0, speed: 1, wk, tag: tg, en: pl.emo?.n }; others.set(pl.id, o); tag(p.root, { man: pl.id });
+      o = { p, path: [], walk: 0, speed: 1, wk, tag: tg, name: pl.name, tagH: false, en: pl.emo?.n }; others.set(pl.id, o); tag(p.root, { man: pl.id });
     }
-    o.petK = pl.pet; o.bk = pl.bk;
+    o.petK = pl.pet; o.bk = pl.bk; o.tl = pl.tl; o.next = pl.do || null; if (pl.do) o.doT = T + 1; // конец дела — не раньше, чем через секунду
     if (pl.emo?.k === 'snow' && pl.emo.n !== o.en) { o.en = pl.emo.n; hurl(o, pl.emo.to); }
     if (pl.emo && pl.emo.n !== o.en && EMOTES[pl.emo.k]) { o.en = pl.emo.n; o.emo = { k: pl.emo.k, t: T }; if (!CHAT.isHidden(pl.id)) bubble(pl.id, EMOTES[pl.emo.k][0], EMOTES[pl.emo.k][1], true); }
+    if (o.run != null || o.fs || (pl.do && (o.horse && pl.do.k === 'ride' || o.seat && pl.do.k === 'sit' && pl.do.pi === o.seat.pi && pl.do.id === o.seat.id))) { o.path = []; continue; } // на месте
+    if (o.seat) standUp(o);
     const P = o.p.root.position, to = { x: pl.x, z: pl.z };
-    if (to.z < -1000) { if (Math.hypot(P.x - to.x, P.z - to.z) > 25) P.set(to.x, 0, to.z); else o.path = [to]; continue; } // под землёй — напрямик
+    if (to.z < -1000) { if (Math.hypot(P.x - to.x, P.z - to.z) > 25) P.set(to.x, 0, to.z); else if (Math.hypot(P.x - to.x, P.z - to.z) > .3) { o.path = [to]; o.v = 3; } continue; } // под землёй — напрямик
     if (Math.hypot(P.x - to.x, P.z - to.z) > 25) { P.set(to.x, 0, to.z); o.path = []; }
-    else if (Math.hypot(P.x - to.x, P.z - to.z) > .3) { const pi = plotAt(to.x, to.z); o.path = pi >= 0 ? route(P, pi, atCell(cellAt(pi, to.x, to.z))) : route(P, -1, null, null, to); if (!o.path?.length) o.path = [to]; }
+    else if (Math.hypot(P.x - to.x, P.z - to.z) > .3) { const pi = plotAt(to.x, to.z); o.path = pi >= 0 ? route(P, pi, atCell(cellAt(pi, to.x, to.z))) : route(P, -1, null, null, to); if (!o.path?.length) o.path = [to]; let L = 0, q = P; for (const w of o.path) { L += Math.hypot(w.x - q.x, w.z - q.z); q = w; } o.v = Math.min(pl.bk ? 7.5 : 4.4, Math.max(1.9, L / 1.6)); } // не отставать
   }
-  for (const [id, o] of others) if (!live.has(id)) { scene.remove(o.p.root); overlay.remove(o.tag); others.delete(id); }
+  for (const [id, o] of others) if (!live.has(id)) dropOther(id, o);
 });
 bus.addEventListener('change', () => { syncHome(); chunksTick(); syncAll(); views.forEach((v, i) => v.grid.visible = build && editable(i)); });
 checkGoals();
@@ -2233,7 +2311,7 @@ function frame() {
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); festSync(); homeTick(); npcMeet(); palTick(); trSync(); windowsTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
-  others.forEach(o => { const ice = onIce(o.p.root.position), P = o.p.root.position, x = P.x, z = P.z, mv = stepWalker(o, dt, ice ? 3.6 : o.riding ? 6.6 : 1.9); otherBike(o, dt, Math.hypot(P.x - x, P.z - z)); if (ice || o.p.blades) SF.skates(o.p, ice); if (ice) { o.sv = (o.sv || 0) + (Math.hypot(P.x - x, P.z - z) / Math.max(dt, .01) - (o.sv || 0)) * Math.min(1, dt * 3); SF.skatePose(o, o.sv, dt); P.y = .07; } else if (o.sv) { o.sv = 0; o.p.body.rotation.set(0, 0, 0); } else if (!mv && !o.riding) idle(o, dt); emoPose(o, !o.path.length && !o.riding); });
+  doWatch(); others.forEach(o => otherTick(o, dt, t));
   UI.updateFloaters(dt, project); queueMarks(); saysTick();
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
