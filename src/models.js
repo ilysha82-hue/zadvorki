@@ -1119,10 +1119,12 @@ export function person(c) {
     if (c.head === 'straw') { k.cyl(.19, .22, .18, HC, 0, 1.62, 0, 0, 0, 0, 14); k.cyl(.45, .45, .03, HC, 0, 1.53, 0, 0, 0, 0, 18); k.cyl(.225, .225, .05, '#c0453a', 0, 1.57, 0, 0, 0, 0, 14); }
     if (c.head === 'kerchief') { k.ball(.235, HC, 0, 1.45, -.02, 1, .85, 1.02, 12); k.cone(.09, .14, HC, 0, 1.28, -.2, 2.6, 0, 0, 5); for (let i = 0; i < 5; i++) k.ball(.02, '#fff', -.12 + i * .06, 1.55, .12, 1, 1, .5, 4); }
     if (c.head === 'santa') { k.torus(.2, .055, '#f7f3ea', 0, 1.5, -.01, Math.PI / 2 - .08); k.cone(.21, .3, HC, 0, 1.66, -.02, -.1, 0, 0, 14); k.cone(.1, .24, HC, .07, 1.79, -.1, -.9, 0, -.7, 10); k.ball(.065, '#f7f3ea', .17, 1.79, -.18, 1, 1, 1, 8); }
+    if (c.head === 'wreath') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.sin(a) * .23, z = Math.cos(a) * .23 - .02; k.ball(i % 2 ? .045 : .062, i % 2 ? '#5d9a3c' : [HC, '#f2d23a', '#fbf4e6', '#6f8fe0'][(i >> 1) % 4], x, 1.55, z, 1, .8, 1, 7); }
     if (c.head === 'ushanka') { k.ball(.25, HC, 0, 1.47, -.01, 1, .78, 1, 12); k.box(.42, .1, .1, sh(HC, 1.2), 0, 1.58, .18, 0, 0, 0, .04); for (const s of [-1, 1]) k.box(.08, .22, .18, sh(HC, 1.2), s * .23, 1.32, 0, 0, 0, s * .1, .04); }
     // шея
     if (c.neck === 'scarf') { k.torus(.15, .05, c.neckC, 0, 1.17, 0, Math.PI / 2); k.box(.1, .26, .05, c.neckC, .08, 1.02, .15, .1, 0, .1, .02); }
     if (c.neck === 'candy') { for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; k.ball(.062, i % 2 ? c.neckC : '#fbf6ea', Math.sin(q) * .15, 1.17, Math.cos(q) * .15, 1, .9, 1, 7); } for (let i = 0; i < 5; i++) k.box(.11, .062, .05, i % 2 ? '#fbf6ea' : c.neckC, .08, 1.12 - i * .06, .17, .1, 0, .06, .015); }
+    if (c.neck === 'bagels') for (let i = 0; i < 9; i++) { const a = i / 8 * Math.PI - Math.PI / 2; k.torus(.055, .024, i % 2 ? c.neckC : '#e8b566', Math.sin(a) * .19, 1.12 - Math.cos(a) * .2, .13 + Math.cos(a) * .035, 0, i % 2 * .7, 0); }
     if (c.neck === 'beads') for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI - Math.PI / 2; k.ball(.032, i % 2 ? c.neckC : '#f4e9c0', Math.sin(a) * .15, 1.12 - Math.cos(a) * .07, .13 + Math.cos(a) * .02, 1, 1, 1, 5); }
     // за спиной
     const BC = c.backC;

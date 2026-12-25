@@ -412,6 +412,10 @@ export const WEAR = {
   apron:    { slot: 'belt', name: 'Фартук', icon: '🥻', c: '#f0e3c4', kind: 'apron', price: 140, lvl: 3 },
   toolbelt: { slot: 'belt', name: 'Пояс с инструментом', icon: '🧰', c: '#8a5a2e', kind: 'tools', price: 230, lvl: 5 },
 };
+Object.assign(WEAR, { // только из ярмарочной лавки, за жетоны
+  wreath: { slot: 'head', name: 'Ярмарочный венок', icon: '💐', c: '#e8506a', kind: 'wreath', gift: true, fair: true },
+  bagels: { slot: 'neck', name: 'Связка баранок', icon: '🥯', c: '#d99a45', kind: 'bagels', gift: true, fair: true },
+});
 Object.assign(WEAR, { // только из подарков под ёлкой
   santahat:   { slot: 'head', name: 'Новогодний колпак', icon: '🎅', c: '#d4322f', kind: 'santa', gift: true },
   candyscarf: { slot: 'neck', name: 'Полосатый шарф', icon: '🧣', c: '#d4322f', kind: 'candy', gift: true },
@@ -435,7 +439,7 @@ export function wearLook(wear, base = {}) {
 // клетки 1×1 м; w — вдоль x, d — вдоль z (до поворота), лицевая сторона смотрит на +z (к камере);
 // flat — плоское (ковёр): может лежать под мебелью; sit/lie — сколько мест сесть/лечь; fire — топится дровами;
 // box — ячеек для хранения (сундук); craft — станок (рецепты в CRAFT)
-export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴'], ['craft', 'Производство', '🛠️']];
+export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴'], ['won', 'Награды', '🏆'], ['craft', 'Производство', '🛠️']];
 export const FURN = {
   sofa:      { name: 'Диван', cat: 'living', w: 3, d: 1, price: 300, lvl: 1, icon: '🛋️', sit: 3 },
   armchair:  { name: 'Кресло', cat: 'living', w: 1, d: 1, price: 150, lvl: 1, icon: '🪑', sit: 1 },
@@ -481,6 +485,9 @@ export const FURN = {
   loom:      { name: 'Ткацкий станок', cat: 'craft', w: 2, d: 1, price: 900, lvl: 5, icon: '🪡', craft: true },
   easel:     { name: 'Мольберт', cat: 'craft', w: 1, d: 1, price: 600, lvl: 4, icon: '🎨', craft: true },
 };
+// с ярмарки: кубки и вещи из лавки. Ставятся бесплатно, но не больше, чем получено (S.won)
+Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠']]
+  .map(([k, name, icon]) => [k, { name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon, won: true }])));
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {
   workbench: [{ k: 'planks', need: [['logs', 2]], time: 60, xp: 3 }, { k: 'casket', need: [['planks', 3]], time: 240, xp: 12 }],

@@ -126,6 +126,8 @@ export function plotBonus(i) {
 }
 // инструменты героя: ступень 0…3, скорость работы, прибавка к добыче
 export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
+// сколько кубков и ярмарочных вещей ещё не расставлено в доме
+export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0);
 // общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
 export const built = k => !!S.town?.[k]?.done;
 export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) => a + Math.min(1, (S.town?.[k]?.have[g] || 0) / n), 0) / PROJECTS[k].need.length * .999;
@@ -578,6 +580,7 @@ export const act = {
     if (!own(FURN, type) || !int(x, z, r, f) || f < 0 || r < 0 || r > 3) return 'Нельзя';
     const d = FURN[type], H = ensureHome();
     if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
+    if (d.won && wonLeft(type) < 1) return 'Нельзя';
     if (S.coins < d.price) return 'Не хватает монет';
     const it = { id: H.nid++, type, x, z, r }; if (f) it.f = f;
     if (!homeFits(H.items, it)) return 'Здесь не помещается';
@@ -736,6 +739,7 @@ export const act = {
     if (!own(WEAR, id)) return 'Нет такой вещи';
     const w = WEAR[id];
     if (!S.owned.includes(id)) {
+      if (w.fair) return 'Нельзя';
       if (w.gift) return 'Это подарок из-под ёлки';
       if (level().lvl < w.lvl) return t('Откроется на {} уровне', w.lvl);
       if (S.coins < w.price) return 'Не хватает монет';

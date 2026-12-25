@@ -4,11 +4,12 @@ import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
 import { wildKinds } from './wild.js';
 import { WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
-import { ME, logout, top, sendMail, market } from './net.js';
-import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES } from './layout.js';
+import { ME, logout, top, sendMail, market, fair } from './net.js';
+import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine } from './fair.js';
+import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR } from './layout.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
 import { DAILY, dailyPay, dailyGift, SKILL_UP, skillUp, PROJECTS, SITE_THANKS, DISHES, BUFFS, COOK_MAX, PUBLIC, DECOR_CATS, RES, SHOP, SKILLS, skillOf, FURN, FURN_CATS, CRAFT, WINE, ANIMALS, UPS, FOLK, PETS, ORDER_GIFT, holiday, TOOLS, TOOL_TIER, TOOL_MORE, TOOL_SPEED, toolIcon } from './data.js';
-import { net, S, bus, act, bagCap, toolLv, level, goals, daily, dailyHave, wineSpeed, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, isPlayer, waterable, watersLeft, likesOf, myId, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
+import { wonLeft, net, S, bus, act, bagCap, toolLv, level, goals, daily, dailyHave, wineSpeed, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, isPlayer, waterable, watersLeft, likesOf, myId, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
 const $ = s => document.querySelector(s);
@@ -99,7 +100,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -177,10 +178,10 @@ function renderCatalog() {
   if (mode === 'edit') return renderEditor();
   if (mode === 'home') { // мебель для дома
     const L = level().lvl, picked = A.placing();
-    setHTML($('#catalog .tabs'), FURN_CATS.map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
-    setHTML($('#catalog .cards'), Object.entries(FURN).filter(([, d]) => d.cat === cat).map(([k, d]) => {
-      const lock = L < d.lvl, poor = S.coins < d.price;
-      return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}">${img(furnIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cp">${lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div><div class="cs">${d.w}×${d.d}</div></div>`;
+    setHTML($('#catalog .tabs'), FURN_CATS.filter(([k]) => k !== 'won' || Object.keys(S.won || {}).length).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+    setHTML($('#catalog .cards'), Object.entries(FURN).filter(([k, d]) => d.cat === cat && (!d.won || S.won?.[k])).map(([k, d]) => {
+      const lock = L < d.lvl, poor = d.won ? wonLeft(k) < 1 : S.coins < d.price;
+      return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}">${img(furnIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cp">${d.won ? '×' + wonLeft(k) : lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div><div class="cs">${d.w}×${d.d}</div></div>`;
     }).join(''));
     return;
   }
@@ -270,6 +271,26 @@ function skyPanel() {
   for (let i = 0; i < 6; i++) { const s = slotOf(n) + i, at = i ? s * SLOT : n, w = WEATHER[weatherOf(s)]; h += `<div class="${i ? '' : 'on'}" title="${t(w.name)}"><small>${i ? clockAt(at) : t('сейчас')}</small><b>${iconAt(at)}</b><small>${i ? '+' + Math.max(1, Math.round((at - n) / 60e3)) + ' ' + t('мин') : ''}</small>${w.wet ? '<i>🌱</i>' : w.fish || isNight(at) ? '<i>🎣</i>' : '<i></i>'}</div>`; }
   return h + '</div>';
 }
+// ---------- ярмарка: конкурсы и лавка ----------
+let fcat = 'harvest', fdata = null, fAt = 0, fbusy = false;
+const fload = () => { fAt = Date.now(); fair('list').then(fgot); };
+function fgot(j) { if (j.fair) fdata = j.fair; if (cur?.kind === 'fair') render(); return j; }
+const fscore = (c, s) => CONTESTS[c].kg ? `${String(s).replace('.', LANG === 'en' ? '.' : ',')} ${t('кг')}` : s;
+function fairPanel(ex) {
+  const n = now(), on = !!fdata?.on, left = (on ? fairEnd(n) : fairNext(n)) - n, d = Math.floor(left / 864e5), tok = `<span class="ftok">🎟️ ${S.tok || 0}</span>`, clock = `⏳ ${d ? d + ' ' + t('дн.') + ' ' : ''}${fmt((left - d * 864e5) / 1000)}`;
+  if (!fdata) return `<h2>🎪 ${t('Ярмарка')}</h2><div class="ab">…</div>`;
+  if (ex === 'shop') return `<h2>🎁 ${t('Лавка')} ${tok}</h2><div class="list">${Object.entries(FAIR_SHOP).map(([k, p]) => { const w = WEAR[k], q = w || FURN[k], own = w && S.owned.includes(k), c = !w && S.won?.[k]; return `<div class="line"><span class="li">${w ? w.icon : img(furnIcon(k), q.icon, 'fi')}</span><div><b>${t(q.name)}</b>${c ? `<div class="ab">×${c}</div>` : ''}</div>${own ? '<span class="ab okk">✔</span>' : `<button data-a="fbuy" data-v="${k}" ${fbusy || !on || (S.tok || 0) < p ? 'disabled' : ''}>🎟️ ${p}</button>`}</div>`; }).join('')}</div>`;
+  const C = CONTESTS[fcat], L = (on ? fdata.cats : fdata.last)?.[fcat] || [], used = on && S.fr ? fairMine({ id: S.fr.id }, S, n).tries[fcat] || 0 : 0;
+  let h = `<h2>🎪 ${t('Ярмарка')} ${tok}</h2><div class="ab">${clock}</div><div class="kinds">${Object.entries(CONTESTS).map(([k, q]) => `<button data-a="fcat" data-v="${k}" class="${fcat === k ? 'on' : ''}" title="${t(q.name)}">${q.icon}</button>`).join('')}</div><h3>${t(C.name)}</h3>`;
+  h += L.length ? `<div class="rks">${L.map(e => `<div class="rk ${e.me ? 'me' : ''}"><b>${['🥇', '🥈', '🥉'][e.p - 1] || e.p}</b><span>${goodsInfo(e.k).icon} ${esc(e.me ? S.name || ME.login || t('Вы') : e.npc ? t(e.w) : e.w)}</span><em>${fscore(fcat, e.s)}</em></div>`).join('')}</div>` : `<div class="ab">${t('Пока пусто')}</div>`;
+  h += `<div class="ab fpr">${PLACES.map((p, i) => `<span>${['🥇', '🥈', '🥉'][i]} ${coin(p.coins)} · 🎟️${p.tok} · 🏆</span>`).join('')}</div>`;
+  if (on) {
+    const have = C.k.map(k => [k, haveGoods(k)]).filter(q => q[1]);
+    h += `<div class="ogift"><div class="dots">${Array.from({ length: TRIES }, (_, i) => `<i class="${i < TRIES - used ? 'on' : ''}"></i>`).join('')}</div></div>`;
+    h += have.length ? `<div class="inv big">${have.map(([k, m]) => `<button class="cell f" data-a="fenter" data-v="${k}" title="${t(goodsInfo(k).name)}" ${fbusy || used >= TRIES ? 'disabled' : ''}><span>${goodsInfo(k).icon}</span><b>${m}</b></button>`).join('')}</div>` : `<div class="ab">🏠 ${t('Пока пусто')}</div>`;
+  }
+  return h;
+}
 function marketPanel() {
   const lots = klots || [], mine = lots.filter(l => l.mine), all = lots.filter(l => !l.mine);
   let h = `<h2>⚖️ ${t('Рынок')}</h2><div class="ptabs">${[['buy', 'Купить'], ['sell', 'Продать'], ['mine', 'Мои лоты']].map(([k, n]) => `<button data-a="ktab" data-v="${k}" class="${ktab === k ? 'on' : ''}">${t(n)}${k === 'mine' && mine.length ? ` (${mine.length})` : ''}</button>`).join('')}</div>`;
@@ -326,7 +347,7 @@ const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].na
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
+export function open(kind, pi, id, ex) { if (kind === 'fair') fload(); if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
 // пришло время нового заказа — попросить
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
@@ -341,7 +362,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -427,6 +448,7 @@ function render() {
   }
   else if (kind === 'market') h += marketPanel();
   else if (kind === 'site') h += sitePanel(ex);
+  else if (kind === 'fair') h += fairPanel(ex);
   else if (kind === 'sky') h += skyPanel();
   else if (kind === 'daily') h += dailyPanel();
   else if (kind === 'man') { // другой игрок
@@ -595,6 +617,15 @@ function onPanel(e) {
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
   if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
+  if (a === 'fcat') { fcat = v; return render(); }
+  if (a === 'fenter' || a === 'fbuy') {
+    if (fbusy) return; fbusy = true; const c = fcat; render();
+    return (a === 'fbuy' ? fair('buy', { k: v }) : fair('enter', { c, k: v })).then(j => {
+      fbusy = false; if (j.error) toast(j.error, 'bad'); else if (a === 'fbuy') toast(`🎁 ${t((WEAR[v] || FURN[v]).name)}`, 'big');
+      else toast(`${goodsInfo(j.k).icon} ${fscore(c, j.s)} · ${['🥇', '🥈', '🥉'][j.place - 1] || t('{} место', j.place)}${j.tok ? ` · +${j.tok} 🎟️` : ''}`, 'big');
+      fgot(j);
+    });
+  }
   if (a === 'ktab') { ktab = v; return render(); }
   if (a === 'kf') { kf = kf === v ? '' : v; return render(); }
   if (a === 'kpick') { kat = { b: b.dataset.mb, i: +v }; const x = box(kat.b)[kat.i]; kform = { n: '', p: String(Math.ceil((baseOf(x.k) || x.c / x.n) * 1.3)) }; return render(); }
@@ -780,7 +811,7 @@ function heroPanel() {
     <h3>${t(SLOTS[wslot])}</h3><div class="list">`;
   if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>${t('Снять')}</b></div><button data-a="unwear" data-v="${wslot}">${t('Снять')}</button></div>`;
   for (const [k, w] of Object.entries(WEAR).filter(([, w]) => w.slot === wslot)) {
-    const own = S.owned.includes(k), on = cur === k, lock = !own && (w.gift || L < w.lvl); if (w.gift && !own && !holiday()) continue;
+    const own = S.owned.includes(k), on = cur === k, lock = !own && (w.gift || L < w.lvl); if (w.gift && !own && (w.fair || !holiday())) continue;
     h += `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}"><span class="li">${w.icon}</span><div><b>${t(w.name)}</b><div class="ab"><span class="dot" style="background:${w.c}"></span></div></div>
       ${on ? `<span class="ab okk">${t('надето')}</span>` : lock ? `<span class="ab">${w.gift ? '🎄🎁' : t('🔒 {} ур.', w.lvl)}</span>` : own ? `<button data-a="wear" data-v="${k}">${t('Надеть')}</button>` : `<button data-a="wear" data-v="${k}" ${S.coins < w.price ? 'disabled' : ''}>${coin(w.price)}</button>`}</div>`;
   }
@@ -813,6 +844,7 @@ function renderMap() {
   });
   h += `<g class="mp pit" data-pit="1"><title>${t('Шахта')}</title><circle cx="${PITDOOR.x}" cy="${PITDOOR.z - 1}" r="6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${PITDOOR.x}" y="${PITDOOR.z + 1.6}" style="font-size:7px">⛏</text></g>`;
   for (const s of SITES) h += `<g class="mp pit" data-site="${s.k}"><title>${t(PROJECTS[s.k].name)}</title><circle cx="${s.x}" cy="${s.z + 1}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 4.2}" style="font-size:8.5px">${PROJECTS[s.k].icon}</text></g>`;
+  h += `<g class="mp pit" data-fair="1"><title>${t('Ярмарка')}</title><circle cx="${FAIR.x}" cy="${FAIR.z + 3}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${FAIR.x}" y="${FAIR.z + 6.2}" style="font-size:8.5px">🎪</text></g>`;
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;
   $('#mapb').innerHTML = h;

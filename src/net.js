@@ -3,6 +3,8 @@
 // ответ сервера — правда. Сервер присылает только изменения (seq) и только в чанках рядом с камерой.
 import { S, act, net, emit, save } from './state.js';
 import { newMarket, marketTick, marketSell, marketBuy, marketTake, marketView } from './market.js';
+import { newFair, fairTick, fairOp, fairView } from './fair.js';
+import { now } from './state.js';
 import { CHAT_MAX } from './data.js';
 import { PLOTS, addPlot, plotChunk, chunkOf } from './layout.js';
 
@@ -127,6 +129,12 @@ export function market(op, b = {}) {
   const M = S.mk ??= newMarket(), dataOf = () => S; marketTick(M, dataOf);
   const r = op === 'sell' ? marketSell(M, 1, S, b) : op === 'buy' ? marketBuy(M, 1, S, b, S.name || '', dataOf) : op === 'take' ? marketTake(M, 1, S, b) : {};
   emit('change'); save(); return Promise.resolve({ ...r, lots: marketView(M, 1, () => S.name || '') });
+}
+// ярмарка: op — list, enter, aim, shoot, ride, buy; в ответе таблицы конкурсов
+export function fair(op, b = {}) {
+  if (net.on) return queue(async () => { const q = req(), j = await call('fair', { op, ...b, ...q }); if (j.me && !pending) apply(j, q); return j; });
+  const F = S.fw ??= newFair(), name = () => S.name || ''; fairTick(F, () => S, name, now()); const r = fairOp(F, 1, S, { ...b, op }, now());
+  emit('change'); save(); return Promise.resolve({ ...r, fair: fairView(F, 1, name, now()) });
 }
 export function admin(op, data = {}) {
   pending++;
