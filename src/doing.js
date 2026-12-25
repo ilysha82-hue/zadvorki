@@ -4,11 +4,11 @@ import { FISH } from './data.js';
 export const DOING = {
   chop: ['🪓', 'Рубит дерево'], dig: ['⛏️', 'Копает в шахте'], fish: ['🎣', 'Рыбачит'], water: ['💧', 'Поливает грядки'], plant: ['🌱', 'Сажает'], harvest: ['🧺', 'Собирает урожай'], forage: ['🍄', 'Собирает лесные дары'],
   treasure: ['🗺️', 'Откапывает клад'], forge: ['🔨', 'Куёт в кузнице'], feed: ['🦆', 'Кормит уток'], doves: ['🕊️', 'Кормит голубей'], grill: ['🍢', 'Жарит на мангале'], critter: ['🦔', 'Гладит зверя'], roll: ['⛄', 'Лепит снеговика'], work: ['🧤', 'Работает'],
-  sit: ['🪑', 'Отдыхает'], hill: ['🛷', 'Катается с горки'], fest: ['🎉', 'Веселится на празднике'], ride: ['🎠', 'Катается на карусели'], home: ['🏠', 'Дома'],
+  sit: ['🪑', 'Отдыхает'], hill: ['🛷', 'Катается с горки'], fest: ['🎉', 'Веселится на празднике'], ride: ['🎠', 'Катается на карусели'], home: ['🏠', 'Дома'], town: ['🚂', 'В городке'],
 };
 export const POSES = ['sit', 'lie', 'swing', 'steam', 'zen', 'spy', 'sleep'], FEST_K = ['pancake', 'easter', 'village', 'halloween'];
 // короткие дела: видны ещё секунду после конца, иначе сосед их не застанет
-export const isWork = k => !['fish', 'sit', 'hill', 'fest', 'ride', 'home'].includes(k);
+export const isWork = k => !['fish', 'sit', 'hill', 'fest', 'ride', 'home', 'town'].includes(k);
 const num = (v, m) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m, int = (v, m) => Number.isInteger(v) && v >= 0 && v <= m;
 export function cleanDo(d) {
   if (!d || typeof d !== 'object' || typeof d.k !== 'string' || !Object.hasOwn(DOING, d.k) || !int(d.n, 1e9)) return null;

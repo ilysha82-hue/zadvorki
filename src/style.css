@@ -406,3 +406,11 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 
 /* велосипед */
 .bkp { display: grid; place-items: center; margin: 8px 0; border-radius: 14px; background: radial-gradient(#fffaf0, #ecdfc6); } .bki { width: 190px; height: 190px; font-size: 90px; } .bks { justify-content: center; margin: 4px 0 10px; }
+
+/* железная дорога */
+#panel button.big { width: 100%; margin: 0 0 10px; padding: 10px; font-size: 16px; } .rlw .good.on { border-color: #e0a030; background: #fff4d8; } .rlg { margin-top: 8px; max-height: 260px; overflow-y: auto; } .rlg .good.hot { border-color: #e8803a; background: #fff1e4; } .rlg .gbt button { line-height: 1.15; } .rlh .gi { width: 20px; height: 20px; vertical-align: -4px; } .rlh { margin-top: 10px; } .rlh span span { background: none; padding: 0; }
+#ride { position: fixed; inset: 0; z-index: 90; background: #6b4327 repeating-linear-gradient(90deg, #0000 0 78px, #0002 78px 82px); opacity: 0; transition: opacity .45s; display: grid; place-items: center; } #ride.on { opacity: 1; }
+.rwin { position: relative; width: min(78vw, 980px); height: min(58vh, 520px); border: 16px solid #e9d3a6; border-radius: 34px; overflow: hidden; background: linear-gradient(#8fd0f0, #dff2ee 70%); box-shadow: 0 0 0 6px #4a2e1a, 0 18px 40px #0007, inset 0 10px 30px #0004; animation: rshake .33s infinite; }
+.rwin i { position: absolute; left: 0; right: 0; bottom: 0; background-repeat: repeat-x; background-position: 0 100%; } .rwin .r1 { height: 260px; animation: rfar 6s linear infinite; } .rwin .r2 { height: 240px; bottom: -30px; animation: rmid 1.5s linear infinite; } .rwin .r3 { height: 420px; bottom: -20px; animation: rnear .7s linear infinite; }
+.rwin b { position: absolute; left: 50%; top: 0; bottom: 0; width: 12px; margin-left: -6px; background: #e9d3a6; box-shadow: 0 0 6px #0005; } #ride.back i { animation-direction: reverse; }
+@keyframes rfar { to { background-position-x: -900px; } } @keyframes rmid { to { background-position-x: -700px; } } @keyframes rnear { to { background-position-x: -520px; } } @keyframes rshake { 50% { transform: translateY(2px); } }

@@ -6,7 +6,7 @@ import { treeKit } from './models.js';
 import { ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, holiday } from './data.js';
 import { choppable, TREES, SIDE_TREES } from './state.js';
 import { festAt } from './fest.js';
-import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, siteHit, fairHit, museumHit, snowHit, festHit, shipHit, PIER, MUSEUM, PITDOOR, MARKETS } from './layout.js';
+import { ROADS, CROSS, CROSSES, CROSS2, FOOTPATHS, SIDE_PATHS, ALL_PATHS, ZEBRAS, PLOTS, BASE_PLOTS, PW, PD, SIDE, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, CLEARING, riverHit, pitHit, siteHit, fairHit, museumHit, snowHit, festHit, shipHit, railHit, RAIL, PIER, MUSEUM, PITDOOR, MARKETS } from './layout.js';
 
 function tex(draw, rep, size = 256) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; draw(cv.getContext('2d'), size);
@@ -33,7 +33,7 @@ export function buildWorld(scene0) {
   const blocked = (x, z, r = 0) => blockers.some(p => Math.abs(x - p.x) < PW / 2 + r && Math.abs(z - p.z) < PD / 2 + r)
     || (z > ROADS[0] - r && z < ROADS[ROADS.length - 1] + r && Math.abs(Math.abs(x) - CROSS2) < 3.2 + r) // новые поперечные улицы и дорожки окраин
     || SIDE_PATHS.some(f => Math.abs(x - f.x) < 1.3 + r && z > f.z0 - r && z < f.z1 + r)
-    || pitHit(x, z, r) || siteHit(x, z, r) || fairHit(x, z, r) || museumHit(x, z, r) || shipHit(x, z, r) || (holiday() && snowHit(x, z, r)) || (festAt(Date.now()) && festHit(x, z, r)) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
+    || pitHit(x, z, r) || siteHit(x, z, r) || fairHit(x, z, r) || museumHit(x, z, r) || shipHit(x, z, r) || railHit(x, z, r) || (holiday() && snowHit(x, z, r)) || (festAt(Date.now()) && festHit(x, z, r)) || riverHit(x, z, r, r) || (x > CLEARING.x0 - r && x < CLEARING.x1 + r && z > CLEARING.z0 - r && z < CLEARING.z1 + r);
   const flat = (w, d, color, x, z, y, map) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), snowy(new THREE.MeshStandardMaterial({ color, roughness: .95, map: map || null }), color === '#86b850' ? 1 : color === '#6a6d72' ? .2 : .55, true, 'f'));
     m.rotation.x = -Math.PI / 2; m.position.set(x, y, z); m.receiveShadow = true; scene.add(m); return m;
@@ -107,6 +107,7 @@ export function buildWorld(scene0) {
     }
     for (const z of [RIVER.z0 + 1.5, RIVER.z1 - 1.5]) for (const sx of [-1, 1]) rk.cyl(.12, .12, 1.2, '#5a3d24', bx + sx, -.2, z, 0, 0, 0, 7); // сваи
   }
+  { const a = RAIL.z + 4.4, b = ROADS[0] - SIDE - .7; flat(2.2, b - a, '#d9d3c6', RAIL.x, (a + b) / 2, .04, alley2); flat(5.4, 1.3, '#d9d3c6', RAIL.x + 3.6, RAIL.z + 9.4, .038, alley2); } // к станции
   { const a = ROADS[ROADS.length - 1] + SIDE + .7, b = RIVER.z0 - .9; flat(2.2, b - a, '#d9d3c6', PIER.x, (a + b) / 2, .04, alley2); flat(10.4, 2.6, '#d9d3c6', PIER.x, b - 1, .042, alley2); } // к причалу
   flat(QUAY_X * 2 + 2.4, 1.6, '#d9d3c6', 0, QUAY, .045, tex(noise(30, 1500), [12, 1]));
   for (let x = -QUAY_X; x <= QUAY_X; x += 9.2) if (!BRIDGES.some(b => Math.abs(x - b) < 2.5)) { // фонари и скамьи вдоль набережной

@@ -49,6 +49,9 @@ import { FESTS, FUNS, festAt, festSpots, effigyOn } from './fest.js';
 import * as FS from './fest3d.js';
 import { isWork } from './doing.js';
 import { gear } from './fishing.js';
+import { trainAt, atStation, backAt, runOf, nextRun, SHOPS } from './rail.js';
+import * as RL from './rail3d.js';
+import { RAIL } from './layout.js';
 import { BIKE } from './bike.js';
 import * as BK from './bike3d.js';
 import { hourAt } from './weather.js';
@@ -140,6 +143,7 @@ function poolsSync() {
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
   if (festG) L.push([RINK.x - 5.6, RINK.z + 1.4, 6], [RINK.x, RINK.z - .6, 7], [RINK.x + 5.2, RINK.z - 2.5, 7]);
+  for (const x of [-13.6, -6.5, 3, 12]) L.push([RAIL.x + x, RAIL.z + 4, 5]); L.push([RAIL.x + 7.2, RAIL.z + 9.6, 5]);
   L.push([PIER.x - 4.5, PIER.z - .5, 6], [PIER.x + 3.7, PIER.z - 1.6, 5]);
   if (fun) L.push([RINK.x - 4, RINK.z, 8], [RINK.x + 4, RINK.z, 8], [HILL.x - 5, HILL.z, 7], [HILL.x + 3, HILL.z, 7]);
   if (fairG?.on) L.push([FAIR.x, FAIR.z - 2.6, 9], [FAIR.x - 6, FAIR.z + 3, 6], [FAIR.x + 6, FAIR.z + 3, 6], [FAIR.x + 6.4, FAIR.z - 3, 6], [FAIR.x - 6.4, FAIR.z - 4, 5], [FAIR.x, FAIR.z + 6.2, 6]);
@@ -634,6 +638,34 @@ function shipTick(t) {
   if (P && !shipG) { shipG = shipModel(); scene.add(shipG); } if (shipG) { shipG.visible = !!P; if (P) { shipG.position.set(P.x, 0, P.z); shipG.rotation.set(0, P.ry, 0); shipPose(shipG, t, P.move); } }
   if (shipIn !== null && on && !shipIn) UI.toast('⛴️ ' + tr('Теплоход у причала!'), 'big'); shipIn = on;
 }
+// ---------- железная дорога ----------
+const railG = RL.stationModel(canvasTex(512, 96, c => { c.fillStyle = '#24466f'; c.fillRect(0, 0, 512, 96); c.strokeStyle = '#fbf3e0'; c.lineWidth = 6; c.strokeRect(7, 7, 498, 82); c.fillStyle = '#fbf3e0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 56px Nunito, sans-serif'; c.fillText(tr('САДОВАЯ'), 256, 52, 460); }));
+railG.position.set(RAIL.x, 0, RAIL.z); const railRoad = RL.rails(400); railRoad.position.z = RAIL.z; scene.add(railG, railRoad); let trainG = null, wagBack = null;
+function railTick(t, dt) {
+  const ms = nowMs(), out = !IN && !MN, P = out ? trainAt(ms, RAIL.x) : null; if (IN?.town) { RL.trainPose(IN.room.train, 0, 0, t); if (Math.random() < dt * 22) { const a = Math.random() * 6.28; drop(ROOM.RX + Math.cos(a) * .75, 1.95, ROOM.RZ + Math.sin(a) * .75); } for (const f of IN.folk) { RL.folkTick(f, dt); if (!stepWalker(f, dt, 1.9)) { for (const l of [...f.p.legs, ...f.p.arms]) l.rotation.x *= .8; } } }
+  if (P && !trainG) { trainG = RL.trainModel(); trainG.position.z = RAIL.z; scene.add(trainG); } if (trainG) { trainG.visible = !!P; if (P) { trainG.position.x = P.x; RL.trainPose(trainG, P.x, P.move, t); const r = runOf(ms), W = S.rl?.w || []; trainG.userData.loads.forEach((l, j) => l.visible = !!W[j] && W[j].r === r); } }
+  const M = railG.userData.man, w = P && Math.sin(t * .6) > .1; M.arms[1].rotation.x += ((w ? -2.7 : -.05) - M.arms[1].rotation.x) * Math.min(1, dt * 8); M.arms[1].rotation.z = w ? Math.sin(t * 7) * .3 : 0;
+  if (P?.move) { const q = hero.root.position; if (Math.abs(q.z - RAIL.z) < 1.35 && q.x > P.x - 17 && q.x < P.x + 13.5) { q.z = RAIL.z + (q.z >= RAIL.z ? 1.6 : -1.6); H.path = []; } } // поезд идёт — с путей
+  const n = (S.rl?.w || []).filter(q => q && ms >= backAt(q.r)).length; if (wagBack !== null && n > wagBack) UI.toast('🚂 ' + tr('Вагон вернулся с выручкой!'), 'big'); wagBack = n;
+}
+function goTown() { // билет, дорога за окном, площадь городка
+  if (IN || MN) return; const r = act.railTrip(); if (typeof r === 'string') return UI.toast(r, 'bad'); UI.close(); standUp(H); H.queue.length = 0; H.job = null; H.path = []; if (build) setBuild(false); UI.ride(enterTown);
+}
+function enterTown() {
+  if (IN || MN) return; const signs = {}; for (const k in SHOPS) signs[k] = canvasTex(512, 64, c => { c.fillStyle = '#fff3d6'; c.fillRect(0, 0, 512, 64); c.fillStyle = '#4a3524'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 46px Nunito, sans-serif'; c.fillText(tr(SHOPS[k].name).toUpperCase(), 256, 35, 490); });
+  const room = RL.townRoom(signs), furn = new THREE.Group(), P = hero.root.position, folk = RL.townFolk(); for (const f of folk) furn.add(f.p.root); scene.add(room.group, furn);
+  IN = { town: true, pi: -1, room, furn, folk, objs: new Map(), floor: 0, back: { x: RAIL.x, z: RAIL.z + 2.6 }, view: { tx: RAIL.x, tz: RAIL.z + 3, dist: view.dist } };
+  NAV.buildRoom(room.bounds, room.obs); P.set(room.door.x, 0, room.door.z); turn(hero.root, Math.PI, 1); view.tx = cur.tx = ROOM.RX; view.tz = cur.tz = ROOM.RZ - 2.6; view.dist = cur.dist = 34; view.yaw = cur.yaw = 0; UI.inside(true, null, '🚂 ' + tr('В посёлок')); UI.toast('🚂 ' + tr('Городок'));
+}
+const pickTown = () => { for (const h of ray.intersectObjects(IN.room.group.children, true)) { const p = h.object.userData.pick; if (p?.shop || p?.wish || p?.rail) return p; } return null; };
+function townClick() {
+  const p = pickTown(); UI.close(); if (!p) return false; if (p.rail) { UI.leave(); return; }
+  const [x, z] = p.shop ? RL.SHOP_AT[p.shop] : RL.WISH_AT, path = NAV.findPath(hero.root.position, { x: ROOM.RX + x, z: ROOM.RZ + z }); if (!path) return UI.toast('Туда не пройти', 'bad'); walkTo(path); H.job = { kind: 'town', pi: -19, id: p.shop || 'wish' };
+}
+function townAt(k) {
+  turn(hero.root, Math.PI, 1); if (k !== 'wish') return UI.open('town', null, null, k); const r = act.townWish(), P = hero.root.position; if (typeof r === 'string') return UI.toast(r, 'bad');
+  drop(P.x, 1, P.z - 1.2); drop(P.x + .1, 1.1, P.z - 1.3); ripple(scene, P.x, P.z - 1.5, .6); H.emo = { k: 'love', t: T }; UI.floater({ x: P.x, y: 2.4, z: P.z }, `🪙 → ${BUFFS[r.k].icon} ${BUFFS[r.k].text} · ${r.min} ${tr('мин')}`, 'plant');
+}
 // ---------- праздники круглый год ----------
 let festG = null, festSky = 0;
 function festSync() {
@@ -949,6 +981,7 @@ function navBuild(ignore) {
   if (fun) out.rects.push([HILL.x - 4.6, HILL.z - 1.3, HILL.x + 9.4, HILL.z + 1.3], [HILL.x + 4.4, HILL.z + 3.7, HILL.x + 6, HILL.z + 4.1], [RINK.x + 2.8, RINK.z + RINK.rz + .7, RINK.x + 4.4, RINK.z + RINK.rz + 1.1]); // горка, щиты
   if (festG) for (const [a, b, c, d] of FS.BLOCKS) out.rects.push([RINK.x + a, RINK.z + b, RINK.x + c, RINK.z + d]); // праздничная поляна
   out.rects.push([PIER.x + 2.5, PIER.z - 3.7, PIER.x + 4.9, PIER.z - 1.7], [PIER.x - 4.1, PIER.z - 3, PIER.x - 1.2, PIER.z - 1.5]); // будка и ящики у причала
+  { const h = RL.HOUSE, X = RAIL.x, Z = RAIL.z; out.rects.push([X + h.x - h.w / 2 - .2, Z + h.z - h.d / 2 - .2, X + h.x + h.w / 2 + .2, Z + h.z + h.d / 2 + .2], [X + 3.5, Z + 3.4, X + 4.9, Z + 4], [X - 10.9, Z + 3.8, X - 9.1, Z + 4.4], [X - 5.3, Z + 3.8, X - 3.5, Z + 4.4]); if (atStation(nowMs())) out.rects.push([X - 16, Z - 1.1, X + 13, Z + 1.1]); } // вокзал, скамьи, поезд у платформы
   if (fairG) for (const [a, b, c, d] of fairG.on ? BLOCKS : []) out.rects.push([FAIR.x + a, FAIR.z + b, FAIR.x + c, FAIR.z + d]); // ярмарка
   for (const t of forest.trees) if (forest.alive(t) && t.kind !== 'bush') out.circles.push([t.x, t.z, .45]);
   if (townTree) out.circles.push([XT.x, XT.z, 1.15]);
@@ -1108,7 +1141,7 @@ const floorBtn = () => homeFloors() > 1 ? (IN.floor ? '⬇️ 1' : '⬆️ 2') :
 function goFloor() { if (!IN?.room.stairs) return; const p = NAV.findPath(hero.root.position, IN.room.stairs); walkTo(p || []); H.exit = 'floor'; }
 // мебель из S.home: модели по местам, сетка ходьбы — стены и мебель (кроме ковров)
 function syncHome() {
-  if (!IN) return; if (IN.museum) return museumSync();
+  if (!IN) return; if (IN.museum) return museumSync(); if (IN.town) return;
   const { W, D } = IN.room, seen = new Set(), obs = [...IN.room.obs];
   for (const it of S.home?.items || []) {
     if ((it.f || 0) !== IN.floor) continue; // стоит на другом этаже
@@ -1131,7 +1164,7 @@ function syncHome() {
 }
 // огонь в камине и печи, готовое на станках — пузырь над станком
 function homeTick() {
-  if (!IN || IN.museum) return;
+  if (!IN || IN.museum || IN.town) return;
   for (const it of S.home?.items || []) {
     const r = IN.objs.get(it.id); if (!r) continue;
     const f = r.o.userData.fire; if (f) f.visible = burning(it);
@@ -1214,6 +1247,7 @@ function beginJob(j) {
     const s = SPOTS[j.id], path = heroPath({ x: FAIR.x + s[0], z: FAIR.z + s[1] }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return;
   }
   if (j.kind === 'fest') { const [x, z] = j.id === 'treat' ? FS.TREAT_AT : j.id === 'sign' ? [5.6, 5.4] : FS.FUN_AT, path = heroPath({ x: RINK.x + x, z: RINK.z + z }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
+  if (j.kind === 'rail') { const path = heroPath({ x: RAIL.x, z: RAIL.front }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'ship') { const path = heroPath({ x: PIER.x, z: PIER.front }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'museum') { const path = heroPath({ x: MUSEUM.x, z: MUSEUM.z + 5.2 }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'market') {
@@ -1324,7 +1358,7 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'talk') { const j = H.job; H.job = null; const at = palAt(j.id); if (at === 'near') return palTalk(j.id); if (at === 'out' && (j.n = (j.n || 0) + 1) < 4) return beginJob(j); return; }
   if (H.job?.kind === 'snow') { const j = H.job, w = snowWho(j.id); H.job = null; if (!w) return; const A = hero.root.position, B = w.p.root.position; if (Math.hypot(A.x - B.x, A.z - B.z) > 9 && (j.n = (j.n || 0) + 1) < 4) return beginJob(j); return throwAt(j.id); }
   if (H.exit === 'floor') { H.exit = false; return IN && setFloor(1 - IN.floor); }
-  if (H.exit) { H.exit = false; return MN ? leaveMine() : leaveHouse(); } // дошёл до двери изнутри
+  if (H.exit) { H.exit = false; return MN ? leaveMine() : IN?.town ? UI.ride(leaveHouse, true) : leaveHouse(); } // дошёл до двери изнутри
   if (H.job?.home) { const j = H.job; H.job = null; return homeAct(j); }
   if (H.job?.kind === 'fish') return cast(H.job);
   if (H.job?.kind === 'forage') { const w = placeOf(H.job.id), P = hero.root.position; if (!w) { H.job = null; return; } turn(hero.root, Math.atan2(w.x - P.x, w.z - P.z), 1); H.work = 1; return; }
@@ -1334,6 +1368,8 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'fair') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return fairAct(k); }
   if (H.job?.kind === 'market') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('market'); }
   if (H.job?.kind === 'fest') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return festAct(k); }
+  if (H.job?.kind === 'rail') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('rail'); }
+  if (H.job?.kind === 'town') { const k = H.job.id; H.job = null; return IN?.town && townAt(k); }
   if (H.job?.kind === 'ship') { H.job = null; turn(hero.root, 0, 1); act.shipCall(); return UI.open('ship'); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'museum') { H.job = null; return enterMuseum(); }
@@ -1664,6 +1700,7 @@ let buildMode = 'build'; // build — «Стройка», sad — «Сад»
 function setBuild(on, mode = 'build') {
   if (MN && on) return UI.toast('Сначала выйдите из шахты', 'bad');
   if (IN?.museum && on) return UI.toast('Сначала выйдите из музея', 'bad');
+  if (IN?.town && on) return UI.toast('Сначала вернитесь из городка', 'bad');
   if (IN && on) mode = 'home'; // дома — каталог мебели
   if (on && build && mode !== buildMode) cancelPlace();
   if (on && mode === 'edit' && !S.admin) return;
@@ -1762,7 +1799,7 @@ function commitPlace() {
   const r = act.place(pi, PL.type, x, z, PL.r);
   if (r) { UI.toast(r, 'bad'); return false; }
   const d = ITEMS[PL.type];
-  if (!isTown(pi)) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(d.price)}`, 'plant');
+  if (!isTown(pi) && !d.won) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(d.price)}`, 'plant');
   if (!d.repeat || (!isTown(pi) && S.coins < d.price)) cancelPlace(); else { syncAll(); if (PL.at) { updateGhost(PL.at); placeBar(); } }
   return true;
 }
@@ -1885,7 +1922,7 @@ function pickAt() {
   if (!editing()) list.push(wildRoot, trG); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
   if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
-  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); list.push(pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
+  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (trainG?.visible) list.push(trainG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); list.push(railG, pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1921,7 +1958,7 @@ function onClick(e) {
   if (editing()) return editClick();
   if (IN) { // дома: ходим по комнате, к двери — выйти; в стройке — мебель
     if (build) { const f = pickFurn(); if (f != null) return UI.open('furn', null, null, f); return; }
-    if (IN.museum && museumClick() !== false) return;
+    if (IN.museum && museumClick() !== false) return; if (IN.town && townClick() !== false) return;
     const f = pickFurn(); if (f != null && homeUse(f)) return;
     const g = groundHit(); if (!g) return;
     const d = IN.room.doorOut;
@@ -1948,6 +1985,7 @@ function onClick(e) {
   if (p && p.bike) return UI.open('bike');
   if (p && p.festf != null) { const [x, z] = festG.at[p.festf]; UI.close(); walkTo([]); const path = heroPath((a, b) => Math.hypot(a - x, b - z) < .7, { x, z }); return path ? walkTo(path) : UI.toast('Туда не пройти', 'bad'); }
   if (p && p.fest) { UI.close(); if (H.seat?.pose === 'fest') return; walkTo([]); queueJob({ kind: 'fest', pi: -18, id: p.fest }); return; } // праздничная поляна
+  if (p && p.rail) { UI.close(); walkTo([]); queueJob({ kind: 'rail', pi: -19, id: 0 }); return; } // станция и поезд
   if (p && p.ship) { UI.close(); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); return; } // теплоход и причал
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
@@ -2057,7 +2095,7 @@ el.addEventListener('pointermove', e => {
   }
   if (PL) { if (!PL.at) updateGhost(groundHit()); setHover(null); return; }
   if (EDIT || editMove) { editGhost(groundHit()); setHover(null); return; }
-  const hp = IN?.museum ? pickEx() : pickAt(); setHover(hp); const hg = !hp && !IN && !build && groundHit(); el.style.cursor = hp || (hg && waterAt(hg.x, hg.z)) ? 'pointer' : ''; // палец над тем, что можно нажать
+  const hp = IN?.museum ? pickEx() : IN?.town ? pickTown() : pickAt(); setHover(hp); const hg = !hp && !IN && !build && groundHit(); el.style.cursor = hp || (hg && waterAt(hg.x, hg.z)) ? 'pointer' : ''; // палец над тем, что можно нажать
   if (!build && !H.seat && !F && hp && hp.id != null && isMine(hp.pi)) { const it = item(hp.pi, hp.id); if (it && def(it).wine && wineInfo(it).n) queueJob({ kind: 'wine', pi: hp.pi, id: hp.id }); else if (it && (def(it).bed || def(it).prod) && ready(hp.pi, it)) queueJob({ kind: 'harvest', pi: hp.pi, id: hp.id }); }
 });
 el.addEventListener('pointerup', e => {
@@ -2071,7 +2109,7 @@ el.addEventListener('wheel', e => { view.dist = Math.min(ZMAX, Math.max(ZMIN, vi
 // границы — посёлок с новыми участками и немного леса вокруг
 let BX = 88, BZ0 = ROADS[0] - 22, BZ1 = ROADS[ROADS.length - 1] + 22;
 function viewBounds() { BX = 88; BZ0 = ROADS[0] - 36; BZ1 = ROADS[ROADS.length - 1] + 22; for (const P of PLOTS) if ((P.extra || P.river || P.side) && !P.off) { BX = Math.max(BX, Math.abs(P.x) + 26); BZ0 = Math.min(BZ0, P.z - 18); BZ1 = Math.max(BZ1, P.z + 18); } if (S.admin) { BX = Math.max(BX, MAP_X); BZ0 = Math.min(BZ0, MAP_Z0); BZ1 = Math.max(BZ1, MAP_Z1); } }
-const clampView = () => { if (MN) { view.tx = Math.min(PX + PITW, Math.max(PX - PITW, view.tx)); view.tz = Math.min(PZ + PITH, Math.max(PZ - PITH, view.tz)); view.pitch = PITCH; view.dist = Math.min(32, Math.max(ZMIN, view.dist)); return; } if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1] - (IN.museum ? 3 : 0), view.tz)); view.pitch = PITCH; view.dist = Math.min(34, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
+const clampView = () => { if (MN) { view.tx = Math.min(PX + PITW, Math.max(PX - PITW, view.tx)); view.tz = Math.min(PZ + PITH, Math.max(PZ - PITH, view.tz)); view.pitch = PITCH; view.dist = Math.min(32, Math.max(ZMIN, view.dist)); return; } if (IN) { const b = IN.room.bounds; view.tx = Math.min(b[2], Math.max(b[0], view.tx)); view.tz = Math.min(b[3] + 2, Math.max(b[1] - (IN.museum ? 3 : IN.town ? 4 : 0), view.tz)); view.pitch = PITCH; view.dist = Math.min(34, Math.max(ZMIN, view.dist)); return; } view.tx = Math.min(BX, Math.max(-BX, view.tx)); view.tz = Math.min(BZ1, Math.max(BZ0, view.tz)); view.pitch = PITCH; view.dist = Math.min(ZMAX, Math.max(ZMIN, view.dist)); };
 const keys = new Set();
 addEventListener('keydown', e => {
   if (e.target.closest?.('input,textarea') || document.querySelector('dialog[open]')) return;
@@ -2123,6 +2161,7 @@ const API = {
   festLook: () => { if (IN || MN || !festG) return; const h = festNow().h, P = hero.root.position, L = festG.at.filter((_, i) => !(h >> i & 1)).sort((a, b) => Math.hypot(a[0] - P.x, a[1] - P.z) - Math.hypot(b[0] - P.x, b[1] - P.z)); if (L[0]) { UI.close(); view.tx = L[0][0]; view.tz = L[0][1]; view.dist = Math.min(view.dist, 24); } },
   shipGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = PIER.x; view.tz = PIER.z; view.dist = Math.min(view.dist, 26); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); },
   shipGot: (html, big) => { const P = hero.root.position; UI.floater({ x: P.x, y: P.y + 2.2, z: P.z }, html, 'plant'); if (big) { pop(P.x, 1.2, P.z + .6); H.emo = { k: 'love', t: T }; } },
+  goTown, railGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = RAIL.x; view.tz = RAIL.z + 3; view.dist = Math.min(view.dist, 30); walkTo([]); queueJob({ kind: 'rail', pi: -19, id: 0 }); },
   heroAt: () => IN || MN ? null : hero.root.position,
   treasureGo: j => { const w = trAt(j); if (!w) return; if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); view.tx = w.x; view.tz = w.z; view.dist = Math.min(view.dist, 24); walkTo([]); const p = heroPath((x, z) => Math.hypot(x - w.x, z - w.z) <= 1.6, w); if (p) walkTo(p); },
   treasureTold: id => { const n = snowWho(id); if (n) { palHold(n, 4); bubble(n, tr('Там точно ничего нет!'), 4); } trSync(); UI.toast('🗺️ ✏️', 'big'); },
@@ -2178,7 +2217,7 @@ NET.trackHero(() => { const P = IN ? IN.back : H.seat ? H.seat.back : hero.root.
 let mine = null, mineN = 0; // { d, sig, at }
 function doWatch() { // каждый кадр: что я делаю сейчас
   let d = null, sig = ''; const s = H.seat, j = H.job;
-  if (IN) d = { k: 'home' };
+  if (IN) d = { k: IN.town ? 'town' : 'home' };
   else if (s) { d = s.pose === 'hill' || s.pose === 'ride' ? { k: s.pose } : s.pose === 'fest' ? { k: 'fest', v: s.k } : typeof s.pi === 'number' ? { k: 'sit', pi: s.pi, id: s.id, s: s.n, v: s.pose } : null; if (d) sig = s.pi + ':' + s.id; }
   else if (F) { d = { k: 'fish', x: +F.x.toFixed(2), z: +F.z.toFixed(2), p: F.phase === 'bite' ? 1 : F.phase === 'pull' ? 2 : 0, ...(F.phase === 'pull' ? { f: F.k } : {}) }; sig = d.x + ':' + d.z; }
   else if (H.work > 0 && j) { d = { k: MARK[j.kind] || WORK_K.has(j.kind) ? j.kind : 'work', r: +hero.root.rotation.y.toFixed(2) }; sig = j.pi + ':' + (j.tree ?? j.cell ?? j.id); }
@@ -2220,16 +2259,16 @@ function fishPose(o, D, dt, t) { // сосед рыбачит: заброс, п�
 }
 function fishOff(o) { const g = o.gear; if (!g?.on) return; g.on = false; g.x = null; g.p = 0; for (const m of [g.rod, g.bob, g.line, g.fish]) m?.removeFromParent(); g.fish = null; }
 function workOff(o) { if (!o.busy) return; o.busy = false; o.beat = null; takeTool(o, ''); fishOff(o); o.p.body.rotation.set(0, 0, 0); o.p.body.position.y = 0; }
-function tagName(o, home) { if (o.tagH === home) return; o.tagH = home; const g = label((home ? '🏠 ' : '') + o.name, '#5a3a8a'); g.position.y = 2.3; o.tag.removeFromParent(); o.tag.material.map?.dispose(); o.tag.material.dispose(); o.tag = g; o.p.root.add(g); }
+function tagName(o, home) { if (o.tagH === home) return; o.tagH = home; const g = label((home || '') + o.name, '#5a3a8a'); g.position.y = 2.3; o.tag.removeFromParent(); o.tag.material.map?.dispose(); o.tag.material.dispose(); o.tag = g; o.p.root.add(g); }
 function dropOther(id, o) { if (o.seat) standUp(o); workOff(o); if (o.run != null) rideOff(o); scene.remove(o.p.root); overlay.remove(o.tag); others.delete(id); }
 function otherTick(o, dt, t) {
   const P = o.p.root.position, there = !o.path.length; if (o.next !== undefined && (o.next || T > o.doT)) { o.do = o.next; o.next = undefined; } const D = o.do, k = there ? D?.k : null;
-  if ((k === 'home') !== !!o.hid) { o.hid = k === 'home'; o.p.body.visible = !o.hid; tagName(o, o.hid); }
+  if ((k === 'home' || k === 'town') !== !!o.hid) { o.hid = k === 'home' || k === 'town'; o.p.body.visible = !o.hid; tagName(o, o.hid && (k === 'town' ? '🚂 ' : '🏠 ')); }
   if (o.run != null) { if (ridePose(o, o.run += dt, 2)) return; o.run = null; rideOff(o); P.set(SF.HILL_OUT.x, 0, SF.HILL_OUT.z); return; }
   if (o.fs) { if (!festPose(o, o.fs, dt)) return; o.fs = null; P.set(RINK.x + FS.FUN_AT[0], 0, RINK.z + FS.FUN_AT[1]); for (const l of [...o.p.arms, ...o.p.legs]) l.rotation.set(0, 0, 0); o.emo = { k: 'love', t: T }; return; }
   if (o.seat && !(D?.k === 'sit' && D.pi === o.seat.pi && D.id === o.seat.id)) standUp(o);
   if (o.horse && (k !== 'ride' || !fairG?.on)) { o.horse = 0; P.y = 0; for (const l of [...o.p.arms, ...o.p.legs]) l.rotation.set(0, 0, 0); }
-  if (k && k !== 'home' && o.riding) dismount(o);
+  if (k && !o.hid && o.riding) dismount(o);
   if (k === 'hill' && fun && D.n !== o.dn) { o.dn = D.n; workOff(o); o.run = 0; return; }
   if (k === 'fest' && festG?.k === D.v && D.n !== o.dn) { o.dn = D.n; workOff(o); o.fs = { t: 0, k: D.v }; return; }
   if (k === 'sit' && !o.seat && seatO(D.pi, D.id)) { workOff(o); sitDown(o, D.pi, D.id, D.v, D.s); }
@@ -2299,10 +2338,10 @@ function frame() {
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); bikeMove(dt, x, z); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
-  shipTick(t); festTick(dt, t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
+  shipTick(t); railTick(t, dt); festTick(dt, t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN && !IN.town ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, (!IN || !!IN.town) && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (!IN && !MN && fairG) { fairG.g.userData.tick?.(t); if (fairG.on) fairG.g.userData.roof.visible = H.seat?.pose !== 'ride'; } // катаемся — крыша не заслоняет
@@ -2317,4 +2356,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { others, UI, get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { others, goTown, enterTown, railG, get trainG() { return trainG; }, UI, get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

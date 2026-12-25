@@ -3,7 +3,7 @@ import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
 import { wildKinds } from './wild.js';
-import { WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
+import { DAY as WDAY, WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
 import { ME, logout, top, sendMail, market, fair } from './net.js';
 import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine } from './fair.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
@@ -13,6 +13,9 @@ import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
 import { docked, voyage, shipLeft, shipWait, shipGoods, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { PIER } from './layout.js';
 import { DOING } from './doing.js';
+import { SHOPS, shopGoods, atStation, trainLeft, trainWait, backAt, nextRun, runOf, WAGONS, CAPS, CAP_COST, MULT, HOT, TICKET, RAIL_PRIZES } from './rail.js';
+import { railNow, railHot } from './state.js';
+import { RAIL } from './layout.js';
 import { BIKE, BIKE_COLORS, CARTS } from './bike.js';
 import { bikeIcon } from './icons.js';
 import { FESTS, FINDS, FUNS, festAt, festNext } from './fest.js';
@@ -84,7 +87,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -117,7 +120,7 @@ export function init(api) {
   // план посёлка внизу слева: язычок прячет его за край экрана и достаёт обратно
   $('#mapt').onclick = () => { const c = $('#map').classList.toggle('mini'); localStorage.setItem('zadvorki-map', c ? '0' : '1'); };
   if (localStorage.getItem('zadvorki-map') === '0' || (localStorage.getItem('zadvorki-map') == null && innerWidth < 700)) $('#map').classList.add('mini');
-  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-fest]')) return A.focusFest(); if (e.target.closest('[data-ship]')) return A.shipGo(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const f = e.target.closest('[data-fun]'); if (f) return A.focusFun(f.dataset.fun); } if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
+  $('#mapb').addEventListener('click', e => { if (e.target.closest('[data-pit]')) return A.focusPit(); if (e.target.closest('[data-fest]')) return A.focusFest(); if (e.target.closest('[data-ship]')) return A.shipGo(); if (e.target.closest('[data-rail]')) return A.railGo(); if (e.target.closest('[data-market]')) return A.focusMarket(); if (e.target.closest('[data-fair]')) return A.focusFair(); { const f = e.target.closest('[data-fun]'); if (f) return A.focusFun(f.dataset.fun); } if (e.target.closest('[data-museum]')) return A.focusMuseum(); { const s = e.target.closest('[data-site]'); if (s) return A.focusSite(s.dataset.site); } const t = e.target.closest('[data-p]'); if (!t) return; const i = +t.dataset.p; A.focusPlot(i); open('plot', i); });
   $('#catalog').addEventListener('click', e => {
     const t = e.target.closest('[data-cat]'); if (t) { cat = lastCat[mode] = t.dataset.cat; renderCatalog(); return; }
     const c = e.target.closest('[data-buy]'); if (c && !c.classList.contains('lock')) A.startPlace(c.dataset.buy);
@@ -204,11 +207,11 @@ function renderCatalog() {
   }
   const L = level().lvl, picked = A.placing();
   setHTML($('#catalog .tabs'), CATS.filter(([k]) => MODE_CATS[mode].includes(k) && (k !== 'newyear' || holiday())).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
-  setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house' && (!d.pub || S.admin)).map(([k, d]) => {
-    const lock = L < d.lvl, poor = S.coins < d.price;
+  setHTML($('#catalog .cards'), Object.entries(ITEMS).filter(([k, d]) => d.cat === cat && k !== 'house' && (!d.pub || S.admin) && (!d.won || S.won?.[k])).map(([k, d]) => {
+    const lock = L < d.lvl, poor = d.won ? wonLeft(k) < 1 : S.coins < d.price;
     return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}" title="${t(d.desc)}">
       ${img(itemIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div>
-      <div class="cp">${lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div>
+      <div class="cp">${d.won ? '×' + wonLeft(k) : lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div>
       <div class="cs">${d.w}×${d.d}${d.uyut ? ` · ${t('уют')} +${d.uyut}` : d.prod ? ` · ${d.prod.icon} ${d.prod.coins}` : ''}</div></div>`;
   }).join(''));
 }
@@ -348,6 +351,40 @@ function shipPanel() {
   }
   return h + `<div class="wpr tr3">${SHIP_PRIZES.map(([q, kind, k]) => prize(q, kind, k, H?.n || 0, '📦')).join('')}</div>`;
 }
+// станция: билет в городок, свои вагоны, что сегодня в цене, подарки за рейсы
+let rsel = null; // вагон, для которого выбирают товар
+const railStock = () => { const M = new Map(); for (const a of [S.store, S.bag]) for (const x of a) if (x) { const q = M.get(x.k) || { k: x.k, n: 0, c: 0 }; q.n += x.n; q.c += x.c; M.set(x.k, q); } return [...M.values()]; };
+function railPanel() {
+  const n = now(), on = atStation(n), L = railNow(), hot = railHot(), T = s => fmt(Math.max(0, s) / 1000);
+  let h = `<h2>🚂 ${t('Железная дорога')}</h2><div class="wday"><span>${on ? '🚉' : '🛤️'} ${T(on ? trainLeft(n) : trainWait(n))}</span><span>📦 ${L.n}</span></div>
+    <button class="ok big" data-a="rltrip" ${on && S.coins >= TICKET ? '' : 'disabled'}>🎟️ ${t('В городок')} · ${coin(TICKET)}</button><div class="goods lots rlw">`;
+  for (let j = 0; j < WAGONS.length; j++) {
+    const lv = L.m[j], w = L.w[j], cap = CAPS[lv];
+    if (lv == null) { if (j === L.m.length) h += `<div class="good shc"><span class="gic">🚃</span><div class="lt"><b>${t('Вагон')} ${j + 1}</b><small>📦 ${CAPS[0]}</small></div><span class="gbt"><button class="ok" data-a="rlwag" data-v="${j}" ${S.coins < WAGONS[j] ? 'disabled' : ''}>${coin(WAGONS[j])}</button></span></div>`; continue; }
+    const up = CAPS[lv + 1], back = w && n >= backAt(w.r), g = w && goodsInfo(w.k), here = w && !back && nextRun(n) <= w.r;
+    h += `<div class="good shc ${back ? 'full' : ''} ${rsel === j && !w ? 'on' : ''}"><span class="gic">${w ? g.icon : '🚃'}</span><div class="lt"><b>${w ? `${t(g.name)} ×${w.n}` : `${t('Вагон')} ${j + 1}`}</b>${w ? `<small>${back ? '💰' : here ? '🚉' : '🚂'} ${back ? '' : T(backAt(w.r) - n)}</small>` : `<small>📦 ${cap}</small>`}</div>
+      <span class="gbt">${back ? `<button class="ok" data-a="rltake" data-v="${j}">+${coin(w.c)}</button>` : w ? `<span class="ab">${coin(w.c)}</span>` : `${up ? `<button data-a="rlwag" data-v="${j}" title="📦 ${cap} → ${up}" ${S.coins < CAP_COST[lv + 1] ? 'disabled' : ''}>⬆️ ${coin(CAP_COST[lv + 1])}</button>` : ''}<button class="ok" data-a="rlsel" data-v="${j}" title="${t('Погрузить')}">📦</button>`}</span></div>`;
+  }
+  h += '</div>'; if (rsel != null && (L.m[rsel] == null || L.w[rsel])) rsel = null;
+  if (rsel != null) {
+    const cap = CAPS[L.m[rsel]], G = railStock().sort((a, b) => hot.includes(b.k) - hot.includes(a.k) || b.c - a.c);
+    h += `<div class="goods lots rlg">${G.map(q => { const g = goodsInfo(q.k), m = Math.min(cap, q.n), H = hot.includes(q.k), c = k => coin(Math.max(1, Math.round(q.c / q.n * k * (H ? HOT : MULT)))); return `<div class="good ${H ? 'hot' : ''}"><span class="gic">${g.icon}<i>${q.n}</i></span><div class="lt"><b>${t(g.name)}</b>${H ? '<small>🔥</small>' : ''}</div><span class="gbt">${[...new Set([Math.ceil(m / 2), m])].map(k => `<button data-a="rlload" data-v="${q.k}" data-n="${k}">×${k}<br>${c(k)}</button>`).join('')}</span></div>`; }).join('') || `<div class="good"><b>${t('Пока не хватает товара')}</b></div>`}</div>`;
+  } else h += `<div class="wday rlh"><span>🔥 ${hot.map(k => { const g = goodsInfo(k); return `<span title="${t(g.name)}">${g.icon}</span>`; }).join(' ')} ×${HOT}</span></div>`;
+  return h + `<div class="wpr tr3">${RAIL_PRIZES.map(([q, kind, k]) => prize(q, kind, k, L.n, '📦')).join('')}</div>`;
+}
+function townPanel(s) {
+  const n = now(), L = railNow(), b = L.d === Math.floor(n / WDAY) ? L.b : {};
+  return `<h2>${SHOPS[s].icon} ${t(SHOPS[s].name)}</h2><div class="goods lots">${shopGoods(s, n).map(([kind, k, p, m]) => { const g = kind === 'res' ? goodsInfo(k) : FURN[k] || ITEMS[k], left = m - (b[k] || 0), I = kind === 'res' ? g.icon : img(FURN[k] ? furnIcon(k) : itemIcon(k), g.icon, 'fi');
+    return `<div class="good"><span class="gic">${I}${kind === 'res' ? `<i>${left}</i>` : ''}</span><div class="lt"><b>${t(g.name)}</b>${kind === 'res' ? '<small>❤️</small>' : ''}</div><em>${coin(p)}</em>${left > 0 ? `<span class="gbt">${[...new Set([1, left])].map(q => `<button data-a="twbuy" data-v="${k}" data-n="${q}" ${S.coins < p * q ? 'disabled' : ''}>×${q}</button>`).join('')}</span>` : '<span class="ab okk">✔</span>'}</div>`; }).join('')}</div>`;
+}
+// дорога за окном вагона: cb — когда экран закрыт; back — едем обратно
+export function ride(cb, back) {
+  if (document.getElementById('ride')) return; const d = document.createElement('div'); d.id = 'ride'; if (back) d.className = 'back';
+  const svg = (w, h, s) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">${s}</svg>`)}")`, tree = (x, y, s, c) => `<path d="M${x} ${y - 90 * s}l${26 * s} ${46 * s}h${-12 * s}l${18 * s} ${34 * s}h${-64 * s}l${18 * s} ${-34 * s}h${-12 * s}z" fill="${c}"/><path d="M${x - 5 * s} ${y - 10 * s}h${10 * s}v${14 * s}h${-10 * s}z" fill="#6b4a30"/>`;
+  const far = svg(900, 260, '<path d="M0 260V120Q120 30 260 110T520 90T760 120T900 120V260z" fill="#9fc6a6"/><path d="M0 260V170Q160 90 320 170T640 150T900 170V260z" fill="#84b46a"/><g fill="#fbf3e0"><path d="M330 178h34v-22h-34zM700 172h30v-20h-30z"/></g><g fill="#c0533f"><path d="M325 157l22-17 22 17zM695 153l20-15 20 15z"/></g>'), mid = svg(700, 240, `<path d="M0 240V200Q180 170 350 200T700 200V240z" fill="#6fa04a"/>${tree(90, 206, 1.2, '#3f7a44')}${tree(160, 204, .9, '#4c8a4e')}${tree(420, 206, 1.3, '#3a7040')}${tree(600, 206, 1, '#4c8a4e')}`), pole = svg(520, 420, '<path d="M250 0h12v420h-12z" fill="#7a5a3c"/><path d="M206 60h100v9H206z" fill="#7a5a3c"/><path d="M0 74Q130 110 256 66T520 74" fill="none" stroke="#3a3d40" stroke-width="2.500"/>');
+  d.innerHTML = `<div class="rwin"><i class="r1"></i><i class="r2"></i><i class="r3"></i><b></b></div>`; document.body.appendChild(d); [far, mid, pole].forEach((u, i) => { d.querySelector('.r' + (i + 1)).style.backgroundImage = u; });
+  requestAnimationFrame(() => d.classList.add('on')); setTimeout(() => cb(), 700); setTimeout(() => d.classList.remove('on'), 2900); setTimeout(() => d.remove(), 3400);
+}
 // карта сокровищ: старая бумага, посёлок чернилами, три креста
 const PAPER = (() => {
   const I = '#7a5230', q = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }; let h = '';
@@ -464,7 +501,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
@@ -473,17 +510,17 @@ export function open(kind, pi, id, ex) { btry = null; if (kind === 'museum' && e
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
 // кнопка «Выйти» поверх экрана, пока герой дома
-export function inside(on, floor) {
+export function inside(on, floor, text) {
   let b = $('#leave');
   if (!b) { b = document.createElement('button'); b.id = 'leave'; b.onclick = () => A.leave(); document.body.appendChild(b); }
-  b.textContent = '🚪 ' + t('Выйти'); b.classList.toggle('hide', !on);
+  b.textContent = text || '🚪 ' + t('Выйти'); b.classList.toggle('hide', !on);
   let f = $('#floor'); if (!f) { f = document.createElement('button'); f.id = 'floor'; f.onclick = () => A.goFloor(); document.body.appendChild(f); }
   f.textContent = floor || ''; f.classList.toggle('hide', !on || !floor);
 }
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship' || cur?.kind === 'rail') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -554,6 +591,7 @@ function render() {
   else if (kind === 'friend') h += friendPanel(ex);
   else if (kind === 'bike') h += `<h2>🚲 ${t('Велосипед')}</h2>${bikePanel()}`;
   else if (kind === 'fest') h += festPanel();
+  else if (kind === 'rail') h += railPanel(); else if (kind === 'town') h += townPanel(ex);
   else if (kind === 'ship') h += shipPanel();
   else if (kind === 'treasure') h += treasurePanel();
   else if (kind === 'bloom') h += bloomPanel(pi, it);
@@ -753,6 +791,12 @@ function onPanel(e) {
   if (a === 'friend') { frTip = false; return A.friendFind(v); }
   if (a === 'fsgo') return A.festGo(v);
   if (a === 'fslook') return A.festLook();
+  if (a === 'rltrip') return A.goTown();
+  if (a === 'rlsel') { rsel = rsel === +v ? null : +v; return render(); }
+  if (a === 'rlwag') { const r = act.railWagon(+v); if (r && r.cap) toast(`🚃 📦 ${r.cap}`); return err(r); }
+  if (a === 'rlload') { const r = act.railLoad(rsel, v, +b.dataset.n); if (r && r.n) { A.shipGot(`${goodsInfo(r.k).icon} ×${r.n} → 🚃`); rsel = null; } return err(r); }
+  if (a === 'rltake') { const r = act.railTake(+v); if (r && r.n) { A.shipGot(`+${coin(r.c)} <small>+${r.xp} ⭐</small>`, true); if (r.gift) { const G = WEAR[r.gift] || FURN[r.gift]; toast(`🎁 ${G.icon} ${t(G.name)}!`, 'big'); } } return err(r); }
+  if (a === 'twbuy') { const r = act.townBuy(cur.ex, v, +b.dataset.n); if (r && r.n) { const G = FURN[v] || ITEMS[v]; toast(RES[v] ? `${goodsInfo(v).icon} ×${r.n} → 🏠` : `🎁 ${G.icon} ${t(G.name)}`); } return err(r); }
   if (a === 'shload') { const r = act.shipLoad(+v); if (r && r.n) { A.shipGot(`${goodsInfo(r.k).icon} ×${r.n} +${coin(r.coins)} <small>+${r.xp} ⭐</small>`, r.full); if (r.all) toast(`⛴️ 📦📦📦 +${coin(r.all)}`, 'big'); if (r.gift) { const G = WEAR[r.gift] || FURN[r.gift] || PETS[r.gift]; toast(`🎁 ${G.icon} ${t(G.name)}!`, 'big'); } } return err(r); }
   if (a === 'shbuy') { const r = act.shipBuy(v, +b.dataset.n); if (r && r.n) { const G = WEAR[v] || FURN[v]; toast(G ? `🎁 ${G.icon} ${t(G.name)}` : `${goodsInfo(v).icon} ×${r.n} → 🏠`); } return err(r); }
   if (a === 'trgo') { close(); return A.treasureGo(+v); }
@@ -932,7 +976,7 @@ function figure() {
     ? part('M54 190h24v32q0 6-6 6H50q-6 0-5-6q1-6 9-8z', bt) + part('M82 190h24v24q8 2 9 8q1 6-5 6H88q-6 0-6-6z', bt)
     : part('M54 210h24v12q0 6-6 6H50q-7 0-6-6q1-8 10-12z', bt) + part('M82 210h24q9 4 10 12q1 6-6 6H88q-6 0-6-6z', bt);
   const torso = coat ? part('M56 102q24-8 48 0q10 4 10 16l8 70q-42 10-84 0l8-70q0-12 10-16z', sh) : dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
-  const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'stripes' ? '<path d="M50 112h60M50 122h60M50 132h60M50 142h60M50 152h60M50 162h60" stroke="#2f5f9c" stroke-width="4"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
+  const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'uniform' ? '<path d="M80 104v66" stroke="#0003" stroke-width="2"/><path d="M50 152h60v8H50z" fill="#1c1f28"/><g fill="#e8b83a">' + [112, 124, 136, 148].map(y => `<circle cx="73" cy="${y}" r="2.6"/><circle cx="87" cy="${y}" r="2.6"/>`).join('') + '<rect x="75" y="151" width="10" height="10" rx="2"/></g>' : L.shirtK === 'stripes' ? '<path d="M50 112h60M50 122h60M50 132h60M50 142h60M50 152h60M50 162h60" stroke="#2f5f9c" stroke-width="4"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
   const sleeve = dress ? sk : sh;
   return `<svg viewBox="0 0 160 240" aria-hidden="true">
     <defs><linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#3a2010" stop-opacity=".2"/></linearGradient>
@@ -993,13 +1037,14 @@ function renderMap() {
   const key = S.plots.map(p => (p.owner || '') + (p.off ? '-' : '') + (p.pub?.name || '')).join() + '|' + nextPlotPrice() + '|' + PLOTS.length;
   if (key === mapKey) return; mapKey = key;
   // границы: улицы и все участки, в том числе новые
-  let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = PITDOOR.z - 8, MZ1 = ROADS[ROADS.length - 1] + 4;
+  let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = RAIL.z - 5, MZ1 = ROADS[ROADS.length - 1] + 4;
   PLOTS.forEach(P => { if (P.off) return; MX0 = Math.min(MX0, P.x - PW / 2 - 2); MX1 = Math.max(MX1, P.x + PW / 2 + 2); MZ0 = Math.min(MZ0, P.z - PD / 2 - 2); MZ1 = Math.max(MZ1, P.z + PD / 2 + 2); });
   const W = MX1 - MX0, H = MZ1 - MZ0;
   let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   h += `<rect x="${MX0}" y="${MZ0}" width="${W}" height="${H}" fill="#cfe5a8"/>`;
   for (const z of ROADS) h += `<rect x="${MX0}" y="${z - 2.3}" width="${W}" height="4.6" fill="#e9e2d2"/><rect x="${MX0}" y="${z - 1.6}" width="${W}" height="3.2" fill="#8c8f94"/>`;
   for (const x of CROSSES) h += `<rect x="${x - 3.2}" y="${ROADS[0]}" width="6.4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#e9e2d2"/><rect x="${x - 2}" y="${ROADS[0]}" width="4" height="${ROADS[ROADS.length - 1] - ROADS[0]}" fill="#8c8f94"/>`;
+  h += `<path d="M${MX0} ${RAIL.z}H${MX1}" stroke="#6b5a48" stroke-width="3.4" stroke-dasharray="1.2 1.8"/><path d="M${MX0} ${RAIL.z - .9}H${MX1}M${MX0} ${RAIL.z + .9}H${MX1}" stroke="#7d848c" stroke-width=".6"/><rect x="${RAIL.x - 1.2}" y="${RAIL.z + 2}" width="2.4" height="${ROADS[0] - RAIL.z - 4}" fill="#e9e2d2"/>`;
   for (const f of ALL_PATHS) h += `<rect x="${f.x - 1.2}" y="${f.z0}" width="2.4" height="${f.z1 - f.z0}" fill="#e9e2d2"/>`;
   h += `<rect x="${MX0}" y="${RIVER.z0}" width="${W}" height="${RIVER.z1 - RIVER.z0}" fill="#7cc6de"/><rect x="${-QUAY_X}" y="${QUAY - 1}" width="${QUAY_X * 2}" height="2" fill="#e9e2d2"/>`;
   for (const bx of BRIDGES) h += `<rect x="${bx - 1.2}" y="${ROADS[ROADS.length - 1] + 2}" width="2.4" height="${QUAY - ROADS[ROADS.length - 1] - 2}" fill="#e9e2d2"/><rect x="${bx - 1.5}" y="${RIVER.z0 - .8}" width="3" height="${RIVER.z1 - RIVER.z0 + 1.6}" fill="#b8854a"/>`;
@@ -1017,6 +1062,7 @@ function renderMap() {
   h += `<g class="mp pit" data-museum="1"><title>${t('Музей')}</title><circle cx="${MUSEUM.x}" cy="${MUSEUM.z + 2}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${MUSEUM.x}" y="${MUSEUM.z + 5.2}" style="font-size:8.5px">🏛️</text></g>`;
   if (holiday()) for (const [k, s, i, n] of [['rink', RINK, '⛸️', 'Каток'], ['hill', HILL, '🛷', 'Горка']]) h += `<g class="mp pit" data-fun="${k}"><title>${t(n)}</title><circle cx="${s.x}" cy="${s.z + 2}" r="7" fill="#dff1fb" stroke="#4a3524" stroke-width=".8"/><text x="${s.x}" y="${s.z + 5.2}" style="font-size:8.5px">${i}</text></g>`;
   { const F = festAt(now()); if (F) h += `<g class="mp pit" data-fest="1"><title>${t(FESTS[F.k].name)}</title><circle cx="${RINK.x}" cy="${RINK.z + 2}" r="7" fill="#ffe9b0" stroke="#4a3524" stroke-width=".8"/><text x="${RINK.x}" y="${RINK.z + 5.2}" style="font-size:8.5px">${FESTS[F.k].icon}</text></g>`; }
+  h += `<g class="mp pit" data-rail="1"><title>${t('Железная дорога')}</title><circle cx="${RAIL.x}" cy="${RAIL.z + 5}" r="7" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${RAIL.x}" y="${RAIL.z + 8.2}" style="font-size:8.5px">🚂</text></g>`;
   h += `<g class="mp pit" data-ship="1"><title>${t('Причал')}</title><circle cx="${PIER.x}" cy="${PIER.z - 2}" r="7" fill="#dff1fb" stroke="#4a3524" stroke-width=".8"/><text x="${PIER.x}" y="${PIER.z + 1.2}" style="font-size:8.5px">⛴️</text></g>`;
   for (const m of MARKETS) h += `<g class="mp pit" data-market="1"><title>${t('Рынок')}</title><circle cx="${m.x}" cy="${m.z - 4}" r="4.6" fill="#f4e6c8" stroke="#4a3524" stroke-width=".8"/><text x="${m.x}" y="${m.z - 2}" style="font-size:5.5px">⚖️</text></g>`;
   h += `<circle id="mhero" r="2" fill="#e0703a" stroke="#fff" stroke-width=".8"/><rect id="mview" fill="none" stroke="#3a2a1e" stroke-width=".6" stroke-dasharray="2 1.4" rx="2"/></svg>`;

@@ -1,6 +1,7 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
 import { WILD, wildNow, wildKinds } from './wild.js';
 import { GUESTS, RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
+import { BUFFS } from './data.js';
 import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, PW, PD, canPlace, itemPos, waterAt, RIVER } from './layout.js';
@@ -11,6 +12,7 @@ import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, 
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
 import { BIKE, BIKE_COLORS, CARTS, cartAdd } from './bike.js';
 import { voyage, docked, shipGoods, cargoFor, cargoBonus, SHIP_PRIZES } from './ship.js';
+import { WAGONS, CAPS, CAP_COST, MULT, HOT, TICKET, RAIL_PRIZES, SHOPS, hotGoods, shopGoods, nextRun, backAt, atStation } from './rail.js';
 import { FESTS, FINDS, FUNS, ALL, TREAT, festAt, funPts } from './fest.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
@@ -135,7 +137,9 @@ export function plotBonus(i) {
 // инструменты героя: ступень 0…3, скорость работы, прибавка к добыче
 export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
 // сколько кубков и ярмарочных вещей ещё не расставлено в доме
-export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0);
+export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0) - (ITEMS[k]?.won ? S.plots.reduce((n, p) => n + (p?.owner === 'me' ? p.items.filter(o => o.type === k).length : 0), 0) : 0);
+export const railNow = () => S.rl || { n: 0, m: [0], w: [null], d: 0, b: {}, tr: 0 };
+export const railHot = () => hotGoods(uidN(), now(), orderPool());
 // общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
 export const built = k => !!S.town?.[k]?.done;
 export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) => a + Math.min(1, (S.town?.[k]?.have[g] || 0) / n), 0) / PROJECTS[k].need.length * .999;
@@ -316,6 +320,8 @@ export const GOALS = [
   { text: 'Погрузите товар на теплоход', done: () => (S.sh?.n || 0) >= 1, reward: 150 },
   { text: 'Отметьте праздник посёлка', done: () => (S.fe?.n || 0) >= 1, reward: 150 },
   { text: 'Купите велосипед в магазине', done: () => !!S.bk, reward: 150 },
+  { text: 'Отправьте вагон с товаром', done: () => (S.rl?.n || 0) >= 1, reward: 150 },
+  { text: 'Съездите на поезде в городок', done: () => (S.rl?.tr || 0) >= 1, reward: 100 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -712,6 +718,33 @@ export const act = {
     const e = festNow(), F = festAt(now()); if (!e) return 'Праздник закончился'; if (e.t) return 'На сегодня хватит — приходите завтра'; const d = FESTS[F.k].treat;
     if (!addTo(S.store, d, 2, 2 * RES[d].price)) return 'Склад дома полон — продайте что-нибудь'; S.fe = { ...e, t: 1 }; const gift = festAdd(TREAT); gain(0, 5); done(); return { k: TREAT, d, gift };
   },
+  // железная дорога: погрузить n штук в свой вагон, забрать выручку, купить или расширить вагон, билет, покупка в городке, монетка в фонтан
+  railLoad(j, k, n) {
+    const L = railNow(), cap = int(j) && CAPS[L.m[j]]; if (!cap || L.w[j] || !int(n) || n < 1 || n > cap) return 'Нельзя'; if (haveGoods(k) < n) return 'Пока не хватает товара';
+    const hot = railHot().includes(k), c = Math.max(1, Math.round(takeGoods(k, n) * (hot ? HOT : MULT))); L.w[j] = { k, n, c, r: nextRun(now()) }; S.rl = L; done(); return { k, n, c, hot };
+  },
+  railTake(j) {
+    const L = railNow(), w = int(j) && L.w[j]; if (!w) return 'Нельзя'; if (now() < backAt(w.r)) return 'Вагон ещё в пути';
+    L.w[j] = null; L.n++; S.rl = L; const xp = 6 + level().lvl; let gift = null; const P = RAIL_PRIZES.find(p => p[0] === L.n); if (P) { gift = P[2]; award(P[1], gift); }
+    gain(w.c, xp); done(); return { ...w, xp, gift };
+  },
+  railWagon(j) {
+    const L = railNow(); if (!int(j) || j < 0 || j > L.m.length || j >= WAGONS.length) return 'Нельзя'; const nw = j === L.m.length, lv = nw ? 0 : L.m[j] + 1; if (lv >= CAPS.length || L.w[j]) return 'Нельзя';
+    const p = nw ? WAGONS[j] : CAP_COST[lv]; if (S.coins < p) return 'Не хватает монет'; S.coins -= p; L.m[j] = lv; L.w[j] = null; S.rl = L; done(); return { j, cap: CAPS[lv] };
+  },
+  railTrip() {
+    if (!atStation(now())) return 'Поезд уже ушёл'; if (S.coins < TICKET) return 'Не хватает монет'; const L = railNow(); S.coins -= TICKET; L.tr++; S.rl = L; done(); return { ok: 1 };
+  },
+  townBuy(s, k, n) {
+    if (!own(SHOPS, s) || !int(n) || n < 1) return 'Нельзя'; const g = shopGoods(s, now()).find(q => q[1] === k); if (!g) return 'Нельзя';
+    const L = railNow(), d = Math.floor(now() / DAY); if (L.d !== d) { L.d = d; L.b = {}; } if ((L.b[k] || 0) + n > g[3]) return 'Нельзя'; const p = g[2] * n; if (S.coins < p) return 'Не хватает монет';
+    if (g[0] === 'res') { if (!addTo(S.store, k, n, n * RES[k].price)) return 'Склад дома полон — продайте что-нибудь'; } else award('won', k);
+    S.coins -= p; L.b[k] = (L.b[k] || 0) + n; S.rl = L; done(); return { k, n, p };
+  },
+  townWish() {
+    const L = railNow(); if (L.wd === today()) return 'На сегодня хватит — приходите завтра'; if (S.coins < 1) return 'Не хватает монет';
+    const k = Object.keys(BUFFS)[Math.floor(trRnd(uidN(), Math.floor(now() / 864e5), 51) * 4)]; S.coins -= 1; L.wd = today(); S.rl = L; cheer(k, 15); done(); return { k, min: 15 };
+  },
   // теплоход: список грузов рейса, погрузка (сколько есть), покупка
   shipCall() {
     const t = now(), v = voyage(t); if (!docked(t)) return 'Теплоход уже ушёл'; if (S.sh?.v === v) return null;
@@ -967,6 +1000,7 @@ export const act = {
     if (!editable(i)) return 'Это не ваш участок';
     if (d.cat === 'newyear' && !holiday(now())) return 'Нельзя';
     if (d.pub && !town) return 'Только для общественных участков';
+    if (d.won && !town && wonLeft(type) < 1) return 'Нельзя';
     if (!town && level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
     if (d.unique && p.items.some(it => it.type === type)) return t('{} на участке уже есть', t(d.name));
     if (S.coins < price) return 'Не хватает монет';

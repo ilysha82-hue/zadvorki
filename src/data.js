@@ -166,6 +166,9 @@ export const RES = { ...Object.fromEntries(FLOWERS.map(k => { const { s, C } = p
   // привезено теплоходом
   banana: { name: 'Бананы', icon: '🍌', price: 45 }, orange: { name: 'Апельсины', icon: '🍊', price: 38 }, coconut: { name: 'Кокос', icon: '🥥', price: 65 },
   chocolate: { name: 'Шоколад', icon: '🍫', price: 100 }, tea: { name: 'Чай', icon: '🍵', price: 80 }, shell: { name: 'Морская раковина', icon: '🐚', price: 125 },
+  // из лавок городка
+  pretzel: { name: 'Крендель', icon: '🥨', price: 35 }, lollipop: { name: 'Леденец', icon: '🍭', price: 28 }, toffee: { name: 'Конфеты', icon: '🍬', price: 60 },
+  perfume: { name: 'Духи', icon: '🧴', price: 120 }, book: { name: 'Книга', icon: '📕', price: 95 }, top: { name: 'Юла', icon: '🪀', price: 75 },
   // собрано в лесу
   chanterelle: { name: 'Лисички', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M2 9q6-5 14-4t14 4q-7 6-9 11-1 7-5 9-4-2-5-9Q9 15 2 9z" fill="#f2a21f"/><path d="M2 9q6-5 14-4t14 4q-13 5-28 0z" fill="#ffc95a"/></svg>', price: 14 },
   bolete: { name: 'Подберёзовики', icon: shroomIcon('#8a5a34', '#b98658', '#eee6d8'), price: 14 }, porcini: { name: 'Белый гриб', icon: shroomIcon('#6e3d1c', '#a5673a', '#f2dfb4'), price: 85 },
@@ -287,6 +290,9 @@ export const ITEMS = {
   sandbox:    { name: 'Песочница', cat: 'decor', price: 0, lvl: 1, w: 2, d: 2, icon: '🏖️', h: .8, pub: true, desc: '' },
   seesaw:     { name: 'Качалка', cat: 'decor', price: 0, lvl: 1, w: 3, d: 1, icon: '⚖️', h: .9, pub: true, desc: '' },
   carousel:   { name: 'Карусель', cat: 'decor', price: 0, lvl: 1, w: 2, d: 2, icon: '🎡', h: 1.3, pub: true, desc: '' },
+  semaphore:  { name: 'Семафор', cat: 'decor', price: 0, lvl: 1, w: 1, d: 1, icon: '🚦', uyut: 6, h: 2.5, won: true, desc: 'Уют +6.' },
+  railclock:  { name: 'Станционные часы', cat: 'decor', price: 0, lvl: 1, w: 1, d: 1, icon: '🕰️', uyut: 9, h: 2.5, won: true, desc: 'Уют +9.' },
+  toytrain:   { name: 'Игрушечная железная дорога', cat: 'decor', price: 0, lvl: 1, w: 3, d: 3, icon: '🚂', uyut: 20, h: .9, won: true, desc: 'Уют +20.' },
   fountain:   { name: 'Фонтан', cat: 'decor', price: 1100, lvl: 7, w: 2, d: 2, icon: '⛲', uyut: 22, desc: 'Уют +22.' },
 
   path_stone: { name: 'Плитка', cat: 'paths', price: 6, lvl: 1, w: 1, d: 1, icon: '⬜', path: true, repeat: true, desc: 'По дорожкам ходят быстрее.' },
@@ -442,6 +448,8 @@ Object.assign(WEAR, { // только из подарков под ёлкой
   partyhat:    { slot: 'head', name: 'Праздничный колпак', icon: '🥳', c: '#3f7fb5', kind: 'party', gift: true, fair: true },
   witch:       { slot: 'head', name: 'Шляпа ведьмы', icon: '🧙', c: '#3a2f52', kind: 'witch', gift: true, fair: true },
   captain:     { slot: 'head', name: 'Капитанская фуражка', icon: '⚓', c: '#fbf7ee', kind: 'captain', gift: true, fair: true },
+  railcap:     { slot: 'head', name: 'Фуражка железнодорожника', icon: '🚂', c: '#c0392b', kind: 'captain', gift: true, fair: true },
+  railcoat:    { slot: 'body', name: 'Железнодорожный китель', icon: '🧥', c: '#24466f', kind: 'uniform', gift: true, fair: true },
   telnyashka:  { slot: 'body', name: 'Тельняшка', icon: '👕', c: '#fbf7ee', kind: 'stripes', gift: true, fair: true },
   pompom:      { slot: 'head', name: 'Шапка с помпоном', icon: '🧶', c: '#3d7ac4', kind: 'pompom', gift: true, fair: true },
   deersweater: { slot: 'body', name: 'Свитер с оленем', icon: '🦌', c: '#b8322e', kind: 'deer', gift: true, fair: true },
@@ -516,7 +524,7 @@ export const FURN = {
 // с ярмарки: кубки и вещи из лавки. Ставятся бесплатно, но не больше, чем получено (S.won)
 Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠'],
   // подарки музея за собранный зал
-  ['blinset', 'Самовар с блинами', '🫖'], ['sunwheel', 'Солнце Масленицы', '🌞'], ['eggbasket', 'Корзина с крашенками', '🧺'], ['bigegg', 'Расписное яйцо', '🥚'], ['cakestand', 'Торт на подставке', '🎂'], ['sparkler', 'Фонтан искр', '🎇'], ['jack', 'Тыква-фонарь', '🎃'], ['shipmodel', 'Модель теплохода', '🚢'], ['helm', 'Штурвал', '☸️'], ['anchor', 'Якорь', '⚓'], ['lighthouse', 'Маяк', '🗼'], ['seachest', 'Сундук с сокровищами', '💰'], ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
+  ['blinset', 'Самовар с блинами', '🫖'], ['sunwheel', 'Солнце Масленицы', '🌞'], ['eggbasket', 'Корзина с крашенками', '🧺'], ['bigegg', 'Расписное яйцо', '🥚'], ['cakestand', 'Торт на подставке', '🎂'], ['sparkler', 'Фонтан искр', '🎇'], ['jack', 'Тыква-фонарь', '🎃'], ['shipmodel', 'Модель теплохода', '🚢'], ['suitcase', 'Дорожный чемодан', '🧳'], ['typewriter', 'Пишущая машинка', '⌨️'], ['gramophone', 'Граммофон', '📯'], ['dollhouse', 'Кукольный домик', '🏠'], ['trainmodel', 'Модель паровоза', '🚂'], ['helm', 'Штурвал', '☸️'], ['anchor', 'Якорь', '⚓'], ['lighthouse', 'Маяк', '🗼'], ['seachest', 'Сундук с сокровищами', '💰'], ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
   .map(([k, name, icon]) => [k, { name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon, won: true }])));
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {

@@ -6,8 +6,9 @@ import { snowman } from './snowfun.js';
 import { holiday } from './data.js';
 import { ghost } from './fest3d.js';
 import { highModel } from './models-high.js';
+import { semaphore, railclock, toytrain } from './rail-items.js';
 import { COLORS } from './flowers.js';
-import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
+import { uTime, Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
 
@@ -960,6 +961,9 @@ export function itemModel(it, hs, stage) {
     case 'bush': return bush();
     case 'bench': return bench();
     case 'lantern': return lantern();
+    case 'semaphore': return semaphore();
+    case 'railclock': return railclock();
+    case 'toytrain': return toytrain(uTime);
     case 'gnome': return gnome();
     case 'swing': { const g = swing(), s = swingSeat(); s.position.y = 1.82; g.add(s); g.userData.swingSeat = s; return g; }
     case 'pond': return pond();
@@ -1191,6 +1195,7 @@ export function person(c) {
     if (c.shirtK === 'check') for (let i = 0; i < 4; i++) { k.box(.43, .035, .27, sh(SH, .7), 0, .76 + i * .11, 0); k.box(.035, .49, .27, sh(SH, .7), -.15 + i * .1, .92, 0); }
     if (c.shirtK === 'knit') { k.box(.44, .07, .28, sh(SH, .8), 0, .7, 0, 0, 0, 0, .03); k.box(.2, .07, .28, sh(SH, .8), 0, 1.15, 0, 0, 0, 0, .03); for (let i = 0; i < 3; i++) k.box(.44, .02, .27, '#f4efe2', 0, .86 + i * .07, 0); }
     if (c.shirtK === 'stripes') { for (let i = 0; i < 6; i++) k.box(.43, .032, .27, '#2f5f9c', 0, .735 + i * .072, 0, 0, 0, 0, .012); k.box(.2, .06, .28, '#2f5f9c', 0, 1.15, 0, 0, 0, 0, .03); }
+    if (c.shirtK === 'uniform') { for (let i = 0; i < 4; i++) for (const s of [-1, 1]) k.ball(.02, '#e8b83a', s * .06, .8 + i * .09, .135, 1, 1, .6, 6); k.box(.22, .07, .28, sh(SH, .7), 0, 1.14, 0, 0, 0, 0, .03); for (const s of [-1, 1]) k.box(.1, .03, .2, '#e8b83a', s * .17, 1.165, 0, 0, 0, 0, .01); k.box(.44, .05, .28, '#1c1f28', 0, .72, 0, 0, 0, 0, .02); }
     if (c.shirtK === 'deer') { // олень на груди и снежинки по поясу
       const F = '#fbf6ea', px = (x, y) => k.box(.034, .034, .012, F, x * .034, .93 + y * .034, .134, 0, 0, 0, 0); k.box(.44, .06, .28, sh(SH, .8), 0, .7, 0, 0, 0, 0, .03); k.box(.2, .07, .28, sh(SH, .8), 0, 1.15, 0, 0, 0, 0, .03);
       for (const [x, y] of [[-3, 0], [-2, 0], [-1, 0], [0, 0], [1, 0], [-3, -1], [1, -1], [-3, -2], [1, -2], [-2, 1], [-1, 1], [0, 1], [1, 1], [2, 1], [2, 2], [3, 2], [2, 3], [1, 4], [3, 4], [-4, 1]]) px(x, y); for (let i = 0; i < 6; i++) k.box(.03, .03, .275, F, -.17 + i * .068, 1.09 - (i % 2) * .025, 0, 0, 0, .78, 0);
