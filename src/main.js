@@ -14,7 +14,7 @@ import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
 import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, fed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
 import { GUESTS, BUFFS, CONSTS, SPY, CRAFT, RES } from './data.js';
-import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, SITES, waterAt, RIVER } from './layout.js';
+import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, SITES, waterAt, RIVER, BRIDGES, SIDE } from './layout.js';
 import { wonLeft, visitors, S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
@@ -25,6 +25,7 @@ import { siteFrac, isPlayer, waterable, watersLeft } from './state.js';
 import { EMOTES } from './data.js';
 import { WILD, wildKinds, wildNow } from './wild.js';
 import { isNight } from './weather.js';
+import { LIFE, planAt, darkAt } from './village.js';
 import * as CHAT from './chat.js';
 import { cow } from './models-high.js';
 import * as AL from './alive.js';
@@ -115,7 +116,7 @@ initWinter({ scene, sun, hemi }); initSky({ scene, overlay, sun, hemi });
 function poolsSync() {
   if (IN || MN || SKY.night < .01) return;
   const L = [...world.lamps];
-  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' || it.type === 'store' ? 8 : ['bathhouse', 'treehouse', 'observatory', 'cheesery'].includes(it.type) ? 6 : it.type === 'japan' || it.type === 'barbecue' ? 3.5 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
+  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' && !v.dark || it.type === 'store' ? 8 : ['bathhouse', 'treehouse', 'observatory', 'cheesery'].includes(it.type) ? 6 : it.type === 'japan' || it.type === 'barbecue' ? 3.5 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
   for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
@@ -585,8 +586,8 @@ function emoPose(w, still) {
 function heroEmote(k) {
   H.emo = { k, t: T }; bubble('me', EMOTES[k][0], EMOTES[k][1], true);
   if (k === 'wave' && !IN && !MN) for (const n of npcs) { // соседи машут в ответ
-    const P = hero.root.position, N = n.p.root.position; if (n.seat || Math.hypot(P.x - N.x, P.z - N.z) > 8) continue;
-    n.path = []; n.go = null; n.wait = 4; n.look = 3.5; n.emo = { k, t: T + .7 + Math.random() * .5 }; setTimeout(() => bubble(n, '👋', 2.5, true), 700);
+    const P = hero.root.position, N = n.p.root.position; if (n.seat || n.hid || Math.hypot(P.x - N.x, P.z - N.z) > 8) continue;
+    if (!n.on) { n.path = []; n.go = n.dest = null; } n.wait = 4; n.look = 3.5; n.emo = { k, t: T + .7 + Math.random() * .5 }; setTimeout(() => bubble(n, '👋', 2.5, true), 700);
   }
 }
 // облачка над головой: ключ — 'me', номер игрока или сосед-житель
@@ -1141,9 +1142,10 @@ const blockedFor = (from, pi, who = 'me') => {
 function onGateClosed(i) {
   const gi = gateIn(i), owner = S.plots[i].owner;
   for (const n of npcs) {
-    if (n.n.id === owner) continue;
+    if (n.n.id === owner || n.hid) continue;
     if (n.seat && n.seat.pi === i) standUp(n);
     if (n.go && n.go.pi === i) n.go = null;
+    if (n.plan?.k === 'shop' || n.plan?.k === 'bench') { n.dest = null; n.done = true; }
     const P = n.p.root.position;
     if (plotAt(P.x, P.z) === i) { n.path = route(P, n.n.plot, atCell({ x: GATE.x, z: GATE.z - 2 })); n.wait = 2; continue; } // гостю пора домой
     const k = n.path.findIndex(q => Math.abs(q.x - gi.x) < .01 && Math.abs(q.z - gi.z) < .01);
@@ -1151,23 +1153,137 @@ function onGateClosed(i) {
   }
 }
 bus.addEventListener('gate', e => { if (S.plots[e.detail].closed) onGateClosed(e.detail); });
+// ---------- жизнь посёлка: распорядок жителей (правила — village.js) ----------
+const SHOVEL = { site2: 'hammer', site3: 'hammer', site4: 'hammer', pit: 'pick', sweep: 'broom', fish: 'rod' };
+const doorOf = i => { // клетка перед дверью дома
+  const h = S.plots[i].items.find(o => o.type === 'house'), [x, z, r] = h ? [h.x, h.z, h.r || 0] : (NEIGHBORS.find(n => n.plot === i)?.items.find(o => o[0] === 'house') || [0, 3, 1]).slice(1).concat(0), [w, d] = fp('house', r);
+  return clampC({ x: x + Math.floor(w / 2), z: z + d });
+};
+const townPlots = () => PLOTS.map((_, i) => i).filter(i => !PLOTS[i].off && S.plots[i]?.owner === 'town' && views[i]);
+const shopAt = () => { for (const i of townPlots()) { const it = S.plots[i].items.find(o => o.type === 'store'); if (it) return { i, it }; } return null; };
+function jobSpot(k) { // место работы: [x, z, куда смотрит]
+  if (k === 'pit') return [PITFRONT.x + 2.6, PITFRONT.z + .3, 2.6];
+  if (k.startsWith('site')) { const s = SITES[+k[4]]; return [s.x + 2.9, s.z + 4.7, Math.PI]; }
+  if (k.startsWith('stall')) { const m = MARKETS[+k[5]]; return [m.x + 1.7, m.z + 1, .25]; }
+  if (k === 'fish') return [BRIDGES[1] + .75, (RIVER.z0 + RIVER.z1) / 2, Math.PI / 2];
+  return [MUSEUM.x - 8, ROADS[0] - SIDE, .5];
+}
+function npcTool(n, k) {
+  if (n.toolK === k) return; if (n.tool) n.tool.removeFromParent(); n.tool = null; n.toolK = k; if (!k) return;
+  n.tool = M.npcTool(k); n.p.arms[1].add(n.tool);
+}
+// отправить жителя: hide — где скроется за дверью (на sec секунд), face — куда повернётся
+const npcGo = (n, path, dest = {}) => { n.path = path; n.dest = dest; n.on = null; };
+function npcShow(n) { if (!n.hid) return; n.hid = null; n.p.root.visible = true; }
+function npcPlan(n) {
+  const pl = planAt(n.n.id, nowMs(), !!fairG?.on); if (n.plan?.key === pl.key) return;
+  const inside = pl.k === 'sleep' || pl.k === 'home'; n.plan = pl; n.done = false;
+  if (inside && n.hid === 'home') return;
+  if (n.seat) standUp(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
+}
+function npcDecide(n) { // чем заняться прямо сейчас
+  const P = n.p.root.position, mine = n.n.plot, k = n.done ? 'yard' : n.plan.k, D = n.dog, onRoad = (x, z) => route(P, -1, null, null, { x, z });
+  if (D?.leash && k !== 'dog') { if (plotAt(P.x, P.z) === mine) D.leash = false; else return npcGo(n, route(P, mine, atCell({ x: GATE.x, z: GATE.z - 3 }))); } // сначала отвести собаку домой
+  if (k === 'sleep' || k === 'home') return npcGo(n, route(P, mine, atCell(doorOf(mine))), { hide: 'home' });
+  if (k === 'museum' || k === 'job' && LIFE[n.n.id].job === 'museum') return npcGo(n, onRoad(MUSEUM.x, MUSEUM.z + 4.5), { hide: 'museum', sec: k === 'job' ? 1e9 : 45 + Math.random() * 40 });
+  if (k === 'shop' || k === 'job' && LIFE[n.n.id].job === 'shop') { const s = shopAt(); if (s && !blockedFor(P, s.i, n.n.id)) return npcGo(n, route(P, s.i, nearItem(s.it), s.it.id), { hide: 'shop', sec: k === 'job' ? 1e9 : 25 + Math.random() * 30 }); }
+  if (k === 'job' && LIFE[n.n.id].job !== 'shop') { const j = LIFE[n.n.id].job, [x, z, face] = jobSpot(j); return npcGo(n, onRoad(x, z), { face, work: j }); }
+  if (k === 'market') { const m = MARKETS[npcs.indexOf(n) % 2]; return npcGo(n, onRoad(m.x - 1.6 + (npcs.indexOf(n) >> 1) * .68, m.z + 1.6), { face: Math.PI }); }
+  if (k === 'fair') return npcGo(n, onRoad(FAIR.x - 4 + npcs.indexOf(n) * .9, FAIR.z + 6.3 + Math.random()), { face: Math.PI });
+  if (k === 'bench') { // свободная скамейка в парке или сквере
+    const L = townPlots().filter(i => !blockedFor(P, i, n.n.id)).flatMap(i => S.plots[i].items.filter(it => it.type === 'bench' && (seatInfo(i, it.id)?.used || 0) < 2).map(it => [i, it]));
+    if (L.length) { const [i, it] = L[Math.floor(Math.random() * L.length)]; npcGo(n, route(P, i, nearItem(it), it.id), null); n.go = { pi: i, id: it.id, pose: 'sit' }; return; }
+  }
+  if (k === 'dog' && D) {
+    if (!D.leash) { if (plotAt(P.x, P.z) === mine) { D.leash = true; n.wait = 1.5; return; } return npcGo(n, route(P, mine, atCell(doorOf(mine)))); }
+    const g = Math.floor(Math.random() * PLOTS.length), to = PLOTS[g].off || Math.hypot(PLOTS[g].x - P.x, PLOTS[g].z - P.z) > 45 ? { x: P.x + (Math.random() - .5) * 30, z: P.z } : gateOut(g); // прогулка недалеко
+    return npcGo(n, route(P, -1, null, null, near1(to)));
+  }
+  npcStroll(n, k === 'visit' ? .75 : .1);
+}
+const near1 = p => ({ x: Math.max(-92, Math.min(92, p.x)), z: ROADS.flatMap(z => [z - SIDE, z + SIDE]).reduce((a, z) => Math.abs(z - p.z) < Math.abs(a - p.z) ? z : a) }); // ближайший тротуар
 function npcTickWalk(n, dt) {
-  if (n.seat) { seatPose(n, T); if ((n.wait -= dt) > 0) return; standUp(n); n.wait = 1 + Math.random() * 2; return; }
+  if ((n.pt = (n.pt || 0) - dt) <= 0) { n.pt = .5 + Math.random() * .3; npcPlan(n); }
+  if (!n.ready) { // при входе в игру все уже на своих местах
+    n.ready = true; npcDecide(n); const e = n.path.at(-1); if (e) { n.p.root.position.set(e.x, groundY(e.x, e.z), e.z); n.path = []; }
+  }
+  if (n.hid) { if ((n.hidT -= dt) > 0) return; npcShow(n); n.done = true; n.wait = .5; }
+  if (n.seat) { seatPose(n, T); if ((n.wait -= dt) > 0) return; if (n.plan.k === 'bench' && !n.done) { n.wait = 5; return; } standUp(n); n.wait = 1 + Math.random() * 2; return; }
+  if (n.pause > 0) { n.pause -= dt; const N = n.p.root.position, Q = n.mate.p.root.position; turn(n.p.root, Math.atan2(Q.x - N.x, Q.z - N.z), dt); idle(n, dt); return; }
   if (n.look > 0) { n.look -= dt; const P = hero.root.position, N = n.p.root.position; turn(n.p.root, Math.atan2(P.x - N.x, P.z - N.z), dt); }
   if (stepWalker(n, dt, 1.9)) return;
   if (n.go) { const g = n.go; n.go = null; if (!blockedFor(n.p.root.position, g.pi, n.n.id) && sitDown(n, g.pi, g.id, g.pose)) { n.wait = 10 + Math.random() * 14; return; } }
+  if (n.dest) {
+    const d = n.dest; n.dest = null;
+    if (d.hide) { n.hid = d.hide; n.hidT = d.sec || 1e9; n.p.root.visible = false; n.emo = null; return; }
+    if (d.face != null) { n.on = d; if (d.work) npcTool(n, SHOVEL[d.work] || null); }
+  }
   idle(n, dt);
+  if (n.on && !n.done && ['job', 'market', 'fair'].includes(n.plan.k)) { if (!(n.look > 0)) turn(n.p.root, n.on.face, dt); npcWork(n, dt); return; }
   if ((n.wait -= dt) > 0) return;
-  n.wait = 3 + Math.random() * 7;
+  n.wait = n.plan.k === 'dog' ? 1 + Math.random() * 3 : 3 + Math.random() * 7;
+  npcDecide(n);
+}
+function npcWork(n, dt) {
+  const [L, R] = n.p.arms, w = n.on.work, t = T + npcs.indexOf(n) * 1.7;
+  if (w === 'fish') { R.rotation.x = -1.15 + Math.sin(t * .8) * .05; L.rotation.x = -.9; return; }
+  if (w === 'sweep') { // метёт тротуар, понемногу переходя
+    R.rotation.x = -.75 + Math.sin(t * 4) * .3; L.rotation.x = -.6 + Math.sin(t * 4) * .3;
+    if ((n.sw = (n.sw ?? 5) - dt) < 0) { n.sw = 4 + Math.random() * 4; const d = n.on; npcGo(n, [{ x: MUSEUM.x - 8 + Math.random() * 16, z: ROADS[0] - SIDE }], d); } return;
+  }
+  if (w && SHOVEL[w]) { if (t % 9 < 6.5) { const a = t * (w === 'pit' ? 4 : 6); R.rotation.x = -1.35 - Math.sin(a) * .75; if (w === 'pit') L.rotation.x = R.rotation.x; } return; }
+  if (!n.emo && (n.sw = (n.sw ?? 6) - dt) < 0) { n.sw = 9 + Math.random() * 14; n.emo = { k: w ? 'wave' : Math.random() < .6 ? 'clap' : 'laugh', t: T }; } // торговец зазывает, гость радуется
+}
+// встретились на улице — остановились и помахали друг другу
+function npcMeet() {
+  for (let i = 0; i < npcs.length; i++) for (let j = i + 1; j < npcs.length; j++) {
+    const a = npcs[i], b = npcs[j]; if (a.hid || b.hid || a.seat || b.seat || !a.path.length || a.pause > 0 || b.pause > 0 || T < (a.met || 0) || T < (b.met || 0)) continue;
+    const A = a.p.root.position, B = b.p.root.position; if (Math.hypot(A.x - B.x, A.z - B.z) > 2) continue;
+    for (const [n, m, d] of [[a, b, .2], [b, a, .7]]) { n.met = T + 50; if (n.on?.work) { n.emo = { k: 'wave', t: T + d }; continue; } n.pause = 3.4; n.mate = m; n.emo = { k: 'wave', t: T + d }; }
+  }
+}
+// собаки жителей: днём бродят по двору, вечером гуляют на поводке
+for (const n of npcs) {
+  const c = LIFE[n.n.id]?.dog; if (c == null) continue;
+  const o = M.pet('dog'), tint = ['#ffffff', '#8c7a72', '#ffd8a0', '#b9c2d6'][c]; o.traverse(m => { if (m.isMesh) { m.material = m.material.clone(); m.material.color.set(tint); } }); o.scale.multiplyScalar([1, 1.15, .9, .8][c]);
+  const p = gateIn(n.n.plot); o.position.set(p.x + .8, 0, p.z); scene.add(o);
+  const rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(21), 3)), new THREE.LineBasicMaterial({ color: '#7a2f2a' })); rope.frustumCulled = false; rope.visible = false; scene.add(rope);
+  n.dog = { o, rope, walk: 0, run: false, path: [], wait: 2, leash: false };
+}
+function dogsTick(dt, t) {
+  for (const n of npcs) {
+    const D = n.dog; if (!D) continue; const Q = D.o.position, P = n.p.root.position;
+    D.o.visible = !(n.hid === 'home' && n.plan?.k === 'sleep'); D.rope.visible = D.leash && !n.hid; if (!D.o.visible) continue;
+    if (D.leash) {
+      follow(D, P, n.p.root.rotation.y, dt); D.path = [];
+      const a = D.rope.geometry.attributes.position, h = n.p.root.rotation.y, hx = P.x - Math.cos(h) * .3, hz = P.z + Math.sin(h) * .3, r = D.o.rotation.y, s = D.o.scale.x, nx = Q.x + Math.sin(r) * .19 * s, nz = Q.z + Math.cos(r) * .19 * s;
+      for (let i = 0; i < 7; i++) { const u = i / 6; a.setXYZ(i, hx + (nx - hx) * u, P.y + .62 + (Q.y + .42 * s - P.y - .62) * u - Math.sin(u * Math.PI) * .16, hz + (nz - hz) * u); } a.needsUpdate = true;
+    } else {
+      const q = D.path[0]; D.run = !!q;
+      if (q) { const dx = q.x - Q.x, dz = q.z - Q.z, d = Math.hypot(dx, dz), sp = dt * 1.5; if (d < sp) { Q.x = q.x; Q.z = q.z; D.path.shift(); } else { Q.x += dx / d * sp; Q.z += dz / d * sp; turn(D.o, Math.atan2(dx, dz), dt); } D.walk += dt * 9; }
+      else if ((D.wait -= dt) < 0) { D.wait = 4 + Math.random() * 9; if (Math.hypot(Q.x - cur.tx, Q.z - cur.tz) < 45) D.path = route(Q, n.n.plot, atCell({ x: Math.floor(Math.random() * COLS), z: 5 + Math.floor(Math.random() * 9) })); }
+    }
+    petLegs(D, dt, t); Q.y = groundY(Q.x, Q.z) + (D.run ? Math.abs(Math.sin(D.walk)) * .04 : 0);
+  }
+}
+// вечером хозяева ложатся спать — окна гаснут; свой дом светится всегда
+function windowsTick() {
+  const ms = nowMs();
+  views.forEach((v, i) => {
+    const o = S.plots[i]?.owner, dark = !!o && o !== 'me' && o !== 'town' && darkAt(o, ms); v.dark = dark;
+    for (const it of S.plots[i]?.items || []) if (it.type === 'house') v.objs.get(it.id)?.o.traverse(m => { if (m.isMesh && (m.material === M.matWin || m.material === M.matWinOff)) m.material = dark ? M.matWinOff : M.matWin; });
+  });
+}
+function npcStroll(n, far) { // по двору, в гости или до чужой калитки
   const from = n.p.root.position, mine = n.n.plot;
-  const r = Math.random(), c = { x: Math.floor(Math.random() * COLS), z: Math.floor(Math.random() * ROWS) };
-  const guest = Math.floor(Math.random() * PLOTS.length), gOff = PLOTS[guest].off;
-  const here = plotAt(from.x, from.z), seatHere = here >= 0 && S.plots[here].items.filter(it => def(it).seat && (seatInfo(here, it.id)?.used || 0) < SEATS[it.type].slots.length);
+  const r = Math.random() < far ? .6 + Math.random() * .4 : 0, c = { x: Math.floor(Math.random() * COLS), z: Math.floor(Math.random() * ROWS) };
+  let guest = 0; for (let q = 0; q < 8; q++) { guest = Math.floor(Math.random() * PLOTS.length); if (Math.hypot(PLOTS[guest].x - from.x, PLOTS[guest].z - from.z) < 45) break; } // недалеко
+  const gOff = PLOTS[guest].off, here = plotAt(from.x, from.z), seatHere = here >= 0 && views[here] && S.plots[here].items.filter(it => def(it).seat && (seatInfo(here, it.id)?.used || 0) < SEATS[it.type].slots.length);
   if (seatHere && seatHere.length && Math.random() < .4) { // присесть или искупаться
     const it = seatHere[Math.floor(Math.random() * seatHere.length)];
     n.path = route(from, here, nearItem(it), it.id); n.go = { pi: here, id: it.id, pose: Math.random() < .3 ? 'lie' : 'bathe' }; return;
   }
-  if (r < .6 || here >= 0 && here !== mine) { // по своему двору (из гостей — домой)
+  if (r < .6 || here >= 0 && here !== mine) { // по своему двору (с улицы и из гостей — домой)
     n.path = blockedFor(from, mine, n.n.id) ? [] : route(from, mine, atCell(c));
   } else if (r < .8 && guest !== mine && !gOff && !blockedFor(from, guest, n.n.id)) { // в гости через открытую калитку
     n.path = route(from, guest, atCell(c));
@@ -1208,6 +1324,18 @@ function syncChickens() {
 }
 // питомцы: свой и других игроков; бегут за хозяином, стоят рядом и виляют хвостом
 const pets = new Map(); let petBub = null, petHop = 0;
+function follow(p, P, ry, dt) { // бежать за хозяином
+  const Q = p.o.position, dx = P.x - Q.x, dz = P.z - Q.z, d = Math.hypot(dx, dz);
+  if (d > 14) { Q.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); return false; }
+  p.run = d > (p.run ? 1 : 1.7);
+  if (p.run) { const sp = Math.min(d - .9, dt * Math.min(5.5, 1.2 + d * 1.3)); Q.x += dx / d * Math.max(0, sp); Q.z += dz / d * Math.max(0, sp); p.walk += dt * 13; }
+  if (d > .2) turn(p.o, Math.atan2(dx, dz), dt * (p.run ? 1 : .3));
+  return true;
+}
+function petLegs(p, dt, t) {
+  const u = p.o.userData; u.legs.forEach((l, j) => { l.rotation.x = p.run ? Math.sin(p.walk + (j % 3 ? Math.PI : 0)) * .7 : l.rotation.x * Math.max(0, 1 - dt * 10); });
+  u.tail.rotation.y = Math.sin(t * (p.run ? 12 : 6)) * .45;
+}
 function petsTick(dt, t) {
   const want = [['me', S.pet?.k, hero.root.position, hero.root.rotation.y]]; others.forEach((o, id) => want.push([id, o.petK, o.p.root.position, o.p.root.rotation.y]));
   const seen = new Set();
@@ -1215,13 +1343,8 @@ function petsTick(dt, t) {
     if (!k) continue; seen.add(id);
     let p = pets.get(id); if (p && p.k !== k) { scene.remove(p.o); p = null; }
     if (!p) { p = { o: M.pet(k), k, walk: 0, run: false }; p.o.position.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); if (id === 'me') tag(p.o, { pet: 1 }); scene.add(p.o); pets.set(id, p); }
-    const Q = p.o.position, dx = P.x - Q.x, dz = P.z - Q.z, d = Math.hypot(dx, dz), u = p.o.userData;
-    if (d > 14) { Q.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); continue; }
-    p.run = d > (p.run ? 1 : 1.7);
-    if (p.run) { const sp = Math.min(d - .9, dt * Math.min(5.5, 1.2 + d * 1.3)); Q.x += dx / d * Math.max(0, sp); Q.z += dz / d * Math.max(0, sp); p.walk += dt * 13; }
-    if (d > .2) turn(p.o, Math.atan2(dx, dz), dt * (p.run ? 1 : .3));
-    u.legs.forEach((l, j) => { l.rotation.x = p.run ? Math.sin(p.walk + (j % 3 ? Math.PI : 0)) * .7 : l.rotation.x * Math.max(0, 1 - dt * 10); });
-    u.tail.rotation.y = Math.sin(t * (p.run ? 12 : 6)) * .45;
+    const Q = p.o.position; if (!follow(p, P, ry, dt)) continue;
+    petLegs(p, dt, t);
     if (id === 'me' && petHop > 0) petHop -= dt;
     Q.y = (IN || MN ? P.y : groundY(Q.x, Q.z)) + (p.run ? Math.abs(Math.sin(p.walk)) * .05 : id === 'me' && petHop > 0 ? Math.abs(Math.sin(petHop * 9)) * .25 : 0);
   }
@@ -1827,13 +1950,13 @@ function frame() {
   npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (!IN && !MN && fairG) { fairG.g.userData.tick?.(t); if (fairG.on) fairG.g.userData.roof.visible = H.seat?.pose !== 'ride'; } // катаемся — крыша не заслоняет
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
-  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); homeTick(); }
+  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); homeTick(); npcMeet(); windowsTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); emoPose(o, !o.path.length); });

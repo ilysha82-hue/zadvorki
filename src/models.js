@@ -8,6 +8,7 @@ import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } fro
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
 
+export const matWinOff = new THREE.MeshStandardMaterial({ color: '#46566e', roughness: .25 }); // погасшее окно
 export const matWin = new THREE.MeshStandardMaterial({ color: '#ffe3a6', emissive: '#ffb64f', emissiveIntensity: .7, roughness: .35 });
 export const matGlass = new THREE.MeshStandardMaterial({ color: '#d4eef5', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: THREE.DoubleSide });
 export const matWater = waterize(new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .08, metalness: .1, transparent: true, opacity: .9 }), { scale: 2.4, deep: '#1f6f98', shallow: '#4aaec6' });
@@ -472,6 +473,18 @@ export function smithy(ripe) {
 }
 // питомец: [тело, светлое, тёмное, масштаб]; ноги и хвост — отдельно, чтобы бегал и вилял
 const PET = { cat: ['#8f8a86', '#f4f0e8', '#5d5956', .8], dog: ['#c98a4a', '#f6ead2', '#7a4a26', 1], raccoon: ['#8d9094', '#e9e9e6', '#33353a', .88], fox: ['#e2702c', '#fbf3e6', '#3a2a24', .95], deer: ['#b5793f', '#f6ead2', '#5a3a22', 1.12] };
+// инструмент в руке жителя за работой
+export function npcTool(kind) {
+  const o = make('pet|tool|' + kind, () => {
+    const [k] = kits();
+    if (kind === 'hammer') { k.cyl(.018, .02, .34, '#8a5d31', 0, 0, .12, Math.PI / 2, 0, 0, 7); k.box(.07, .16, .08, '#6b7178', 0, 0, .29, 0, 0, 0, .015); }
+    else if (kind === 'pick') { k.cyl(.02, .024, .62, '#8a5d31', 0, 0, .2, Math.PI / 2, 0, 0, 7); for (const s of [-1, 1]) k.cone(.035, .26, '#6b7178', 0, s * .13, .5 - .03, s < 0 ? Math.PI : 0, 0, 0, 6); }
+    else if (kind === 'broom') { k.cyl(.018, .018, 1, '#a8763f', 0, -.12, 0, 0, 0, 0, 7); for (let i = 0; i < 9; i++) k.cyl(.014, .034, .26, i % 2 ? '#c89a4a' : '#b0803a', (i % 3 - 1) * .045, -.66, (Math.floor(i / 3) - 1) * .03, 0, 0, 0, 5); }
+    else { k.cyl(.008, .02, 1.7, '#7a5232', 0, -.42, .56, Math.PI / 2 + .65, 0, 0, 7); k.cyl(.004, .004, 1.7, '#e8eef2', 0, -1.27, .46, 1.15, 0, 0, 4); }
+    return [[k, matSolid]];
+  });
+  o.position.set(0, -.45, 0); return o;
+}
 export function pet(kind, wild) { // wild — без ошейника
   const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}${wild ? '|w' : ''}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
   const body = P('body', k => {
