@@ -1,6 +1,7 @@
 // Распорядок жителей посёлка: считается из часов, поэтому у всех игроков одинаков. Только правила, без графики.
 import { holiday } from './data.js';
 import { DAY, hourAt, weatherAt } from './weather.js';
+import { festAt } from './fest.js';
 
 // job — где работает (место в main.js), dog — номер окраса собаки
 export const LIFE = {
@@ -21,7 +22,7 @@ export function planAt(id, ms, fair = false) {
   if (t < 13 + R(5) * .5) return P('home');
   if (L?.dog != null && t >= 17 + R(6) && t < 20) return P('dog');
   if (t >= 20) return P('yard', 1);
-  const s = Math.floor((t - 13) / 1.8), list = [...FUN, ...(fair ? ['fair', 'fair', 'fair'] : []), ...(holiday(ms) ? ['skate', 'skate', 'skate', 'hill', 'hill', 'hill'] : [])]; // зимой — на каток и горку
+  const s = Math.floor((t - 13) / 1.8), list = [...FUN, ...(fair ? ['fair', 'fair', 'fair'] : []), ...(festAt(ms) ? ['fest', 'fest', 'fest'] : []), ...(holiday(ms) ? ['skate', 'skate', 'skate', 'hill', 'hill', 'hill'] : [])]; // зимой — на каток и горку
   return P(list[Math.floor(R(10 + s) * list.length)], s);
 }
 // спят ли в доме (окна тёмные): id — житель или хозяин участка

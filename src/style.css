@@ -115,7 +115,7 @@ dialog p { font-size: 14px; font-weight: 600; line-height: 1.45; margin: 8px 0; 
 .doll { display: grid; grid-template-columns: 62px 1fr 62px; gap: 10px; margin: 8px 0 4px; padding: 14px 12px; border-radius: 14px; background: linear-gradient(160deg, #efe4d4, #dccbb6); box-shadow: inset 0 0 0 3px #f8f0e4, inset 0 0 0 5px #cdb89f, inset 0 0 0 8px #f3e9db, 0 2px 0 var(--line); }
 .doll .col { display: grid; gap: 10px; align-content: start; }
 .doll .fig { display: grid; place-items: center; }
-.doll .fig svg { width: 100%; max-height: 250px; filter: drop-shadow(0 0 6px #fff8ec); }
+.doll .fig svg { overflow: visible; width: 100%; max-height: 250px; filter: drop-shadow(0 0 6px #fff8ec); }
 .doll .slot { position: relative; aspect-ratio: 1; width: 100%; padding: 0; display: grid; place-items: center; border-radius: 12px; background: linear-gradient(#54474a, #4a3d3f); box-shadow: 0 0 0 2px #2f2628, 0 0 0 4px #f3e6d3, 0 0 0 6px #c79a52, 0 3px 6px 5px rgba(59, 42, 32, .25); }
 .doll .slot.f { background: radial-gradient(#6a5a58, #4a3d3f); }
 .doll .slot.on { box-shadow: 0 0 0 2px #2f2628, 0 0 0 4px #f3e6d3, 0 0 0 6px var(--ok), 0 3px 6px 5px rgba(59, 42, 32, .25); }
@@ -400,3 +400,6 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 
 /* теплоход */
 .shc .lt { flex: 1; min-width: 0; } .shc .pb { margin: 3px 0; } .shc.full { border-color: var(--ok); background: #f1faea; } .good .fi { width: 38px; height: 38px; object-fit: contain; }
+
+/* праздники */
+.fcal { margin-top: 12px; border-top: 2px dashed var(--line); padding-top: 8px; } .fcal > div { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 9px; font-weight: 800; font-size: 13px; } .fcal .on { background: #e3f3d3; } .fcal span { flex: 1; } .fcal i { font-style: normal; color: var(--soft); white-space: nowrap; } .fsw { margin-top: 10px; }

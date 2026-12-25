@@ -51,6 +51,7 @@ export const PETS = {
   raccoon: { name: 'Енот',  icon: '🦝', price: 2000, lvl: 5, finds: ['stone', 'copperore', 'ironore', 'emerald'] },
   fox:     { name: 'Лиса',  icon: '🦊', price: 4000, lvl: 8, finds: ['coins'] },
   parrot:  { name: 'Попугай', icon: '🦜', price: 0, lvl: 1, gift: true, win: true, finds: ['coins'] },
+  ghost:   { name: 'Привидение', icon: '👻', price: 0, lvl: 1, gift: true, win: true, finds: ['coins'] },
   gull:    { name: 'Чайка', icon: '🕊️', price: 0, lvl: 1, gift: true, win: true, finds: ['crucian', 'perch', 'pike'] },
   penguin: { name: 'Пингвин', icon: '🐧', price: 0, lvl: 1, gift: true, win: true, finds: ['perch', 'crucian', 'pike'] },
   deer:    { name: 'Оленёнок', icon: '🦌', price: 0, lvl: 1, gift: true, finds: ['coins'] },
@@ -436,6 +437,10 @@ Object.assign(WEAR, { // только из ярмарочной лавки, за
 });
 Object.assign(WEAR, { // только из подарков под ёлкой
   pirate:      { slot: 'head', name: 'Пиратская треуголка', icon: '🏴‍☠️', c: '#2c2a33', kind: 'pirate', gift: true, fair: true },
+  pavlov:      { slot: 'head', name: 'Павловский платок', icon: '🧣', c: '#b5203a', kind: 'kerchief', gift: true, fair: true },
+  bunnyears:   { slot: 'head', name: 'Заячьи ушки', icon: '🐰', c: '#fbf6ea', kind: 'bunny', gift: true, fair: true },
+  partyhat:    { slot: 'head', name: 'Праздничный колпак', icon: '🥳', c: '#3f7fb5', kind: 'party', gift: true, fair: true },
+  witch:       { slot: 'head', name: 'Шляпа ведьмы', icon: '🧙', c: '#3a2f52', kind: 'witch', gift: true, fair: true },
   captain:     { slot: 'head', name: 'Капитанская фуражка', icon: '⚓', c: '#fbf7ee', kind: 'captain', gift: true, fair: true },
   telnyashka:  { slot: 'body', name: 'Тельняшка', icon: '👕', c: '#fbf7ee', kind: 'stripes', gift: true, fair: true },
   pompom:      { slot: 'head', name: 'Шапка с помпоном', icon: '🧶', c: '#3d7ac4', kind: 'pompom', gift: true, fair: true },
@@ -511,7 +516,7 @@ export const FURN = {
 // с ярмарки: кубки и вещи из лавки. Ставятся бесплатно, но не больше, чем получено (S.won)
 Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠'],
   // подарки музея за собранный зал
-  ['shipmodel', 'Модель теплохода', '🚢'], ['helm', 'Штурвал', '☸️'], ['anchor', 'Якорь', '⚓'], ['lighthouse', 'Маяк', '🗼'], ['seachest', 'Сундук с сокровищами', '💰'], ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
+  ['blinset', 'Самовар с блинами', '🫖'], ['sunwheel', 'Солнце Масленицы', '🌞'], ['eggbasket', 'Корзина с крашенками', '🧺'], ['bigegg', 'Расписное яйцо', '🥚'], ['cakestand', 'Торт на подставке', '🎂'], ['sparkler', 'Фонтан искр', '🎇'], ['jack', 'Тыква-фонарь', '🎃'], ['shipmodel', 'Модель теплохода', '🚢'], ['helm', 'Штурвал', '☸️'], ['anchor', 'Якорь', '⚓'], ['lighthouse', 'Маяк', '🗼'], ['seachest', 'Сундук с сокровищами', '💰'], ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
   .map(([k, name, icon]) => [k, { name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon, won: true }])));
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {
@@ -548,6 +553,11 @@ export const DISHES = {
   syrniki:  { name: 'Сырники', icon: '🥞', buff: 'crop', min: 45, need: [['cottage', 1], ['coop', 2]], time: 120, xp: 24 },
   icecream: { name: 'Мороженое', icon: '🍨', buff: 'walk', min: 45, need: [['cowshed', 2], ['strawberry', 2], ['hive', 1]], time: 180, xp: 26 },
   corncheese: { name: 'Кукуруза с сыром', icon: '🌽', buff: 'work', min: 60, fire: true, need: [['corn', 2], ['cheese', 1], ['butter', 1]], time: 300, xp: 60 },
+  // праздничные
+  blini:      { name: 'Блины', icon: '🥞', buff: 'xp', min: 30, need: [['coop', 2], ['cowshed', 1]], time: 120, xp: 18 },
+  kulich:     { name: 'Кулич', icon: '🧁', buff: 'crop', min: 45, fire: true, need: [['coop', 3], ['cowshed', 1], ['hive', 1]], time: 240, xp: 28 },
+  berrycake:  { name: 'Клубничный торт', icon: '🎂', buff: 'walk', min: 50, fire: true, need: [['strawberry', 4], ['coop', 3], ['cowshed', 1]], time: 300, xp: 34 },
+  pumpkinpie: { name: 'Тыквенный пирог', icon: '🥧', buff: 'work', min: 50, fire: true, need: [['pumpkin', 2], ['coop', 2]], time: 300, xp: 36 },
   // на мангале (grill): готовятся сразу, у огня
   grillveg:  { name: 'Овощи на углях', icon: '🍢', buff: 'crop', min: 25, grill: true, need: [['pepper', 2], ['tomato', 1], ['logs', 1]], time: 0, xp: 14 },
   grillfish: { name: 'Рыба на углях', icon: BOWL('#c98a4a', '#7a4a26'), buff: 'work', min: 25, grill: true, need: [['perch', 2], ['cucumber', 1], ['logs', 1]], time: 0, xp: 12 },

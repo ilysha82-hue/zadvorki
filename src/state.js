@@ -10,6 +10,7 @@ import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
 import { voyage, docked, shipGoods, cargoFor, cargoBonus, SHIP_PRIZES } from './ship.js';
+import { FESTS, FINDS, FUNS, ALL, TREAT, festAt, funPts } from './fest.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
@@ -312,6 +313,7 @@ export const GOALS = [
   { text: 'Подружитесь с жителем посёлка', done: () => Object.values(S.pal || {}).some(f => f.p >= HEARTS[0]), reward: 100 },
   { text: 'Найдите клад', done: () => (S.tr?.n || 0) >= 1, reward: 200 },
   { text: 'Погрузите товар на теплоход', done: () => (S.sh?.n || 0) >= 1, reward: 150 },
+  { text: 'Отметьте праздник посёлка', done: () => (S.fe?.n || 0) >= 1, reward: 150 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -354,6 +356,9 @@ function award(kind, k) {
   if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
   if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); }
 }
+// праздник: запись игрока за сегодня (новый праздник — очки с нуля, новый день — заново)
+export const festNow = () => { const F = festAt(now()); if (!F) return null; const e = S.fe?.y === F.y ? S.fe : { y: F.y, n: 0 }; return e.d === F.i ? e : { ...e, d: F.i, h: 0, f: 0, t: 0 }; };
+function festAdd(pts) { const e = S.fe, a = e.n; e.n += pts; const P = FESTS[festAt(now()).k].prizes.find(p => p[0] > a && p[0] <= e.n); if (P) award(P[1], P[2]); bump('fest'); return P?.[2] || null; }
 // клады: попытка найти обрывок; удача копится, поэтому обрывок рано или поздно выпадет. Браузер и сервер считают одинаково
 const uidN = () => net.uid || 1;
 function scrap(kind) {
@@ -677,6 +682,19 @@ export const act = {
     const L = lootOf(uidN(), T.q + T.n * 7919); T.n++; T.m = null; let coins = L.coins; const got = L.got.filter(([k, n]) => addTo(S.store, k, n, n * RES[k].price) || (coins += n * RES[k].price, false)); // нет места — монетами
     const P = TREASURE_PRIZES.find(p => p[0] === T.n); if (P) { const [, kind, k] = P; if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 }; if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } }
     const next = mapReady(); bump('treasure'); gain(coins, 40); done(); return { coins, got, n: T.n, gift: P?.[2] || null, next };
+  },
+  // праздник: находка на улице, забава на поляне, угощение
+  festFind(i) {
+    const e = festNow(); if (!e || !int(i) || i < 0 || i >= FINDS || e.h >> i & 1) return 'Нельзя'; S.fe = { ...e, h: e.h | 1 << i };
+    const all = S.fe.h === (1 << FINDS) - 1, coins = all ? 105 : 5, k = 1 + (all ? ALL : 0), gift = festAdd(k); gain(coins, all ? 23 : 3); done(); return { k, coins, all, gift };
+  },
+  festFun() {
+    const e = festNow(); if (!e) return 'Праздник закончился'; if (e.f >= FUNS) return 'На сегодня хватит — приходите завтра';
+    const k = funPts(uidN(), now(), e.f); S.fe = { ...e, f: e.f + 1 }; const gift = festAdd(k); gain(k * 15, 5); done(); return { k, coins: k * 15, gift };
+  },
+  festTreat() {
+    const e = festNow(), F = festAt(now()); if (!e) return 'Праздник закончился'; if (e.t) return 'На сегодня хватит — приходите завтра'; const d = FESTS[F.k].treat;
+    if (!addTo(S.store, d, 2, 2 * RES[d].price)) return 'Склад дома полон — продайте что-нибудь'; S.fe = { ...e, t: 1 }; const gift = festAdd(TREAT); gain(0, 5); done(); return { k: TREAT, d, gift };
   },
   // теплоход: список грузов рейса, погрузка (сколько есть), покупка
   shipCall() {

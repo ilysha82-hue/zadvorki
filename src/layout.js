@@ -91,6 +91,8 @@ export const shipHit = (x, z, hw = 0, hd = hw) => z + hd > SOUTH + SIDE && z - h
 // рынок: два одинаковых прилавка в просветах между участками на центральной улице, лицом к ней (+z)
 // зимние забавы: каток (полуоси льда rx, rz) и ледяная горка
 export const RINK = { x: -32, z: ROADS[0] - EDGE - 6.8, rx: 8, rz: 4.9 }, HILL = { x: -64, z: ROADS[0] - EDGE - 5.6 };
+// праздничная поляна — на месте катка, когда зима закончилась
+export const festHit = (x, z, hw = 0, hd = hw) => Math.abs(x - RINK.x) < 9.9 + hw && Math.abs(z - RINK.z) < 6.6 + hd;
 export const snowHit = (x, z, hw = 0, hd = hw) => [RINK, HILL].some(s => Math.abs(x - s.x) < 9.9 + hw && Math.abs(z - s.z) < 6.6 + hd);
 export const MARKETS = [-15.25, 15.25].map(x => ({ x, z: ROADS[2] - EDGE - 1.5 }));
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются

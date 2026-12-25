@@ -6,6 +6,8 @@ import { t, LANG, setLang } from './i18n.js';
 import { hasToken, enter, start } from './net.js';
 
 const sandbox = new URLSearchParams(location.search).has('sandbox');
+// ?sandbox&date=2027-03-10T12:00 — посмотреть игру в другой день
+if (sandbox) { const d = Date.parse(new URLSearchParams(location.search).get('date')); if (d) { const now = Date.now.bind(Date), s = d - now(); Date.now = () => now() + s; } }
 const play = () => import('./main.js');
 
 function screen(msg = '') {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { houseLights, xmodel } from './newyear.js';
 import { snowman } from './snowfun.js';
 import { holiday } from './data.js';
+import { ghost } from './fest3d.js';
 import { highModel } from './models-high.js';
 import { COLORS } from './flowers.js';
 import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
@@ -512,7 +513,7 @@ function penguin() {
   g.userData = { body, legs, tail }; return g;
 }
 export function pet(kind, wild) { // wild — без ошейника
-  if (kind === 'penguin') return penguin(); if (kind === 'parrot' || kind === 'gull') return parrot(kind === 'gull');
+  if (kind === 'penguin') return penguin(); if (kind === 'ghost') return ghost(); if (kind === 'parrot' || kind === 'gull') return parrot(kind === 'gull');
   const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}${wild ? '|w' : ''}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
   const body = P('body', k => {
     k.ball(.15, c, 0, .31, -.02, .95, .95, 1.65, 10); k.ball(.1, lt, 0, .27, .13, .95, 1, 1.1, 8);
@@ -1210,6 +1211,9 @@ export function person(c) {
     if (c.head === 'santa') { k.torus(.2, .055, '#f7f3ea', 0, 1.5, -.01, Math.PI / 2 - .08); k.cone(.21, .3, HC, 0, 1.66, -.02, -.1, 0, 0, 14); k.cone(.1, .24, HC, .07, 1.79, -.1, -.9, 0, -.7, 10); k.ball(.065, '#f7f3ea', .17, 1.79, -.18, 1, 1, 1, 8); }
     if (c.head === 'pirate') { k.ball(.225, HC, 0, 1.52, -.02, 1, .85, 1, 13); k.cyl(.36, .3, .05, HC, 0, 1.5, -.02, 0, 0, 0, 18); k.box(.56, .2, .05, HC, 0, 1.6, .2, -.25, 0, 0, .03); for (const s of [-1, 1]) k.box(.05, .2, .46, HC, s * .24, 1.6, -.1, 0, s * .5, s * -.25, .03); k.box(.58, .025, .055, '#e8b23a', 0, 1.7, .176, -.25, 0, 0, .01); k.ball(.055, '#fbf6ea', 0, 1.615, .232, 1, 1, .4, 9); k.box(.06, .035, .02, '#fbf6ea', 0, 1.565, .243, 0, 0, 0, .008); for (const s of [-1, 1]) k.ball(.014, '#1c1a20', s * .02, 1.62, .253, 1, 1, .5, 5); }
     if (c.head === 'captain') { k.cyl(.27, .225, .12, HC, 0, 1.62, -.02, .06, 0, 0, 20); k.cyl(.222, .222, .1, '#24324a', 0, 1.53, -.01, 0, 0, 0, 20); k.cyl(.226, .226, .025, '#e8b23a', 0, 1.555, -.01, 0, 0, 0, 20); k.box(.26, .025, .14, '#1c1f28', 0, 1.49, .2, .3, 0, 0, .012); k.ball(.04, '#e8b23a', 0, 1.6, .225, 1, 1.2, .5, 8); }
+    if (c.head === 'bunny') { k.torus(.215, .022, '#e77fa0', 0, 1.46, 0, 0, 0, 0); for (const s of [-1, 1]) { k.ball(.06, HC, s * .1, 1.78, -.01, 1, 2.9, .6, 10); k.ball(.034, '#f7b3c6', s * .1, 1.78, .025, 1, 3.4, .5, 8); } }
+    if (c.head === 'party') { k.cone(.17, .42, HC, .04, 1.76, -.01, 0, 0, -.12, 18); for (let i = 0; i < 12; i++) { const h = i / 12, a = i * 2.2, r = .165 * (1 - h) + .01; k.ball(.024, ['#f2b632', '#fbf6ea', '#e8506a'][i % 3], .02 + h * .045 + Math.cos(a) * r, 1.57 + h * .38, Math.sin(a) * r, 1, 1, 1, 6); } k.ball(.06, '#f2b632', .066, 1.97, -.01, 1, 1, 1, 9); }
+    if (c.head === 'witch') { k.cyl(.4, .42, .03, HC, 0, 1.53, -.01, -.06, 0, 0, 24); k.cone(.215, .42, HC, 0, 1.73, -.02, -.08, 0, 0, 16); k.cone(.09, .24, HC, .05, 1.95, -.09, -.8, 0, -.6, 9); k.cyl(.212, .216, .06, '#e8762a', 0, 1.57, -.01, -.06, 0, 0, 20); k.box(.08, .07, .02, '#f2c93a', 0, 1.58, .21, -.06, 0, 0, .008); }
     if (c.head === 'pompom') { k.ball(.235, HC, 0, 1.5, -.01, 1, .82, 1, 13); k.torus(.205, .05, '#fbf6ea', 0, 1.46, -.01, Math.PI / 2 - .06); k.ball(.085, '#fbf6ea', 0, 1.73, -.02, 1, 1, 1, 9); for (let i = 0; i < 9; i++) { const a = i * .698; k.ball(.024, '#fbf6ea', Math.cos(a) * .205, 1.56, Math.sin(a) * .205 - .01, 1, 1, 1, 5); } }
     if (c.head === 'wreath') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.sin(a) * .23, z = Math.cos(a) * .23 - .02; k.ball(i % 2 ? .045 : .062, i % 2 ? '#5d9a3c' : [HC, '#f2d23a', '#fbf4e6', '#6f8fe0'][(i >> 1) % 4], x, 1.55, z, 1, .8, 1, 7); }
     if (c.head === 'ushanka') { k.ball(.25, HC, 0, 1.47, -.01, 1, .78, 1, 12); k.box(.42, .1, .1, sh(HC, 1.2), 0, 1.58, .18, 0, 0, 0, .04); for (const s of [-1, 1]) k.box(.08, .22, .18, sh(HC, 1.2), s * .23, 1.32, 0, 0, 0, s * .1, .04); }

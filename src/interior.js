@@ -6,6 +6,7 @@ import { Kit, matSolid0 as matSolid } from './kit.js';
 import { matWin, matGlass, matLamp, hearthFlames } from './models.js';
 import { FURN, NEIGHBORS } from './data.js';
 import { chestInto, lidInto } from './treasure3d.js';
+import { jackInto, basketInto, sunInto, eggInto, samovarInto, pancakesInto, cakeInto } from './fest3d.js';
 
 export const RX = 0, RZ = -1000;
 
@@ -402,6 +403,13 @@ const FURN_MODELS = {
     k.cyl(.3, .36, .12, '#5a7a3a', 0, .06, 0, 0, 0, 0, 16); for (let i = 0; i < 12; i++) k.ball(.07, i % 2 ? '#6f9a44' : '#4f7a34', Math.cos(i * .52) * .27, .13, Math.sin(i * .52) * .27, 1, .6, 1, 7);
     for (const [x, z, h, r, c] of [[0, 0, .95, .34, '#d4432f'], [.24, .14, .45, .17, '#e8823a'], [-.22, .16, .34, .14, '#d4432f']]) { k.cyl(r * .22, r * .34, h, '#f4e9d2', x, h / 2 + .08, z, 0, 0, 0, 12); lamp.cyl(r * .9, r * .5, .05, '#ffe9b0', x, h + .05, z, 0, 0, 0, 18); k.ball(r, c, x, h + .09, z, 1, .72, 1, 16); for (let i = 0; i < 6; i++) k.ball(r * .13, '#fff6e6', x + Math.cos(i * 1.05) * r * .66, h + .09 + r * .5, z + Math.sin(i * 1.05) * r * .66, 1, .7, 1, 7); }
   },
+  blinset(k) { k.box(.86, .56, .6, '#8a5d38', 0, .28, 0, 0, 0, 0, .03); k.box(.94, .05, .68, '#c0392b', 0, .58, 0, 0, 0, 0, .02); samovarInto(k, -.18, .6, -.04, 1); pancakesInto(k, .24, .6, .06, .8, 9); },
+  sunwheel(k) { k.cyl(.26, .3, .08, '#8a5d38', 0, .04, 0, 0, 0, 0, 18); k.cyl(.04, .05, .8, '#7a5232', 0, .44, -.04, 0, 0, 0, 9); sunInto(k, .32, 0, 1.12, 0); for (let j = 0; j < 4; j++) k.box(.05, .42, .012, ['#d4432f', '#4e9a5a', '#3f7fb5', '#e77fa0'][j], (j - 1.5) * .07, .58, .03, 0, 0, (j - 1.5) * .16, 0); },
+  eggbasket(k) { basketInto(k, 1.15, 0, 0, 0, 7); },
+  bigegg(k) { k.cyl(.2, .28, .16, '#d8a83a', 0, .08, 0, 0, 0, 0, 18); k.torus(.21, .03, '#e8b83a', 0, .18, 0, Math.PI / 2); eggInto(k, .34, 0, .62, 0, '#b5203a', 0); for (let i = 0; i < 8; i++) { const a = i * .785; k.ball(.035, '#f6d26a', Math.cos(a) * .24, .93, Math.sin(a) * .24, 1, 1, 1, 7); } },
+  cakestand(k, lamp) { k.cyl(.24, .3, .06, '#fbf6ea', 0, .03, 0, 0, 0, 0, 18); k.cyl(.05, .07, .5, '#fbf6ea', 0, .3, 0, 0, 0, 0, 12); cakeInto(k, lamp, 0, .54, 0, .95); },
+  sparkler(k, lamp) { k.cyl(.24, .28, .1, '#24466f', 0, .05, 0, 0, 0, 0, 18); k.cyl(.12, .15, .42, '#3f7fb5', 0, .3, 0, 0, 0, 0, 16); for (const y of [.16, .3, .44]) k.torus(.14, .02, '#f2b632', 0, y, 0, Math.PI / 2); const C = ['#ff6a5a', '#ffd23a', '#6ad07a', '#6ab8ff', '#ff9ae4']; for (let i = 0; i < 22; i++) { const a = i * 2.4, s = .25 + (i % 5) * .06, h = .75 + (i % 4) * .13; let p = null; for (let j = 0; j <= 5; j++) { const u = j / 5, q = [Math.cos(a) * s * u, .5 + Math.sin(u * 2.2) * h * .9, Math.sin(a) * s * u]; if (p) k.beam(p, q, .014, C[i % 5]); p = q; } lamp.ball(.024, C[i % 5], ...p, 1, 1, 1, 6); } },
+  jack(k, lamp) { jackInto(k, lamp, 1.1); },
   shipmodel(k, lamp) { // теплоход на подставке
     k.box(.86, .5, .5, '#8a5d38', 0, .25, 0, 0, 0, 0, .03); k.box(.92, .06, .56, '#a8763f', 0, .53, 0, 0, 0, 0, .02); for (const x of [-.18, .18]) k.box(.05, .12, .2, '#d8a83a', x, .61, 0, 0, 0, 0, .01);
     k.box(.66, .1, .2, '#24466f', 0, .7, 0, 0, 0, 0, .04); k.box(.7, .06, .22, '#fbf7ee', 0, .77, 0, 0, 0, 0, .03); k.cone(.1, .16, '#fbf7ee', -.41, .76, 0, 0, 0, Math.PI / 2, 8); k.box(.4, .1, .15, '#fbf7ee', .05, .85, 0, 0, 0, 0, .02); k.box(.44, .02, .19, '#24466f', .05, .91, 0, 0, 0, 0, .01); k.box(.15, .09, .12, '#fbf7ee', -.06, .96, 0, 0, 0, 0, .02); k.box(.18, .02, .15, '#d4432f', -.06, 1.01, 0, 0, 0, 0, .01);
