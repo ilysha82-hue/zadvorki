@@ -461,4 +461,8 @@ export default {
   'Лев': 'Leo',
   'Малая Медведица': 'Little Dipper',
   'Дельфин': 'Delphinus',
+  'Ёжик': 'Hedgehog',
+  'Сова': 'Owl',
+  'Никого нет': 'Nobody is here',
+  'Встретьте ночью лису, ёжика или сову': 'Meet a fox, hedgehog or owl at night',
 };

@@ -1,6 +1,6 @@
 // Состояние и экономика: участки, рост, сбор, покупки, соседи, цели. Сохранение в localStorage.
 import { WILD, wildNow, wildKinds } from './wild.js';
-import { RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
+import { GUESTS, RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
 import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
@@ -296,7 +296,7 @@ export const GOALS = [
   { text: 'Найдите в лесу гриб, ягоды или шишки', done: () => st('forage') >= 1, reward: 100 },
   ...[['Поймайте 5 рыб', () => st('fish'), 5, 120], ['Срубите 20 деревьев', () => st('chop'), 20, 150], ['Выполните все задания дня', () => st('day3'), 1, 200], ['Достигните 10 уровня', () => level().lvl, 10, 400],
     ['Поставьте коровник', () => count('cowshed'), 1, 500], ['Выполните 15 заказов', () => st('order'), 15, 400], ['Купите третий участок', () => myPlots().length, 3, 600], ['Соберите урожай 300 раз', () => st('harvest'), 300, 600],
-    ['Приготовьте 20 блюд', () => st('cook'), 20, 500], ['Сделайте сыр, масло или творог', () => st('cheese'), 1, 500], ['Доведите любое умение до 10 уровня', () => Math.max(1, ...Object.values(S.skills || {}).map(x => skillOf(x).lvl)), 10, 1000], ['Достигните 15 уровня', () => level().lvl, 15, 2000],
+    ['Приготовьте 20 блюд', () => st('cook'), 20, 500], ['Сделайте сыр, масло или творог', () => st('cheese'), 1, 500], ['Доведите любое умение до 10 уровня', () => Math.max(1, ...Object.values(S.skills || {}).map(x => skillOf(x).lvl)), 10, 1000], ['Достигните 15 уровня', () => level().lvl, 15, 2000], ['Встретьте ночью лису, ёжика или сову', () => st('night'), 1, 150],
   ].map(([text, v, n, reward]) => ({ text, v, n, reward, done: () => v() >= n })),
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
@@ -373,6 +373,16 @@ export function petFind() {
   if (S.pet.k === 'dog') return ['logs', 3 + Math.floor(h * 4)];
   if (S.pet.k === 'raccoon') return h < .4 ? ['stone', 5] : h < .7 ? ['copperore', 3] : h < .93 ? ['ironore', 3] : ['emerald', 1];
   return ['coins', 60 + Math.floor(h * 90)];
+}
+// кто сегодня ночью во дворе: { k, pi }; лиса приходит только туда, где есть куры, кролики или другие животные
+export function visitors() {
+  const t = now(), my = myPlots(); if (!isNight(t) || !my.length) return [];
+  const n = nightOf(t), farm = my.filter(i => S.plots[i].items.some(it => ANIMALS[it.type])), out = [];
+  Object.keys(GUESTS).forEach((k, j) => {
+    let h = Math.imul(n * 3 + j + 11, 2654435761) ^ Math.imul(net.uid || 1, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917);
+    const at = k === 'fox' ? farm : my; if (!at.length || (S.nt?.n === n && S.nt.got.includes(k)) || ((h ^ (h >>> 16)) >>> 0) / 4294967296 >= GUESTS[k].p) return; out.push({ k, pi: at[n % at.length] });
+  });
+  return out;
 }
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
@@ -632,6 +642,15 @@ export const act = {
     const it = int(i, id) && item(i, id), R = it && own(RELAX, it.type) && RELAX[it.type]; if (!R) return 'Нельзя';
     if ((S.rx?.[it.type] || 0) > now() - REST) return { k: null };
     S.rx = { ...S.rx, [it.type]: now() }; cheer(R.buff, R.min); done(); return { k: R.buff, min: R.min };
+  },
+  // ночной гость: лису прогнать (обронит серебро), ёжика погладить (поделится находкой), сову послушать (опыт быстрее)
+  critter(k) {
+    if (!visitors().some(q => q.k === k)) return 'Никого нет';
+    const n = nightOf(now()), L = level().lvl, xp = k === 'fox' ? 10 : 6, out = { k, xp };
+    if (k === 'fox') out.coins = 40 + L * 6;
+    else if (k === 'owl') { cheer('xp', 10); out.min = 10; }
+    else { const ks = wildKinds(now()).filter(q => !WILD[q].rare); out.g = ks[n % ks.length]; out.n = 2; if (slotFor(S.store, out.g) < 0) return 'Склад дома полон — продайте что-нибудь'; addTo(S.store, out.g, out.n, out.n * RES[out.g].price); }
+    S.nt = { n, got: [...(S.nt?.n === n ? S.nt.got : []), k] }; bump('night'); gain(out.coins || 0, xp); done(); return out;
   },
   // обсерватория ночью: собранное созвездие (fall = 0) и пойманная звезда (1), каждое — раз за ночь
   star(i, id, fall) {

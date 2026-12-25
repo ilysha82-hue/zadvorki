@@ -13,9 +13,9 @@ import * as M from './models.js';
 import { buildWorld, lawnTex } from './world.js';
 import { ITEMS, CROPS, cropBed, NEIGHBORS, MY_PLOT, START_HOUSE, wearLook, PUBLIC, FURN, WEAR, PETS, TOOLS, TOOL_TIER, toolIcon } from './data.js';
 import { animals, cropKey, petReady, xReady, toolLv, toolSpeed, fed, forgeCheck, homeSize, homeFits, homeFloors, ffp, burning, craftProgress, wineInfo } from './state.js';
-import { BUFFS, CONSTS, SPY, CRAFT, RES } from './data.js';
+import { GUESTS, BUFFS, CONSTS, SPY, CRAFT, RES } from './data.js';
 import { PLOTS, PW, PD, COLS, ROWS, GATE, ROADS, fp, canPlace, cellPos, itemPos, localCell, cellAt, toWorld, plotAt, gateIn, gateOut, netPath, onStreet, groundY, plotChunk, chunkOf, chunksNear, plotSpot, plotFree, streetFree, MAP_X, MAP_Z0, MAP_Z1, PITDOOR, PITFRONT, MARKETS, SITES, waterAt, RIVER } from './layout.js';
-import { S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
+import { visitors, S, bus, act, def, item, isMine, isTown, editable, neighbor, progress, ready, helpsLeft, myPlots, npcTick, level, checkGoals, nextPlotPrice, gateClosedFor, regrow, net, goodsInfo, fishFor, bagFull } from './state.js';
 import * as NET from './net.js';
 import * as NAV from './nav.js';
 import * as ROOM from './interior.js';
@@ -28,6 +28,7 @@ import { isNight } from './weather.js';
 import * as CHAT from './chat.js';
 import { cow } from './models-high.js';
 import * as AL from './alive.js';
+import * as NG from './night.js';
 import { openStars, starsOpen, closeStars } from './stars.js';
 import { root as wildRoot, live as wildLive, placeOf, forageSync } from './forage.js';
 import { initSky, skyTick, setPools, headlight, SUN, W as SKY, force as skyForce } from './sky.js';
@@ -361,6 +362,7 @@ function giftBub(key, seen, pick, x, y, z, s) {
 }
 function syncBubbles() {
   const seen = new Set();
+  if (!IN && !MN && !build) for (const [k, g] of NG.guests) { if (g.mode === 'leave') continue; const key = 'ng' + k; seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(bubbleMat(GUESTS[k].icon, '#6a78c8')); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); } b.userData = { pick: { critter: k, pi: -10 }, base: g.o.position, up: k === 'hedgehog' ? .75 : .95, s: .72, ph: 1 }; }
   if (spyT > Date.now() && !IN && !MN) for (const [i, g] of wildLive) { const key = 'spy' + i, m = bubbleMat(RES[g.userData.k].icon, WILD[g.userData.k].rare ? '#8a5ad0' : '#e0a030'); seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(m); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); } b.material = m; b.userData = { pick: { wild: i, pi: -9 }, base: new THREE.Vector3(g.position.x, 1, g.position.z), s: 1.3, ph: i }; }
   S.plots.forEach((p, i) => {
     if (!p.owner || !views[i]) return;
@@ -388,7 +390,7 @@ function syncBubbles() {
 function animBubbles(t) {
   for (const b of bubbles.values()) {
     const u = b.userData, q = queued(u.pick);
-    b.position.copy(u.base); b.position.y += Math.sin(t * 2.6 + u.ph) * .08;
+    b.position.copy(u.base); b.position.y += (u.up || 0) + Math.sin(t * 2.6 + u.ph) * .08;
     const s = u.s * (q ? .8 : 1) * (hoverPick && hoverPick.pi === u.pick.pi && hoverPick.id === u.pick.id ? 1.15 : 1);
     b.scale.set(.95 * s, 1.1 * s, 1); b.material.opacity = 1;
     b.visible = !q;
@@ -891,6 +893,10 @@ function itemGoal(pi, it) {
   return { hint: w, ok: (x, z) => plotAt(x, z) === pi && Math.hypot(Math.max(0, Math.abs(x - w.x) - fw / 2), Math.max(0, Math.abs(z - w.z) - fd / 2)) <= 1 };
 }
 function beginJob(j) {
+  if (j.kind === 'critter') { // к ночному гостю: он замирает и ждёт
+    const g = NG.guests.get(j.id); if (!g || g.mode === 'leave') return; const w = g.o.position, R = j.id === 'fox' ? 1.9 : j.id === 'owl' ? 1.3 : .95;
+    const path = heroPath((x, z) => Math.hypot(x - w.x, z - w.z) <= R, { x: w.x, z: w.z }); if (!path) return UI.toast('Не подойти — путь загорожен', 'bad'); H.job = j; H.path = path; return;
+  }
   if (j.kind === 'xgift') {
     const w = xtAt(j); if (!w) return; const D = (x, z) => Math.hypot(x - w.x, z - w.z), pl = plotAt(w.x, w.z), path = heroPath((x, z) => D(x, z) <= 2.3 && D(x, z) > 1.3 && plotAt(x, z) === pl, w); // не через забор
     if (!path) return UI.toast('Не подойти — путь загорожен', 'bad'); H.job = j; H.path = path; return;
@@ -926,6 +932,7 @@ function finishJob() {
   const j = H.job; H.job = null;
   if (j.kind === 'dig') return finishDig(j);
   if (j.kind === 'enter') return enterHouse(j.pi);
+  if (j.kind === 'critter') return critterDone(j.id);
   if (j.kind === 'forage') {
     const w = placeOf(j.id); if (!w) return; const r = act.forage(j.id); if (typeof r === 'string') { H.queue = H.queue.filter(q => q.kind !== 'forage'); wildSync(); return UI.toast(r, 'bad'); }
     UI.floater({ x: w.x, y: 1.1, z: w.z }, `${RES[r.k].icon} +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant'); if (WILD[r.k].rare) { pop(w.x, .4, w.z); UI.toast(`${RES[r.k].icon} ${tr(RES[r.k].name)}!`, 'big'); } wildSync(); return;
@@ -983,6 +990,7 @@ function heroTick(dt, t) {
     } else if (H.job && H.job.kind === 'water') { // наклонить лейку, капли
       hero.arms[1].rotation.x = -1.25 + Math.sin(t * 5) * .1; hero.body.rotation.x = .12; can.visible = true;
       if (Math.random() < dt * 14) { const P = hero.root.position, r = hero.root.rotation.y; drop(P.x + Math.sin(r) * .75 + (Math.random() - .5) * .3, .85, P.z + Math.cos(r) * .75 + (Math.random() - .5) * .3); }
+    } else if (H.job && H.job.kind === 'critter') { if (H.job.id === 'fox') { hero.arms[0].rotation.x = hero.arms[1].rotation.x = -2.6 + Math.sin(t * 20) * .35; } else if (H.job.id === 'hedgehog') { hero.body.rotation.x = .7; hero.arms[1].rotation.x = -1.1 + Math.sin(t * 7) * .15; } else hero.arms[1].rotation.x = -2.3 + Math.sin(t * 9) * .3; // машет, гладит, здоровается
     } else if (H.job && H.job.kind === 'forage') { const s = Math.sin(Math.min(1, (1 - H.work) * 1.2) * Math.PI); hero.body.rotation.x = s * .75; hero.arms[0].rotation.x = -s * .9; hero.arms[1].rotation.x = -s * 1.1; // нагнуться и сорвать
     } else if (H.job && (H.job.kind === 'feed' || H.job.kind === 'doves')) { const s = Math.max(0, Math.sin(t * 5)); hero.arms[1].rotation.x = -.4 - s * 1.5; hero.arms[0].rotation.x = -.9; hero.body.rotation.x = s * .12;
     } else { const s = Math.sin(t * 16); hero.arms[0].rotation.x = -1.2 + s * .4; hero.arms[1].rotation.x = -1.2 - s * .4; hero.body.position.y = Math.abs(s) * .03; }
@@ -996,6 +1004,7 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'fish') return cast(H.job);
   if (H.job?.kind === 'forage') { const w = placeOf(H.job.id), P = hero.root.position; if (!w) { H.job = null; return; } turn(hero.root, Math.atan2(w.x - P.x, w.z - P.z), 1); H.work = 1; return; }
   if (H.job?.kind === 'xgift') { const j = H.job; H.job = null; return openGift(j); }
+  if (H.job?.kind === 'critter') { const k = H.job.id, g = NG.guests.get(k), P = hero.root.position; if (!g) { H.job = null; return; } turn(hero.root, Math.atan2(g.o.position.x - P.x, g.o.position.z - P.z), 1); H.work = k === 'fox' ? .7 : 1.3; return; }
   if (H.job?.kind === 'site') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return UI.open('site', null, null, k); }
   if (H.job?.kind === 'market') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('market'); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
@@ -1132,6 +1141,26 @@ function petsTick(dt, t) {
   const me = pets.get('me'), on = !!me && petReady() && !IN && !MN;
   if (on && !petBub) { petBub = new THREE.Sprite(bubbleMat('🎁', '#e0902a')); petBub.center.set(.5, 0); petBub.renderOrder = 6; petBub.userData.pick = { pet: 1 }; overlay.add(petBub); }
   if (petBub) { petBub.visible = on; if (on) { petBub.position.set(me.o.position.x, me.o.position.y + .95 + Math.sin(t * 3) * .07, me.o.position.z); petBub.scale.set(.8, .93, 1); } }
+}
+// ---------- ночные гости: лиса, ёжик, сова ----------
+const rayDown = new THREE.Raycaster(); rayDown.camera = cam;
+const yardSpot = g => { const P = PLOTS[g.pi], farm = g.k === 'fox' && S.plots[g.pi].items.find(it => animals(it)), c = farm ? toWorld(g.pi, itemPos(farm).x, itemPos(farm).z) : null, a = Math.random() * 6.28, r = 1.7 + Math.random() * 1.6;
+  let q = null; for (let i = 0; i < 12; i++) { q = c && Math.random() < .7 ? { x: c.x + Math.cos(a + i) * r, z: c.z + Math.sin(a + i) * r } : { x: P.x + (Math.random() - .5) * PW, z: P.z + (Math.random() - .5) * PD }; q = { x: inYard(g.pi, 'x', q.x), z: inYard(g.pi, 'z', q.z) };
+    if (!S.plots[g.pi].items.some(it => { const d = def(it); if (d.path) return false; const p = itemPos(it), w = toWorld(g.pi, p.x, p.z), [fw, fd] = fp(it.type, it.r); return Math.abs(q.x - w.x) < fw / 2 + .2 && Math.abs(q.z - w.z) < fd / 2 + .2; })) break; } return q; };
+function guestSync() {
+  const list = visitors(), want = new Map(list.map(v => [v.k, v.pi]));
+  for (const [k, g] of NG.guests) if (g.mode !== 'leave' && (want.get(k) !== g.pi || !views[g.pi])) { if (views[g.pi] && !IN && !MN) NG.leaveGuest(k, hero.root.position); else NG.dropGuest(scene, k); }
+  if (IN || MN) return;
+  for (const [k, pi] of want) {
+    if (NG.guests.has(k) || !views[pi]) continue;
+    if (k === 'owl') { const w = toWorld(pi, PW / 2 - .02, PD / 2 - .02); rayDown.set(new THREE.Vector3(w.x, 14, w.z), new THREE.Vector3(0, -1, 0)); const h = rayDown.intersectObject(views[pi].g, true).find(q => q.object.isMesh && q.object.visible && q.point.y < 3.5); NG.addGuest(scene, k, pi, w.x, h && h.point.y > .3 ? h.point.y : 1.1, w.z); }
+    else { const g = { k, pi }, q = yardSpot(g); NG.addGuest(scene, k, pi, q.x, 0, q.z); }
+  }
+}
+function critterDone(k) {
+  const g = NG.guests.get(k); if (!g || g.mode === 'leave') return; const P = g.o.position, wp = { x: P.x, y: P.y + 1, z: P.z }, r = act.critter(k); if (typeof r === 'string') return UI.toast(r, 'bad');
+  UI.floater(wp, r.coins ? `🦊 +${money(r.coins)} <small>+${r.xp} ⭐</small>` : r.g ? `🦔 ${RES[r.g].icon} +${r.n} 🏠 <small>+${r.xp} ⭐</small>` : `🦉 <small>+${r.xp} ⭐</small>`, 'plant'); if (r.min) cheerToast('🦉', { k: 'xp', min: r.min });
+  NG.leaveGuest(k, hero.root.position);
 }
 function petClick() {
   const p = pets.get('me'); if (!p) return; const P = p.o.position;
@@ -1383,7 +1412,7 @@ function groundHit() { return ray.ray.intersectPlane(ground, gp) ? { x: gp.x, z:
 function pickAt() {
   const list = [...bubbles.values()]; if (petBub?.visible) list.push(petBub);
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
-  if (!editing()) list.push(wildRoot); list.push(...forest.meshes);
+  if (!editing()) list.push(wildRoot); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
   list.push(world.pit, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
@@ -1434,6 +1463,7 @@ function onClick(e) {
   if (F?.phase === 'pull' && g && waterAt(g.x, g.z)) return;
   if (p && p.mail != null) { const o = S.plots[p.mail].owner; return UI.open('mail', null, null, o === 'me' ? '' : neighbor(p.mail)?.name || ''); } // почта: свой ящик — письма, чужой — написать хозяину
   if (p && p.man != null) return UI.open('man', null, null, p.man); // другой игрок
+  if (p && p.critter) { const j = { kind: 'critter', pi: -10, id: p.critter }; UI.close(); if (queued(j)) return; walkTo([]); queueJob(j); return; }
   if (p && p.pet) return petClick();
   if (p && p.xt) { UI.close(); walkTo([]); queueJob({ kind: 'xgift', pi: -6 }); return; }
   if (p && p.site) { UI.close(); walkTo([]); queueJob({ kind: 'site', pi: -8, id: p.site }); return; } // общая стройка
@@ -1669,13 +1699,14 @@ viewBounds(); chunksTick();
 syncAll();
 
 // значки над тем, что стоит в очереди дел героя: 🪓 рубить, 🧺 собрать, 🌱 посадить; номер — порядок
-const marks = new Map(), MARK = { forage: '🧺', water: '💧', chop: '🪓', harvest: '🧺', plant: '🌱' };
+const marks = new Map(), MARK = { critter: '👋', forage: '🧺', water: '💧', chop: '🪓', harvest: '🧺', plant: '🌱' };
 function queueMarks() {
   const seen = new Set();
   [H.job, ...H.queue].forEach((j, n) => {
     if (!j || !MARK[j.kind]) return;
     let pos;
     if (j.tree != null) { const t = forest.trees[j.tree]; if (!t || t.chopped) return; pos = { x: t.x, y: t.kind === 'fir' ? 4.6 : 3.8, z: t.z }; }
+    else if (j.kind === 'critter') { const w = NG.guests.get(j.id)?.o.position; if (!w) return; pos = { x: w.x, y: w.y + 1.2, z: w.z }; }
     else if (j.kind === 'forage') { const w = placeOf(j.id); if (!w) return; pos = { x: w.x, y: 1.1, z: w.z }; }
     else { const it = item(j.pi, j.id); if (!it) return; const c = itemPos(it), w = toWorld(j.pi, c.x, c.z); pos = { x: w.x, y: (def(it).h || 1.2) + 1.1, z: w.z }; }
     const k = j.tree != null ? 't' + j.tree : j.pi + ':' + j.id; seen.add(k);
@@ -1699,12 +1730,12 @@ function frame() {
   npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
-  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); AL.flockTick(scene, dt); animHens(dt, t); animBubbles(t);
+  syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, !IN && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
-  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); homeTick(); }
+  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); homeTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   others.forEach(o => { if (!stepWalker(o, dt, 1.9)) idle(o, dt); emoPose(o, !o.path.length); });
@@ -1713,4 +1744,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

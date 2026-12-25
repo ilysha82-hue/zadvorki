@@ -41,3 +41,14 @@ test('отдых, звёзды, голуби и мангал: награда о�
     for (const [k, n] of DISHES.grillveg.need) St.addTo(s.store, k, n, 10); assert.equal(St.act.grill(0, 4, 'grillveg').k, 'grillveg'); assert.equal(typeof St.act.grill(0, 4, 'shchi'), 'string');
   } finally { St.net.skew = skew; }
 });
+test('ночные гости: приходят ночью, каждый — один раз', () => {
+  const s = fresh({ plots: [{ owner: 'me', items: [{ id: 1, type: 'coop', x: 0, z: 0, r: 0 }] }] }), ms = Math.ceil(Date.now() / 18e5) * 18e5, seen = {};
+  try {
+    for (let n = 0; n < 40; n++) {
+      St.net.skew = ms + n * 18e5 + 6e4 - Date.now(); assert.equal(St.visitors().length, 0); assert.equal(typeof St.act.critter('fox'), 'string');
+      St.net.skew += 23 * 60e3; for (const { k, pi } of St.visitors()) { assert.equal(pi, 0); const r = St.act.critter(k); assert.equal(r.k, k); seen[k] = (seen[k] || 0) + 1; assert.equal(typeof St.act.critter(k), 'string'); } assert.equal(St.visitors().length, 0);
+    }
+    for (const k of ['fox', 'hedgehog', 'owl']) assert.ok(seen[k] > 15 && seen[k] < 40, k + seen[k]);
+    s.plots[0].items = []; for (let n = 50; n < 70; n++) { St.net.skew = ms + n * 18e5 + 24 * 60e3 - Date.now(); assert.ok(!St.visitors().some(q => q.k === 'fox')); }
+  } finally { St.net.skew = 0; }
+});

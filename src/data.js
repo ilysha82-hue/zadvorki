@@ -522,6 +522,8 @@ export const DISHES = {
   grillcorn: { name: 'Печёная кукуруза', icon: '🌽', buff: 'walk', min: 40, grill: true, need: [['corn', 2], ['butter', 1], ['logs', 1]], time: 0, xp: 22 },
 };
 CRAFT.kitchen = Object.entries(DISHES).map(([k, d]) => ({ k, need: d.need, time: d.time, xp: d.xp, fire: d.fire, grill: d.grill }));
+// ночные гости двора: как часто заглядывают
+export const GUESTS = { fox: { name: 'Лиса', icon: '🦊', p: .8 }, hedgehog: { name: 'Ёжик', icon: '🦔', p: .8 }, owl: { name: 'Сова', icon: '🦉', p: .65 } };
 // отдых: какую прибавку даёт и на сколько минут; снова — через REST
 export const RELAX = { bathhouse: { buff: 'work', min: 20 }, japan: { buff: 'crop', min: 20 } }, REST = 2 * 3600e3, SPY = 5 * 60e3;
 // созвездия обсерватории: звёзды (x, y от −1 до 1) и линии; каждую ночь видно одно

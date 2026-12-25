@@ -471,8 +471,8 @@ export function smithy(ripe) {
 }
 // питомец: [тело, светлое, тёмное, масштаб]; ноги и хвост — отдельно, чтобы бегал и вилял
 const PET = { cat: ['#8f8a86', '#f4f0e8', '#5d5956', .8], dog: ['#c98a4a', '#f6ead2', '#7a4a26', 1], raccoon: ['#8d9094', '#e9e9e6', '#33353a', .88], fox: ['#e2702c', '#fbf3e6', '#3a2a24', .95], deer: ['#b5793f', '#f6ead2', '#5a3a22', 1.12] };
-export function pet(kind) {
-  const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
+export function pet(kind, wild) { // wild — без ошейника
+  const [c, lt, dk, s] = PET[kind], g = new THREE.Group(), P = (n, f) => { const o = make(`pet|${kind}|${n}${wild ? '|w' : ''}`, () => { const [k] = kits(); f(k); return [[k, matSolid]]; }); g.add(o); return o; };
   const body = P('body', k => {
     k.ball(.15, c, 0, .31, -.02, .95, .95, 1.65, 10); k.ball(.1, lt, 0, .27, .13, .95, 1, 1.1, 8);
     k.ball(.135, c, 0, .47, .27, 1.08, .95, 1, 10);
@@ -485,7 +485,7 @@ export function pet(kind) {
       else if (kind === 'raccoon') { k.ball(.05, dk, x * .095, .59, .24, 1, 1, .5, 7); k.ball(.03, lt, x * .095, .59, .255, 1, 1, .5, 6); }
       else { k.cone(.055, .14, c, x * .085, .62, .25, 0, 0, x * -.15, 4); k.cone(.03, .08, kind === 'fox' ? dk : '#e8a9a4', x * .085, .615, .268, 0, 0, x * -.15, 4); }
     }
-    k.torus(.1, .018, { cat: '#d4432f', dog: '#3d7ac4', raccoon: '#f0b429', fox: '#4e9a5a', deer: '#d4322f' }[kind], 0, .39, .19, Math.PI / 2 - .5, 0, 0); k.ball(.022, '#ffd23a', 0, .345, .29, 1, 1, 1, 6);
+    if (!wild) k.torus(.1, .018, { cat: '#d4432f', dog: '#3d7ac4', raccoon: '#f0b429', fox: '#4e9a5a', deer: '#d4322f' }[kind], 0, .39, .19, Math.PI / 2 - .5, 0, 0); if (!wild) k.ball(.022, '#ffd23a', 0, .345, .29, 1, 1, 1, 6);
     if (kind === 'cat') for (const z of [-.12, 0, .1]) k.box(.2, .02, .035, dk, 0, .452, z, 0, 0, 0, .008);
   });
   const legs = [[-.075, .15], [.075, .15], [-.075, -.17], [.075, -.17]].map(([x, z]) => { const o = P('leg', k => { k.cyl(.035, .03, .24, c, 0, -.1, 0, 0, 0, 0, 7); k.ball(.04, kind === 'cat' || kind === 'dog' ? lt : dk, 0, -.2, .012, 1, .7, 1.25, 7); }); o.position.set(x, .225, z); return o; });
