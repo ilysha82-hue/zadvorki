@@ -562,6 +562,8 @@ export const CONSTS = {
   dolphin: { name: 'Дельфин', p: [[-.5, -.5], [0, -.62], [.25, -.12], [-.25, 0], [.62, .75]], e: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4]] },
 };
 // цена блюда — на треть дороже продуктов
+// фото с другом: подарок жителя за три сердечка
+for (const n of NEIGHBORS) FURN['ph_' + n.id] = { name: 'Фото: ' + n.name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon: '🖼️', won: true };
 export const rawPrice = k => RES[k]?.price || CROPS[k]?.sell || ITEMS[k].prod.coins / (ANIMALS[k]?.base || 1);
 for (const [k, d] of Object.entries(DISHES)) RES[k] = { name: d.name, icon: d.icon, price: Math.round(d.need.reduce((s, [g, n]) => s + rawPrice(g) * n, 0) * 1.35 / 5) * 5 };
 // общие стройки улицы: материалы несут все игроки (coins — серебро), готовое здание помогает каждому.

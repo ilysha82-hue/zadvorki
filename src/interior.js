@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Kit, matSolid0 as matSolid } from './kit.js';
 import { matWin, matGlass, matLamp, hearthFlames } from './models.js';
-import { FURN } from './data.js';
+import { FURN, NEIGHBORS } from './data.js';
 
 export const RX = 0, RZ = -1000;
 
@@ -93,7 +93,7 @@ export function furnModel(type) {
   let parts = cache.get(type);
   if (!parts) {
     const k = new Kit(.04), lamp = new Kit(0), gl = new Kit(0), fk = new Kit(0);
-    (FURN_MODELS[type] || FURN_MODELS.chest)(k, lamp, gl, fk);
+    type.startsWith('ph_') ? photo(k, type.slice(3)) : (FURN_MODELS[type] || FURN_MODELS.chest)(k, lamp, gl, fk);
     parts = [[k, matSolid], [lamp, matLamp], [gl, matGlass], [fk, matLamp]].map(([x, m]) => x.parts.length ? [x.geo(), m] : null);
     cache.set(type, parts);
   }
@@ -132,6 +132,14 @@ export const FURN_SEATS = {
   sofa: { slots: [[-.8, .62, .14, 0], [0, .62, .14, 0], [.8, .62, .14, 0]] }, banquette: { slots: [[-.42, .58, .05, 0], [.42, .58, .05, 0]] },
   bed: { slots: [[-.45, .82, .55, 0], [.45, .82, .55, 0]], bed: true }, bed1: { slots: [[0, .82, .6, 0]], bed: true },
 };
+// фото жителя в рамке на столике
+function photo(k, id) {
+  const L = NEIGHBORS.find(n => n.id === id).look, two = { sokol: ['#d87a5a', '#8a5a34'], lena: ['#4a7ab0', '#5a3a24'] }[id];
+  k.cyl(.3, .3, .05, '#a8763f', 0, .6, 0, 0, 0, 0, 20); k.cyl(.04, .05, .56, '#7a5232', 0, .3, 0, 0, 0, 0, 10); k.cyl(.2, .24, .05, '#7a5232', 0, .03, 0, 0, 0, 0, 18);
+  k.box(.52, .6, .05, '#d8a83a', 0, .95, -.02, 0, 0, 0, .02); k.box(.44, .52, .03, '#a9d4e8', 0, .95, .005, 0, 0, 0, 0); k.box(.44, .13, .02, '#8cc46a', 0, .755, .018, 0, 0, 0, 0);
+  const man = (x, y, s, shirt, hair) => { k.ball(.12 * s, shirt, x, y - .17 * s, .03, 1.15, 1, .35, 14); k.ball(.095 * s, hair, x, y + .015 * s, .025, 1.08, 1.08, .4, 14); k.ball(.085 * s, '#f0c8a4', x, y - .012 * s, .042, 1, 1, .4, 14); for (const e of [-1, 1]) k.ball(.012 * s, '#2a1e18', x + e * .032 * s, y, .076, 1, 1.2, .5, 6); k.box(.05 * s, .01, .008, '#a8483a', x, y - .045 * s, .074, 0, 0, 0, 0); };
+  if (two) { man(-.1, 1.0, .95, L.shirt, L.hair); man(.1, .95, .85, ...two); } else man(0, 1.0, 1.25, L.shirt, L.hair);
+}
 const FURN_MODELS = {
   sofa(k) {
     k.box(2.7, .42, .85, '#4a7a9a', 0, .32, .02, 0, 0, 0, .1); k.box(2.7, .8, .26, '#3f6a88', 0, .6, -.32, 0, 0, 0, .1);

@@ -9,6 +9,9 @@ import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
 import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
 import { planted } from './state.js';
+import { PALS, HEARTS, TASTE, heartsOf, heartFill } from './friends.js';
+import { pal, friendDay } from './state.js';
+import { NEIGHBORS } from './data.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { RINK, HILL } from './layout.js';
 import { HALLS, hasEx, hallHave, hallFull, hintOf } from './museum.js';
@@ -289,6 +292,22 @@ function winterPanel() {
     <div class="wpr">${PRIZES.map(([n, kind, k]) => { const ok = w.f >= n; return `<div class="${ok ? 'ok' : ''}" title="${t(G(k).name)}">${kind === 'pet' ? img(petIcon(k), G(k).icon, 'li') : kind === 'won' ? img(furnIcon(k), G(k).icon, 'li') : `<span class="li" ${''}>${G(k).icon}</span>`}<b>${t(G(k).name)}</b><i>${ok ? '✔' : `❄️ ${n}`}</i></div>`; }).join('')}</div><div class="pb"><div style="width:${Math.min(100, w.f / top * 100)}%"></div></div>`;
 }
 const popc = n => { let c = 0; for (; n; n &= n - 1) c++; return c; };
+// друг-житель: сердечки, просьба, подарок, награды
+export const friendOn = () => cur?.kind === 'friend' ? cur.ex : null;
+let frTip = false;
+const hearts = p => { const l = heartsOf(p); return `<span class="hrt">${HEARTS.map((_, i) => `<i style="--f:${i < l ? 100 : i === l ? Math.round(heartFill(p) * 100) : 0}%">❤</i>`).join('')}</span>`; };
+function friendPanel(id) {
+  const P = PALS[id], f = pal(id), l = heartsOf(f.p), d = friendDay(), at = A.friendAt(id), near = at === 'near', nm = NEIGHBORS.find(n => n.id === id).name;
+  let h = `<h2>${P.icon} ${t(nm)}</h2>${hearts(f.p)}<div class="guest">${near ? `<button data-a="emo" data-v="wave" title="${t('Помахать')}">👋</button>${holiday() ? `<button data-a="frsnow" title="${t('Снежок')}">⚪</button>` : ''}` : at === 'out' ? `<button data-a="frgo">🚶 ${t('Подойти')}</button>` : `<span class="ab">${at === 'sleep' ? '😴' : '🏠'} ${t('Сейчас не на улице')}</span>`}</div>`;
+  const W = [['🪙', 1], ['🤫', 1], ['🖼️', 1], [goodsInfo(P.box[0]).icon, f.b !== d], ['💧', f.w !== d]], T = ['Монеты', 'Секрет', 'Фото', 'Гостинец', 'Полить грядки'];
+  h += `<div class="frw">${W.map(([ic, on], i) => { const ok = i < l, act = ok && on && (i === 1 || i > 2 && near); return `<button ${act ? `data-a="frw" data-v="${i}"` : 'disabled'} class="${ok ? 'ok' : ''} ${act && i > 2 ? 'new' : ''}" title="${t(T[i])}"><span>${i === 2 && ok ? img(furnIcon('ph_' + id), ic, 'fi') : ic}</span><i>${ok ? i > 2 && !on ? '⏳' : '✔' : i + 1 + '❤'}</i></button>`; }).join('')}</div>`;
+  if (frTip && l >= 2) h += `<div class="state">🤫 ${t(P.tip)}</div>`;
+  if (f.q) { const g = goodsInfo(f.q.k), hv = haveGoods(f.q.k), ok = hv >= f.q.n; h += `<div class="line ord"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ond"><span class="${ok ? 'got' : 'lack'}">${Math.min(hv, f.q.n)}/${f.q.n}</span></div><div class="ab">${coin(f.q.c)} · ❤</div></div><button data-a="frask" class="ok" ${ok && near ? '' : 'disabled'}>${t('Отдать')}</button></div>`; }
+  if (f.g === d) return h + `<h3>🎁 ✔</h3>`; if (!near) return h;
+  const G = {}; for (const a of [S.store, S.bag]) for (const x of a) if (x) G[x.k] = (G[x.k] || 0) + x.n;
+  return h + `<h3>🎁 ${t('Подарить')}</h3><div class="inv big frg">${Object.entries(G).map(([k, n]) => { const g = goodsInfo(k), q = f.k?.[k]; return `<button class="cell f" data-a="frgift" data-v="${k}" title="${t(g.name)}"><span>${g.icon}</span><b>${n}</b>${q != null ? `<em>${TASTE[q]}</em>` : ''}</button>`; }).join('')}</div>`;
+}
+const friendList = () => `<div class="list frl">${NEIGHBORS.map(n => { const f = pal(n.id), at = A.friendAt(n.id), d = friendDay(); return `<button class="line" data-a="friend" data-v="${n.id}"><span class="face">${PALS[n.id].icon}</span><div><b>${t(n.name)}</b>${hearts(f.p)}</div><span class="ab">${f.g === d ? '' : '🎁'}${f.q ? goodsInfo(f.q.k).icon : ''} ${at === 'sleep' ? '😴' : at === 'home' ? '🏠' : ''}</span></button>`; }).join('')}</div>`;
 function snowmanPanel(it) {
   const m = it.sm || [0, 0, 0], row = (j, L, f) => `<div class="kinds">${L.map((x, i) => `<button data-a="smd" data-v="${j}:${i}" class="${m[j] === i ? 'on' : ''}">${f(x)}</button>`).join('')}</div>`;
   return `<h2>⛄ ${t('Снеговик')}</h2>` + row(0, SM_HATS, x => x) + row(1, SM_SCARF, c => `<i class="smc" style="background:${c}"></i>`) + row(2, SM_FACES, x => x) + `<div class="guest"><button data-a="smove" class="ghost">⚙️</button></div>`;
@@ -407,7 +426,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -475,6 +494,7 @@ function render() {
   }
   else if (kind === 'winter') h += winterPanel();
   else if (kind === 'snowman') h += snowmanPanel(it);
+  else if (kind === 'friend') h += friendPanel(ex);
   else if (kind === 'bloom') h += bloomPanel(pi, it);
   else if (kind === 'wine' && it.type === 'nursery') h += nurseryPanel(pi, it);
   else if (kind === 'wine') { // винодельня и кузница: заказ, очередь, готовое
@@ -669,6 +689,12 @@ function onPanel(e) {
   if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
   if (a === 'smd') { const it = item(pi, id), m = [...(it?.sm || [0, 0, 0])], [j, i] = v.split(':').map(Number); m[j] = i; const r = act.snowDress(pi, id, ...m); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'smove') return open('item', pi, id);
+  if (a === 'friend') { frTip = false; return A.friendFind(v); }
+  if (a === 'frgo') return A.friendGo(ex);
+  if (a === 'frsnow') return A.friendSnow(ex);
+  if (a === 'frgift') { const r = act.friendGift(ex, v); if (r && r.n) A.friendGot(ex, r, goodsInfo(v).icon); return err(r); }
+  if (a === 'frask') { const r = act.friendAsk(ex); if (r && r.n) A.friendGot(ex, { ...r, q: 2, coins: r.coins + r.c }); return err(r); }
+  if (a === 'frw') { if (v === '1') { frTip = !frTip; return render(); } if (v === '3') { const r = act.friendBox(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} ×${r.n} → 🏠`, 'big'); return err(r); } const r = act.friendHelp(ex); if (r && r.n) { toast(`💧 ×${r.n}`, 'big'); A.friendHelp(ex, r.beds); } return err(r); }
   if (a === 'snowat') return A.snowMan(+v);
   if (a === 'bloom') { close(); return A.bloom(pi, id, v || null); }
   if (a === 'fls') { flS = v; return render(); }
@@ -867,7 +893,8 @@ function petPanel(L) {
 const skillSign = { garden: '🥕 +', forager: '🍄 +', wood: '⏱ −', carpenter: '⏱ −', smith: '⏱ −', miner: '⏱ −', tailor: '⏱ −', fisher: '⏱ −', cook: '⏱ −' };
 function heroPanel() {
   const L = level().lvl, cur = S.wear[wslot];
-  const tabs = `<h2>🧑‍🌾 ${S.name || ME.login || t('Персонаж')}</h2><div class="ptabs"><button data-a="ptab" data-v="look" class="${ptab === 'look' ? 'on' : ''}">👕 ${t('Одежда')}</button><button data-a="ptab" data-v="skills" class="${ptab === 'skills' ? 'on' : ''}">⭐ ${t('Умения')}</button><button data-a="ptab" data-v="pet" class="${ptab === 'pet' ? 'on' : ''}">🐾 ${t('Питомец')}</button></div>`;
+  const tabs = `<h2>🧑‍🌾 ${S.name || ME.login || t('Персонаж')}</h2><div class="ptabs"><button data-a="ptab" data-v="look" class="${ptab === 'look' ? 'on' : ''}">👕 ${t('Одежда')}</button><button data-a="ptab" data-v="skills" class="${ptab === 'skills' ? 'on' : ''}">⭐ ${t('Умения')}</button><button data-a="ptab" data-v="pet" class="${ptab === 'pet' ? 'on' : ''}">🐾 ${t('Питомец')}</button><button data-a="ptab" data-v="fr" class="${ptab === 'fr' ? 'on' : ''}">❤️ ${t('Друзья')}</button></div>`;
+  if (ptab === 'fr') return tabs + friendList();
   if (ptab === 'pet') return tabs + petPanel(L);
   if (ptab === 'skills') return tabs + `<div class="mytools">${Object.keys(TOOLS).map(k => `<span title="${t(TOOLS[k].name)}">${toolIcon(k, toolLv(k))}<i>${'★'.repeat(toolLv(k)) || '·'}</i></span>`).join('')}</div>` + '<div class="skills">' + Object.entries(SKILLS).map(([k, s]) => { const o = skillOf(S.skills?.[k]); return `<div class="skill"><span class="li">${s.icon}</span><div><b>${t(s.name)}</b><div class="pb"><div style="width:${o.cur / o.need * 100}%"></div></div></div>${skillUp(k, S.skills?.[k]) ? `<i>${skillSign[k]}${Math.round(skillUp(k, S.skills[k]) * 100)}%</i>` : ''}<em>${o.lvl}</em></div>`; }).join('') + '</div>';
   let h = tabs + `

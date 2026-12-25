@@ -7,6 +7,7 @@ import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
+import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
@@ -306,6 +307,7 @@ export const GOALS = [
   ].map(([text, v, n, reward]) => ({ text, v, n, reward, done: () => v() >= n })),
   { text: 'Сдайте находку в музей', done: () => st('museum') >= 1, reward: 150 },
   { text: 'Скрестите цветы в питомнике', done: () => st('crossed') >= 1, reward: 200 },
+  { text: 'Подружитесь с жителем посёлка', done: () => Object.values(S.pal || {}).some(f => f.p >= HEARTS[0]), reward: 100 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -342,6 +344,15 @@ function flakeAdd() { // +1 снежинка; на пороге — подаро
   const f = ++S.wn.f, P = PRIZES.find(p => p[0] === f); if (!P) return { k: 1, f }; const [, kind, k] = P;
   if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
   if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } return { k: 1, f, gift: k, kind };
+}
+// дружба: запись о жителе; pal — для чтения, palAdd — прибавить очки и выдать подарки за сердечки
+export const pal = id => S.pal?.[id] || { p: 0 };
+export const friendDay = () => today();
+const palOf = id => (S.pal ??= {})[id] ??= { p: 0 };
+function palAdd(id, n) {
+  const f = palOf(id), a = heartsOf(f.p), b = heartsOf(f.p += n); let coins = 0;
+  for (let l = a; l < b; l++) { coins += COINS[l]; if (l === 2) { const k = 'ph_' + id; S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 }; } }
+  if (coins) gain(coins, 10 * (b - a)); return { n, up: b > a ? b : 0, coins };
 }
 function learn(k) { // новый сорт; все девять цветов вида — премия
   if (S.fl?.[k]) return false; S.fl = { ...S.fl, [k]: 1 }; const s = partsOf(k).s, all = FLOWERS.filter(q => partsOf(q).s === s).every(q => S.fl[q]); if (all) gain(SET_COINS, 50); return all;
@@ -619,6 +630,30 @@ export const act = {
   snowball() {
     if (!holiday(now())) return 'Зима закончилась';
     const w = winterDay(); bump('snowball'); if (w.sb >= BALLS) { done(); return { k: null }; } w.sb++; gain(0, 2); const g = flakeAdd(); done(); return g;
+  },
+  // дружба с жителями: поговорить (раз в день даёт просьбу), подарить, выполнить просьбу, взять гостинец, позвать полить
+  friendHi(id) {
+    if (!isPal(id)) return 'Нельзя'; const f = palOf(id), d = today(); if (f.h === d) return { old: true };
+    f.h = d; if (f.qd !== d) f.q = { ...wishFor(id, d, level().lvl, orderPool()), d }; const r = palAdd(id, PTS.hi); done(); return r;
+  },
+  friendGift(id, k) {
+    if (!isPal(id) || !isGoods(k)) return 'Нельзя'; const f = palOf(id); if (f.g === today()) return 'Сегодня вы уже дарили подарок';
+    if (haveGoods(k) < 1) return t('Не хватает: {}', t(goodsInfo(k).name));
+    takeGoods(k, 1); const q = tasteOf(id, k); f.g = today(); f.k = { ...f.k, [k]: q }; bump('gift'); gain(0, 5); const r = palAdd(id, PTS.gift[q]); done(); return { ...r, q };
+  },
+  friendAsk(id) {
+    if (!isPal(id)) return 'Нельзя'; const f = palOf(id), q = f.q; if (!q) return 'Нельзя'; if (haveGoods(q.k) < q.n) return 'Пока не хватает товара';
+    takeGoods(q.k, q.n); f.q = null; f.qd = today(); bump('wish'); gain(q.c, 10); const r = palAdd(id, PTS.ask); done(); return { ...r, c: q.c };
+  },
+  friendBox(id) {
+    if (!isPal(id)) return 'Нельзя'; const f = palOf(id); if (heartsOf(f.p) < 4) return 'Нельзя'; if (f.b === today()) return 'Новый гостинец — завтра';
+    const [k, n] = PALS[id].box; if (!addTo(S.store, k, n, Math.round(rawPrice(k) * n))) return 'Склад дома полон — продайте что-нибудь';
+    f.b = today(); done(); return { k, n };
+  },
+  friendHelp(id) {
+    if (!isPal(id)) return 'Нельзя'; const f = palOf(id); if (heartsOf(f.p) < 5) return 'Нельзя'; if (f.w === today()) return 'Сегодня друг уже помогал'; const beds = [];
+    S.plots.forEach((p, i) => { if (isMine(i)) for (const it of p.items || []) if (def(it).bed && it.crop && !it.crop.w && !ready(i, it)) { it.crop.t -= Math.round(growTime(i, it) * 1000 * HELP_CUT); it.crop.w = 1; beds.push([i, it.id]); } });
+    if (!beds.length) return 'Поливать пока нечего'; f.w = today(); done(); return { n: beds.length, beds: beds.slice(0, 5) };
   },
   // снеговик: скатать следующий ком, нарядить
   snowRoll(i, id) {
