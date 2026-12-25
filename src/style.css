@@ -382,3 +382,6 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 .ftok { float: right; font-size: 17px; margin-right: 34px; } .fpr { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; } .line .fi { width: 40px; height: 40px; object-fit: contain; }
 /* музей */
 .mz .cell.no { opacity: .55; } .mz .cell.no span { filter: brightness(0) opacity(.45); } .mz .cell.got b { color: #8fe07a; } .mz .cell.f:not(.got) { box-shadow: 0 0 0 2px #f2b632; } .kinds button.gift { box-shadow: 0 0 0 2px #f2b632; }
+/* питомник */
+.xfl { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; font-weight: 900; font-size: 18px; } .xfl > span, #panel .xfl button:not(.ok) { width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border-radius: 12px; background: #fff; box-shadow: 0 0 0 2px #e6d3b0; margin: 0; } #panel .xfl button.e { box-shadow: none; border: 2px dashed #c9b48c; background: none; } .xfl .gi { width: 36px; height: 36px; } .xfl .q { color: #b896ea; font-size: 26px; } #panel .xfl .ok { margin: 0 0 0 auto; width: auto; padding: 10px 12px; white-space: nowrap; font-size: 14px; }
+.mz .cell.gr { box-shadow: 0 0 0 2px #6aa84a; } #panel .buy3 { margin-top: 8px; } #panel .buy3 button { color: #4a3524; font-weight: 800; width: auto; height: auto; padding: 4px 10px; display: flex; align-items: center; gap: 4px; font-size: 14px; }

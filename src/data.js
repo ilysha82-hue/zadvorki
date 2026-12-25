@@ -140,7 +140,13 @@ export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 }, go
 const shroomIcon = (cap, hi, stem) => `<svg class="gi" viewBox="0 0 32 32"><path d="M12 16h8l2 11q-6 4-12 0z" fill="${stem}"/><path d="M2 18Q3 4 16 4t14 14q-14 5-28 0z" fill="${cap}"/><path d="M7 13q3-6 9-6-5 3-6 7z" fill="${hi}"/></svg>`;
 const berryIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 12Q8 2 3 8q4 7 13 4zM16 12q4-11 12-8 0 8-12 8z" fill="#5d9d47"/><g fill="${c}"><circle cx="10" cy="17" r="6"/><circle cx="22" cy="17" r="6"/><circle cx="16" cy="24" r="6"/></g><g fill="${hi}"><circle cx="8.500" cy="15" r="1.600"/><circle cx="20.500" cy="15" r="1.600"/><circle cx="14.500" cy="22" r="1.600"/></g></svg>`;
 const CONE_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M15 2h2v5h-2z" fill="#5a3a22"/><path d="M16 5q11 5 9 14-2 8-9 11-7-3-9-11Q5 10 16 5z" fill="#935c30"/><path d="M8 13q4 4 8 0 4 4 8 0M7 19q4.500 4 9 0 4.500 4 9 0M9.500 25q3 3 6.500 0 3.500 3 6.500 0" fill="none" stroke="#5a3418" stroke-width="1.800" stroke-linecap="round"/></svg>';
-export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
+import { FLOWERS, partsOf, flowerName } from './flowers.js';
+const HEAD = {
+  tulip: (c, h) => `<path d="M15 16h2v14h-2z" fill="#5c9a3c"/><path d="M16 29Q7 27 6 18q8 2 10 11zM16 29q9-2 10-11-8 2-10 11z" fill="#74b34a"/><path d="M8 4q4 1 5 4l3-6 3 6q1-3 5-4 2 14-8 15Q6 18 8 4z" fill="${c}"/><path d="M13 8l3-6 3 6q0 8-3 11-3-3-3-11z" fill="${h}"/>`,
+  rose: (c, h) => `<path d="M15 16h2v14h-2z" fill="#4f8f37"/><path d="M16 26q-9 1-11-6 9-2 11 6zM17 23q8 0 9-7-8 0-9 7z" fill="#5ea442"/><circle cx="16" cy="11" r="9.500" fill="${c}"/><path d="M9 9q3-6 9-5 6 2 5 8-2 5-7 5-5-1-5-5 1-4 5-4 3 1 3 4-1 2-3 2" fill="none" stroke="${h}" stroke-width="2" stroke-linecap="round"/>`,
+  lily: (c, h) => `<path d="M15 14h2v16h-2z" fill="#5c9a3c"/><path d="M16 28Q8 28 4 21q9-1 12 7zM16 28q8 0 12-7-9-1-12 7z" fill="#74b34a"/><g fill="${c}"><path d="M16 13Q9 9 16 0q7 9 0 13z"/><path d="M16 13q-9 3-13-6 11-2 13 6zM16 13q9 3 13-6-11-2-13 6z"/><path d="M16 12q-1 9-10 8 1-9 10-8zM16 12q1 9 10 8-1-9-10-8z"/></g><circle cx="16" cy="12" r="3" fill="${h}"/><circle cx="16" cy="12" r="1.500" fill="#f0a020"/>`,
+};
+export const RES = { ...Object.fromEntries(FLOWERS.map(k => { const { s, C } = partsOf(k); return [k, { name: flowerName(k), icon: `<svg class="gi" viewBox="0 0 32 32">${HEAD[s](C[2], C[3])}</svg>`, price: C[4] }]; })), logs: { name: 'Брёвна', icon: '🪵', price: 12 }, matches: { name: 'Спички', icon: MATCH_ICON, price: 5 },
   // добыто в шахте
   stone: { name: 'Камень', icon: '🪨', price: 4 }, copperore: { name: 'Медная руда', icon: oreIcon('#e8763a', '#f9b48a'), price: 12 }, ironore: { name: 'Железная руда', icon: oreIcon('#9fb4cc', '#dbe6f2'), price: 15 },
   goldore: { name: 'Золотая руда', icon: oreIcon('#ffcc33', '#fff0a8'), price: 32 }, emerald: { name: 'Изумруд', icon: GEM_ICON, price: 90 },
@@ -251,6 +257,7 @@ export const ITEMS = {
   icecastle:  { name: 'Ледяной замок', cat: 'newyear', price: 900, lvl: 5, w: 3, d: 3, icon: '🏰', uyut: 18, h: 2.6, desc: 'Уют +18.' },
 
   flowers:    { name: 'Клумба', cat: 'shrubs', price: 30, lvl: 1, w: 1, d: 1, icon: '🌷', uyut: 2, repeat: true, desc: 'Уют +2.' },
+  nursery:    { name: 'Питомник', cat: 'shrubs', price: 450, lvl: 3, w: 2, d: 2, icon: '🌸', unique: true, wine: true, uyut: 6, h: 1.9, desc: 'Уют +6.' },
   bush:       { name: 'Куст', cat: 'shrubs', price: 20, lvl: 1, w: 1, d: 1, icon: '🌿', uyut: 1, repeat: true, desc: 'Уют +1.' },
   bench:      { name: 'Скамейка', cat: 'decor', price: 80, lvl: 1, w: 2, d: 1, icon: '🪑', uyut: 4, seat: true, desc: 'На двоих. Нажмите, чтобы присесть. Уют +4.' },
   pool:       { name: 'Надувной бассейн', cat: 'decor', price: 300, lvl: 3, w: 2, d: 2, icon: '🛟', uyut: 9, seat: true, desc: 'На троих: можно плескаться или лежать на воде. Уют +9.' },

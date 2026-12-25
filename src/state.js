@@ -7,6 +7,7 @@ import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
+import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
@@ -120,7 +121,7 @@ const near = (i, it, key) => S.plots[i].items.filter(o => o !== it && def(o).boo
 // пристройка дома участка работает (терраса — только пока крыша прямая); homeExt — есть хоть в одном своём доме
 export const extOn = (h, k) => !!h?.ext?.[k] && (!HOUSE_EXT[k].flat || h.roof === 'flat');
 export const homeExt = k => S.plots.some(p => p && p.owner === 'me' && extOn(p.house, k));
-export function uyut(i) { const h = S.plots[i].house; return S.plots[i].items.reduce((a, it) => a + (def(it).uyut || 0), 0) + Object.keys(HOUSE_EXT).reduce((a, k) => a + (HOUSE_EXT[k].uyut && extOn(h, k) ? HOUSE_EXT[k].uyut : 0), 0); }
+export function uyut(i) { const h = S.plots[i].house; return S.plots[i].items.reduce((a, it) => a + (def(it).uyut || 0) + (it.v ? COLORS[partsOf(it.v).c][5] : 0), 0) + Object.keys(HOUSE_EXT).reduce((a, k) => a + (HOUSE_EXT[k].uyut && extOn(h, k) ? HOUSE_EXT[k].uyut : 0), 0); }
 export function plotBonus(i) {
   const p = S.plots[i];
   return Math.min(UYUT_CAP, uyut(i)) / 100 + (HOUSE_LEVELS[(p.house?.level || 1) - 1]?.bonus || 0) + (p.items.some(it => def(it).bonus) ? .1 : 0);
@@ -214,6 +215,7 @@ function takeGoods(k, n) { // вернёт, сколько стоило взят
 export { haveGoods };
 // винодельня: wq — очередь заказов, ws — когда начат первый, wo — готовое (ждёт, пока заберут), wt — длина всей очереди (для колбы)
 export function wineInfo(it) {
+  if (it?.type === 'nursery') { const c = it.cr, T = CROSS_TIME * 1000, left = c ? Math.max(0, c.t + T - now()) : 0; return { out: {}, rest: c && left ? ['cross'] : [], t: c?.t, left, fill: c ? 1 - left / T : 1, n: c && !left ? 1 : 0 }; }
   const q = Array.isArray(it?.wq) ? it.wq : [], out = { ...(it?.wo || {}) }; let t = it?.ws, i = 0; const sp = it ? wineSpeed(it) * 1000 : 1000;
   while (i < q.length && t != null && now() >= t + WINE[q[i]].time * sp) { out[q[i]] = (out[q[i]] || 0) + 1; t += WINE[q[i]].time * sp; i++; }
   const rest = q.slice(i), left = rest.length ? Math.max(0, t + rest.reduce((a, k) => a + WINE[k].time * sp, 0) - now()) : 0;
@@ -302,6 +304,7 @@ export const GOALS = [
     ['Приготовьте 20 блюд', () => st('cook'), 20, 500], ['Сделайте сыр, масло или творог', () => st('cheese'), 1, 500], ['Доведите любое умение до 10 уровня', () => Math.max(1, ...Object.values(S.skills || {}).map(x => skillOf(x).lvl)), 10, 1000], ['Достигните 15 уровня', () => level().lvl, 15, 2000], ['Встретьте ночью лису, ёжика или сову', () => st('night'), 1, 150],
   ].map(([text, v, n, reward]) => ({ text, v, n, reward, done: () => v() >= n })),
   { text: 'Сдайте находку в музей', done: () => st('museum') >= 1, reward: 150 },
+  { text: 'Скрестите цветы в питомнике', done: () => st('crossed') >= 1, reward: 200 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -328,6 +331,17 @@ export function checkGoals() {
   while ((g = goals().find(q => q.done()))) { S.gd = [...doneGoals(), GOALS.indexOf(g)]; delete S.goal; gain(g.reward, 10); emit('goal', g); }
 }
 function done(msg) { checkGoals(); save(); emit('change'); return msg || null; }
+// сорта, растущие на своих клумбах: { сорт: сколько клумб }
+export function planted() { const G = {}; S.plots.forEach((p, i) => { if (isMine(i)) for (const it of p.items || []) if (it.v) G[it.v] = (G[it.v] || 0) + 1; }); return G; }
+function learn(k) { // новый сорт; все девять цветов вида — премия
+  if (S.fl?.[k]) return false; S.fl = { ...S.fl, [k]: 1 }; const s = partsOf(k).s, all = FLOWERS.filter(q => partsOf(q).s === s).every(q => S.fl[q]); if (all) gain(SET_COINS, 50); return all;
+}
+function crossTake(it) {
+  if (!wineInfo(it).n) return 'Пока ничего не готово';
+  const { a, b, n } = it.cr, R = q => { let h = Math.imul((n || 0) + 11, 2654435761) ^ Math.imul(it.id + q * 7919, 1597334677) ^ Math.imul(Math.floor(it.cr.t / 1000) | 0, 3812015801); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  const k = mix(a, b, R(1), R(2)); if (!addTo(S.store, k, 1, RES[k].price)) return 'Склад дома полон — продайте что-нибудь';
+  delete it.cr; const fresh = !S.fl?.[k], xp = 6 + partsOf(k).C[6] * (fresh ? 12 : 3), all = learn(k); bump('crossed'); train('garden', xp); gain(0, xp); done(); return { got: [[k, 1]], xp, fresh, all };
+}
 const bump = (k, n = 1) => { rollDay(); S.st[k] = st(k) + n; };
 
 // какая рыба клюнет: зависит от числа уже пойманных и места, поэтому браузер и сервер получают одно и то же
@@ -450,6 +464,27 @@ export const act = {
     it.load = 1; it.t = now(); emit('change'); save(); return null;
   },
   // винодельня: заказать n штук вина k (виноград со склада дома, потом из рюкзака)
+  // питомник: купить саженец, высадить на клумбу (k = null — выкопать), скрестить два сорта со своих клумб
+  seedling(k) {
+    if (!isFlower(k) || !BASE.includes(partsOf(k).c)) return 'Нельзя'; if (S.coins < SEEDLING) return 'Не хватает монет';
+    if (!addTo(S.store, k, 1, RES[k].price)) return 'Склад дома полон — продайте что-нибудь';
+    S.coins -= SEEDLING; const all = learn(k); done(); return { k, all };
+  },
+  bloom(i, id, k) {
+    if (!int(i, id) || (k !== null && !isFlower(k))) return 'Нельзя';
+    const it = item(i, id); if (!it || !['flowers', 'roses'].includes(it.type) || !isMine(i) || (it.v || null) === k) return 'Нельзя';
+    if (k && haveGoods(k) < 1) return t('Не хватает: {}', t(goodsInfo(k).name));
+    const old = it.v; if (k) takeGoods(k, 1);
+    if (old && !addTo(S.store, old, 1, RES[old].price)) { if (k) addTo(S.store, k, 1, RES[k].price) || addTo(S.bag, k, 1, RES[k].price); return 'Склад дома полон — продайте что-нибудь'; }
+    if (k) { it.v = k; bump('bloom'); train('garden', 2); gain(0, 2); } else delete it.v;
+    done(); return { k, old: old || null };
+  },
+  cross(i, id, a, b) {
+    if (!int(i, id) || !isFlower(a) || !isFlower(b) || partsOf(a).s !== partsOf(b).s) return 'Нельзя';
+    const it = item(i, id), G = planted(); if (!it || it.type !== 'nursery' || S.plots[i].owner !== 'me' || it.cr) return 'Нельзя';
+    if (!G[a] || !G[b] || (a === b && G[a] < 2)) return 'Нельзя';
+    it.cr = { a, b, t: now(), n: st('cross') }; bump('cross'); done(); return null;
+  },
   wineOrder(i, id, k, n) {
     if (!int(i, id, n) || !own(WINE, k) || n < 1 || n > WINE_QUEUE) return 'Нельзя';
     const it = item(i, id), rc = WINE[k]; if (!it || rc.at !== it.type || S.plots[i].owner !== 'me') return 'Нельзя';
@@ -539,6 +574,7 @@ export const act = {
   wineTake(i, id) {
     if (!int(i, id)) return 'Нельзя';
     const it = item(i, id); if (!it || !def(it).wine || S.plots[i].owner !== 'me') return 'Нельзя';
+    if (it.type === 'nursery') return crossTake(it);
     const w = wineSettle(it), got = Object.entries(it.wo).filter(([, n]) => n > 0);
     if (!got.length) return 'Пока ничего не готово';
     const free = S.store.filter(x => !x).length, need = got.filter(([k]) => !S.store.some(x => x && x.k === k)).length;
@@ -811,6 +847,7 @@ export const act = {
     const p = S.plots[i], it = item(i, id);
     if (!it || !editable(i)) return 'Нельзя';
     if (it.type === 'house' && !isTown(i)) return 'Дом продать нельзя — его можно переставить';
+    if (it.v && isMine(i) && !addTo(S.store, it.v, 1, RES[it.v].price)) return 'Склад дома полон — продайте что-нибудь'; // сорт с клумбы — на склад
     p.items.splice(p.items.indexOf(it), 1);
     if (!isTown(i)) S.coins += Math.floor(def(it).price / 2);
     return done();

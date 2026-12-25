@@ -14,7 +14,7 @@ test('идёт с полуночи субботы до полуночи поне
 });
 test('товары конкурсов есть в игре, жители набирают посильное', () => {
   for (const [c, C] of Object.entries(Fr.CONTESTS)) for (const k of C.k) { assert.ok(RES[k] || CROPS[k], k); for (let i = 0; i < 50; i++) { const s = Fr.judge(c, k, i * 90); assert.ok(s > 0 && s <= 100, c + s); } }
-  for (let id = 20000; id < 20050; id++) { const L = Fr.folkEntries(id); assert.equal(L.length, 20); assert.ok(L.every(e => e.s > 0 && e.s <= 86)); }
+  for (let id = 20000; id < 20050; id++) { const L = Fr.folkEntries(id); assert.equal(L.length, Object.keys(Fr.CONTESTS).length * 4); assert.ok(L.every(e => e.s > 0 && e.s <= 86)); }
 });
 test('конкурс: товар уходит, три попытки, остаётся лучшая, призы один раз', () => {
   const F = Fr.newFair(), d = player(), of = u => (u === 1 ? d : null), nm = () => 'Я'; Fr.fairTick(F, of, nm, SAT);

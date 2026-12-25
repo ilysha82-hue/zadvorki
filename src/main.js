@@ -35,6 +35,7 @@ import { openTir } from './tir.js';
 import { FAIR, MUSEUM } from './layout.js';
 import * as MZ from './museum-art.js';
 import { FISH } from './data.js';
+import { SET_COINS } from './flowers.js';
 import { HALLS, hasEx, hallFull, hintOf } from './museum.js';
 import { haveGoods } from './state.js';
 import { openStars, starsOpen, closeStars } from './stars.js';
@@ -402,7 +403,7 @@ function drawFlask(c, fill, text, done, hot) { // hot — над кузнице�
   body(); c.fillStyle = 'rgba(255,255,255,.92)'; c.fill();
   c.save(); body(); c.clip(); // вино снизу вверх
   const top = cy + r - fill * (2 * r + 6);
-  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, hot === 2 ? '#fffbe8' : hot ? '#ffc23a' : done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, hot === 2 ? '#f2d27a' : hot ? '#d8431a' : '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
+  const g = c.createLinearGradient(0, top, 0, cy + r); g.addColorStop(0, hot === 3 ? '#ffb0d0' : hot === 2 ? '#fffbe8' : hot ? '#ffc23a' : done ? '#b0306a' : '#9a3a7a'); g.addColorStop(1, hot === 3 ? '#d8437a' : hot === 2 ? '#f2d27a' : hot ? '#d8431a' : '#5a1440'); c.fillStyle = g; c.fillRect(0, top, 128, 148);
   c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(0, top, 128, 4); c.restore();
   body(); c.lineWidth = 6; c.strokeStyle = done ? '#5ea65a' : '#7a5a8a'; c.stroke();
   c.fillStyle = '#c8a070'; c.fillRect(cx - 15, 6, 30, 9); // пробка
@@ -425,7 +426,7 @@ function wineFlask(i, it, seen) {
     overlay.add(b); bubbles.set(key, b);
   }
   const done = !w.rest.length, text = done ? '✓ ' + w.n : clock2(w.left) + (w.n ? ' · ' + w.n : ''), sig = text + '|' + Math.round(w.fill * 60);
-  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done, it.type === 'smithy' ? 1 : it.type === 'cheesery' ? 2 : 0); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
+  if (b.flask.sig !== sig) { drawFlask(b.flask.cv.getContext('2d'), w.fill, text, done, it.type === 'smithy' ? 1 : it.type === 'cheesery' ? 2 : it.type === 'nursery' ? 3 : 0); b.flask.tex.needsUpdate = true; b.flask.sig = sig; }
   const pos = itemPos(it), c = toWorld(i, pos.x, pos.z);
   b.userData = { pick: { pi: i, id: it.id }, base: new THREE.Vector3(c.x, (def(it).h || 2) + .3, c.z), s: 1.15, ph: it.id * .7 };
 }
@@ -1040,6 +1041,9 @@ function finishJob() {
     const r = act.wineTake(j.pi, j.id);
     if (typeof r === 'string') return UI.toast(r, 'bad');
     UI.floater(wp, `${r.got.map(([k, n]) => `${RES[k].icon} ×${n}`).join(' ')} 🏠 <small>+${r.xp} ⭐</small>`, ''); syncAll();
+    if (r.fresh) { pop(wp.x, 1.3, wp.z); UI.toast(`${RES[r.got[0][0]].icon} ${tr('Новый сорт')}: ${tr(RES[r.got[0][0]].name)}!`, 'big'); } if (r.all) setTimeout(() => UI.toast('💐 ' + tr('Собраны все девять цветов!') + ` +${money(SET_COINS)}`, 'big'), 1600);
+  } else if (j.kind === 'bloom') {
+    const r = act.bloom(j.pi, j.id, j.v); if (typeof r === 'string') return UI.toast(r, 'bad'); syncAll(); UI.floater(wp, r.k ? `${RES[r.k].icon} 🌱` : `${RES[r.old].icon} 🏠`, 'plant');
   } else if (j.kind === 'water') {
     const r = act.water(j.pi, j.id); if (typeof r === 'string') { H.queue = H.queue.filter(q => q.kind !== 'water'); return UI.toast(r, 'bad'); }
     UI.floater(wp, `💧 +${money(r.coins)} <small>+${r.xp} ⭐</small>`, 'help');
@@ -1608,6 +1612,7 @@ function onClick(e) {
       return UI.open('seed', p.pi, p.id);
     }
     if (it.type === 'xtree' && WINTER && xReady()) { UI.close(); queueJob({ kind: 'xgift', pi: p.pi, id: p.id }); return; }
+    if (mine && (it.type === 'flowers' || it.type === 'roses')) return UI.open('bloom', p.pi, p.id); // клумба: какой сорт растёт
     if (it.type === 'store') return UI.open('shop', p.pi, p.id); // магазин: покупка и продажа
     return UI.open('item', p.pi, p.id);
   }
@@ -1730,6 +1735,7 @@ const API = {
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
+  bloom: (pi, id, v) => { H.queue = H.queue.filter(q => !(q.kind === 'bloom' && q.pi === pi && q.id === id)); queueJob({ kind: 'bloom', pi, id, v }); },
   wineTake: (pi, id) => queueJob({ kind: 'wine', pi, id }),
   forge: (pi, id, tool) => { H.queue = H.queue.filter(q => q.kind !== 'forge'); queueJob({ kind: 'forge', pi, id, tool }); },
   edit: editApi,

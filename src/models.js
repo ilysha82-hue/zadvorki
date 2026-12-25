@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { houseLights, xmodel } from './newyear.js';
 import { highModel } from './models-high.js';
+import { COLORS } from './flowers.js';
 import { Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
 import { PW, PD } from './layout.js';
 import { t } from './i18n.js';
@@ -619,6 +620,47 @@ export function roses() {
     return [[k, matSolid], [w, matWind]];
   });
 }
+// клумба с сортом из питомника: девять цветков в деревянном ящике
+const matPetal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 }); // цвет сорта виден и ночью
+matPetal.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * .22;'); };
+matPetal.customProgramCacheKey = () => 'petal';
+function bloom(k, f, sp, x, y, z, s, c, h, i) {
+  k.cyl(.013 * s, .017 * s, y, '#4f8f37', x, y / 2, z, 0, 0, 0, 5);
+  for (const q of [0, 2.6]) k.leaf(.2 * s, .06 * s, '#6aa84a', x + Math.cos(i + q) * .05, y * .42, z + Math.sin(i + q) * .05, .9, i + q, 0);
+  if (sp === 'tulip') { f.ball(.075 * s, c, x, y + .05 * s, z, 1, 1.25, 1, 9); for (let j = 0; j < 5; j++) { const a = j * 1.257 + i; f.cone(.036 * s, .1 * s, j % 2 ? c : h, x + Math.cos(a) * .05 * s, y + .13 * s, z + Math.sin(a) * .05 * s, Math.sin(a) * .2, 0, -Math.cos(a) * .2, 5); } }
+  else if (sp === 'rose') { f.ball(.085 * s, c, x, y + .04 * s, z, 1, .8, 1, 10); for (let j = 0; j < 6; j++) { const a = j * 1.047 + i; f.ball(.052 * s, j % 2 ? c : h, x + Math.cos(a) * .07 * s, y + .035 * s, z + Math.sin(a) * .07 * s, 1, .75, 1, 7); } for (let j = 0; j < 3; j++) { const a = j * 2.1; f.ball(.034 * s, j ? c : h, x + Math.cos(a) * .026 * s, y + .1 * s, z + Math.sin(a) * .026 * s, 1, .8, 1, 7); } }
+  else { for (let j = 0; j < 6; j++) { const a = j * 1.047 + i; f.ball(.075 * s, j % 2 ? c : h, x + Math.cos(a) * .085 * s, y + .055 * s, z + Math.sin(a) * .085 * s, .5 + Math.abs(Math.cos(a)) * .75, .4, .5 + Math.abs(Math.sin(a)) * .75, 7); } f.ball(.032 * s, '#ffd84a', x, y + .08 * s, z, 1, 1, 1, 6); }
+}
+export function sortBed(v) {
+  return make('pl|sort|' + v, () => {
+    const [k] = kits(), f = kits()[0], [sp, cn] = v.split('_'), [, , c, h] = COLORS[cn];
+    for (const s of [-1, 1]) { k.box(.92, .16, .07, '#a8763f', 0, .08, s * .42, 0, 0, 0, .02); k.box(.07, .16, .92, '#a8763f', s * .42, .08, 0, 0, 0, 0, .02); for (const q of [-1, 1]) k.box(.1, .2, .1, '#7a5232', s * .42, .1, q * .42, 0, 0, 0, .02); }
+    k.box(.8, .1, .8, '#5a3b25', 0, .07, 0, 0, 0, 0, .02);
+    for (let i = 0; i < 9; i++) bloom(k, f, sp, (i % 3 - 1) * .25 + (i % 2) * .03, .38 + (i * 5 % 4) * .035, (Math.floor(i / 3) - 1) * .25, 1.18, c, h, i);
+    return [[k, matSolid], [f, matPetal]];
+  });
+}
+// питомник 2×2: стол с горшками, решётчатая арка, стеклянный колпак для скрещивания
+export function nursery(st) {
+  return make('pl|nursery|' + st, () => {
+    const [k, w, , g] = kits(), f = kits()[0], T = '#a8763f', D = '#7a5232', P = '#c9693e';
+    k.box(1.86, .06, 1.86, '#cbb490', 0, .03, 0, 0, 0, 0, .02);
+    for (const x of [-.82, .82]) for (const z of [-.72, -.1]) k.box(.09, 1.7, .09, D, x, .85, z, 0, 0, 0, .02);
+    k.box(1.8, .08, .1, T, 0, 1.7, -.72, 0, 0, 0, .02); k.box(1.8, .08, .1, T, 0, 1.7, -.1, 0, 0, 0, .02); for (let i = 0; i < 8; i++) k.box(.07, .05, .95, i % 2 ? T : '#b98650', -.77 + i * .22, 1.77, -.41, 0, 0, 0, .01);
+    for (let i = 0; i < 6; i++) { k.box(.04, 1.05, .03, T, -.65 + i * .26, 1.12, -.74, 0, 0, 0, 0); if (i < 4) k.box(1.6, .04, .03, T, 0, .74 + i * .26, -.73, 0, 0, 0, 0); }
+    for (let i = 0; i < 15; i++) w.blob(.1, i % 2 ? '#4f8f37' : '#6aa84a', -.8 + i * .115, 1.62 + Math.sin(i * 1.7) * .16, -.68 + (i % 3) * .08, 1, .8, .8); for (let i = 0; i < 9; i++) f.ball(.045, ['#f27aa8', '#f6f4ee', '#b896ea'][i % 3], -.72 + i * .18, 1.68 + Math.sin(i * 2.3) * .13, -.56, 1, .8, 1, 7);
+    k.box(1.7, .08, .62, T, 0, .72, -.38, 0, 0, 0, .02); k.box(1.6, .05, .5, D, 0, .28, -.38, 0, 0, 0, .02);
+    const pot = (x, y, z, s) => { k.cyl(.11 * s, .075 * s, .16 * s, P, x, y + .08 * s, z, 0, 0, 0, 11); k.cyl(.125 * s, .125 * s, .035 * s, '#d97f52', x, y + .16 * s, z, 0, 0, 0, 11); };
+    [['tulip', 'red', -.64], ['rose', 'yellow', -.36], ['lily', 'white', .64]].forEach(([sp, cn, x], i) => { pot(x, .76, -.4, 1); const q = new Kit(.03), r = new Kit(.03); bloom(q, r, sp, 0, .2, 0, 1.25, COLORS[cn][2], COLORS[cn][3], i); for (const [a, b] of [[q, k], [r, f]]) for (const p of a.parts) { p.translate(x, .92, -.4); b.parts.push(p); } });
+    pot(.14, .76, -.36, 1.15); // под колпаком
+    if (st) { k.cyl(.014, .018, st > 1 ? .22 : .12, '#5c9a3c', .14, st > 1 ? 1.05 : 1, -.36, 0, 0, 0, 6); for (const s of [-1, 1]) k.leaf(.14, .06, '#8ac858', .14 + s * .05, 1, -.36, .8, s * 1.5, 0); if (st > 1) for (let j = 0; j < 6; j++) f.ball(.05, ['#f27aa8', '#f6c928', '#7ab4ff'][j % 3], .14 + Math.cos(j * 1.05) * .06, 1.18, -.36 + Math.sin(j * 1.05) * .06, 1, .7, 1, 7); }
+    g.cyl(.2, .2, .32, '#d4eef5', .14, .95, -.36, 0, 0, 0, 16); g.ball(.2, '#d4eef5', .14, 1.11, -.36, 1, .8, 1, 14); k.ball(.03, '#d8a83a', .14, 1.29, -.36, 1, 1, 1, 7); k.torus(.2, .015, '#d8a83a', .14, .79, -.36, Math.PI / 2, 0, 0);
+    for (const [x, z, s] of [[-.5, -.38, 1.1], [-.15, -.4, 1], [.4, -.36, 1.2]]) pot(x, .3, z, s);
+    k.cyl(.13, .1, .22, '#6f93a8', .66, .17, .42, 0, 0, 0, 12); k.cyl(.02, .03, .28, '#6f93a8', .84, .24, .42, 0, 0, -.9, 7); k.torus(.09, .014, '#5a7a8e', .62, .3, .42, 0, 0, 0); // лейка
+    k.box(.5, .2, .34, '#b98650', -.52, .15, .5, 0, .2, 0, .02); k.box(.42, .04, .26, '#5a3b25', -.52, .25, .5, 0, .2, 0, 0); for (let i = 0; i < 5; i++) { k.cyl(.009, .012, .13, '#5c9a3c', -.68 + i * .08, .32, .5 + (i % 2) * .07, 0, 0, 0, 5); w.ball(.035, '#8ac858', -.68 + i * .08, .39, .5 + (i % 2) * .07, 1.2, .7, 1, 6); } // ящик рассады
+    return [[k, matSolid], [w, matWind], [f, matPetal], [g, matGlass]];
+  });
+}
 export function bush() {
   return make('bush', () => { const [, w] = kits(); w.blob(.36, '#4f8f37', 0, .32, 0, 1, .85, 1); w.blob(.22, '#5ea442', .15, .48, .1); return [[w, matWind]]; });
 }
@@ -830,7 +872,7 @@ export function stageOf(prog, isBed) {
   return prog >= 1 ? 3 : prog < .45 ? 1 : 2;
 }
 export function itemKey(it, hs, stage) {
-  return it.type + '|' + (it.lv || 1) + '|' + (it.crop?.k || '') + (it.crop?.g ? 'g' : '') + '|' + stage + (it.type === 'house' && hs ? '|' + JSON.stringify(hs) : '');
+  return it.type + '|' + (it.v || '') + (it.cr ? 'c' : '') + '|' + (it.lv || 1) + '|' + (it.crop?.k || '') + (it.crop?.g ? 'g' : '') + '|' + stage + (it.type === 'house' && hs ? '|' + JSON.stringify(hs) : '');
 }
 const shrink = (o, k) => { const g = new THREE.Group(); o.scale.setScalar(k); g.add(o); return g; };
 // что добавляется к постройке с уровнем: 2 — фонарь и гирлянда флажков, 3 — ещё башенка-хранилище
@@ -871,8 +913,9 @@ export function itemModel(it, hs, stage) {
     case 'well': return well();
     case 'scarecrow': return scarecrow();
     case 'garage': return garage();
-    case 'flowers': return flowers();
-    case 'roses': return roses();
+    case 'flowers': return it.v ? sortBed(it.v) : flowers();
+    case 'roses': return it.v ? sortBed(it.v) : roses();
+    case 'nursery': return nursery(stage === 1 ? 2 : it.cr ? 1 : 0);
     case 'bush': return bush();
     case 'bench': return bench();
     case 'lantern': return lantern();

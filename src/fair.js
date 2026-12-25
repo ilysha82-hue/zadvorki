@@ -3,6 +3,7 @@
 // у игрока: d.fr — попытки этой ярмарки, d.tok — жетоны, d.won — кубки и вещи с ярмарки для дома.
 import { CROPS, DISHES, FOLK, WEAR, FURN, skillUp, SKILL_UP } from './data.js';
 import { baseOf } from './market.js';
+import { FLOWERS } from './flowers.js';
 
 const DAY = 864e5, MSK = 3 * 3600e3;
 const dayOf = t => Math.floor((t + MSK) / DAY), dow = t => (dayOf(t) + 4) % 7; // 0 — воскресенье
@@ -16,6 +17,7 @@ export const CONTESTS = {
   dish: { name: 'Блюда', icon: '🍲', skill: 'cook', k: Object.keys(DISHES) },
   fish: { name: 'Рыба', icon: '🐟', skill: 'fisher', k: ['crucian', 'perch', 'pike'], kg: { crucian: [.3, 1.7], perch: [.2, 1.4], pike: [1.2, 8.5] } },
   dairy: { name: 'Сыр и масло', icon: '🧀', skill: 'cook', k: ['cottage', 'butter', 'cheese'] },
+  flower: { name: 'Цветы', icon: '🌸', skill: 'garden', k: FLOWERS },
   wine: { name: 'Вино', icon: '🍷', skill: 'garden', k: ['winebottle', 'whitebottle', 'goldbottle'] },
 };
 export const TRIES = 3, SHOTS = 3, SHOT_COST = 20, BULLETS = 10, ENTRY_TOK = 5, RIDE_TOK = 3;

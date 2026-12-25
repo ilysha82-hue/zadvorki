@@ -7,6 +7,8 @@ import { WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slo
 import { ME, logout, top, sendMail, market, fair } from './net.js';
 import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine } from './fair.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
+import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
+import { planted } from './state.js';
 import { HALLS, hasEx, hallHave, hallFull, hintOf } from './museum.js';
 import { baseOf, feeOf, LOTS_MAX } from './market.js';
 import { GUESTS, CONSTS } from './data.js';
@@ -278,6 +280,25 @@ let fcat = 'harvest', fdata = null, fAt = 0, fbusy = false;
 const fload = () => { fAt = Date.now(); fair('list').then(fgot); };
 function fgot(j) { if (j.fair) fdata = j.fair; if (cur?.kind === 'fair') render(); return j; }
 const fscore = (c, s) => CONTESTS[c].kg ? `${String(s).replace('.', LANG === 'en' ? '.' : ',')} ${t('кг')}` : s;
+// ---------- питомник и клумбы ----------
+let flA = null, flB = null, flS = 'rose';
+function bloomPanel(pi, it) { // клумба: высадить сорт со склада или выкопать
+  const have = FLOWERS.filter(k => haveGoods(k) && k !== it.v), q = it.v && goodsInfo(it.v);
+  return `<h2>${q ? q.icon : def(it).icon} ${t(q ? q.name : def(it).name)}</h2><div class="ab">🌿 ${t('Уют')} +${def(it).uyut + (it.v ? COLORS[partsOf(it.v).c][5] : 0)}</div>`
+    + (have.length ? `<div class="inv big">${have.map(k => `<button class="cell f" data-a="bloom" data-v="${k}" title="${t(goodsInfo(k).name)}"><span>${goodsInfo(k).icon}</span><b>${haveGoods(k)}</b></button>`).join('')}</div>` : `<div class="ab">🏠 ${t('Пока пусто')}</div>`)
+    + (it.v ? `<button data-a="bloom" data-v="">⛏️ ${t('Выкопать')}</button>` : '');
+}
+function nurseryPanel(pi, it) {
+  const G = planted(), w = wineInfo(it), ic = k => goodsInfo(k).icon;
+  if (flA && !G[flA]) flA = null; if (flB && !(G[flB] - (flB === flA ? 1 : 0) > 0)) flB = null;
+  let h = `<h2>${def(it).icon} ${t(def(it).name)}</h2>`;
+  if (it.cr) h += `<div class="xfl"><span>${ic(it.cr.a)}</span>＋<span>${ic(it.cr.b)}</span>＝<span class="q">?</span></div>` + (w.n ? `<button data-a="wtake" class="ok">🏠 ${t('Забрать на склад')}</button>` : `<div class="state">⏳ ${fmt(w.left / 1000)}</div><div class="pb"><div style="width:${w.fill * 100}%"></div></div>`);
+  else h += `<div class="xfl"><button data-a="flun" data-v="a" class="${flA ? '' : 'e'}">${flA ? ic(flA) : ''}</button>＋<button data-a="flun" data-v="b" class="${flB ? '' : 'e'}">${flB ? ic(flB) : ''}</button>＝<span class="q">?</span><button data-a="flx" class="ok" ${flA && flB ? '' : 'disabled'}>⏳ ${fmt(CROSS_TIME)}</button></div>`;
+  h += `<div class="kinds">${Object.keys(SPECIES).map(s => `<button data-a="fls" data-v="${s}" class="${flS === s ? 'on' : ''}" title="${t(SPECIES[s].name)}">${ic(s + '_' + (S.fl?.[s + '_blue'] ? 'blue' : 'red'))}</button>`).join('')}</div>`;
+  h += `<div class="inv big mz">${Object.keys(COLORS).map(c => { const k = flS + '_' + c, n = G[k] || 0, know = S.fl?.[k] || n || haveGoods(k); return `<button class="cell ${know ? 'got' : 'no'} ${n ? 'gr' : ''}" data-a="flp" data-v="${k}" title="${t(know ? goodsInfo(k).name : '?')}"><span>${ic(k)}</span>${n ? `<b>🌱${n}</b>` : ''}</button>`; }).join('')}</div>`;
+  h += `<div class="kinds buy3">${BASE.map(c => `<button data-a="flbuy" data-v="${flS}_${c}" title="${t(goodsInfo(flS + '_' + c).name)}" ${S.coins < SEEDLING ? 'disabled' : ''}>${ic(flS + '_' + c)} ${coin(SEEDLING)}</button>`).join('')}</div>`;
+  return h;
+}
 // ---------- музей: залы, экспонаты, подарок за собранный зал ----------
 let mzHall = 'river';
 const exInfo = k => RES[k] || FURN[k] || GUESTS[k] || { ...CONSTS[k], icon: '✨' };
@@ -439,6 +460,8 @@ function render() {
     }
     h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(craftTime(rc, it.type))} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
   }
+  else if (kind === 'bloom') h += bloomPanel(pi, it);
+  else if (kind === 'wine' && it.type === 'nursery') h += nurseryPanel(pi, it);
   else if (kind === 'wine') { // винодельня и кузница: заказ, очередь, готовое
     const forge = it.type === 'smithy', raw = forge ? ftab === 'bar' ? ['copperore', 'ironore', 'goldore', 'logs'] : ['copperbar', 'ironbar', 'goldbar', 'emerald', 'logs'] : it.type === 'cheesery' ? ['cowshed'] : ['grape', 'whitegrape', 'goldgrape'];
     const need = (q, m = 1) => q.map(([k, n]) => `<span class="${haveGoods(k) < n * m ? 'lack' : ''}" title="${t(goodsInfo(k).name)}">${goodsInfo(k).icon} ${n}</span>`).join(' ');
@@ -629,6 +652,13 @@ function onPanel(e) {
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
   if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
+  if (a === 'bloom') { close(); return A.bloom(pi, id, v || null); }
+  if (a === 'fls') { flS = v; return render(); }
+  if (a === 'flun') { if (v === 'a') { flA = flB; flB = null; } else flB = null; return render(); }
+  if (a === 'flp') { const G = planted(), n = G[v] || 0; if (S.plots[pi] && item(pi, id)?.cr) return; if (!n) return toast(S.fl?.[v] || haveGoods(v) ? 'Сначала посадите на клумбу' : 'Этот сорт ещё не выведен');
+    if (!flA || partsOf(flA).s !== partsOf(v).s) { flA = v; flB = null; } else if (v === flA && n < 2) return toast('Нужны две такие клумбы'); else flB = v; return render(); }
+  if (a === 'flx') { const r = act.cross(pi, id, flA, flB); if (typeof r === 'string') return err(r); flA = flB = null; return render(); }
+  if (a === 'flbuy') { const r = act.seedling(v); if (typeof r === 'string') return err(r); toast(`${goodsInfo(v).icon} +1 🏠`); return render(); }
   if (a === 'mzhall') { mzHall = v; return render(); }
   if (a === 'mzhint') return toast(`${t(exInfo(v).name)}${hasEx(S, v) ? ' ✔' : ': ' + t(hintOf(v))}`);
   if (a === 'mzgive') { A.museumGive(v); return render(); }
