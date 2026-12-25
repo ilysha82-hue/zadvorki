@@ -54,6 +54,7 @@ export const digTime = i => { const o = ORE_MAP.get(i); return o ? ORES[o.type].
 // что падает с клетки: руда — чем богаче, тем больше; в простой земле иногда камень
 export function dropOf(i) {
   const [x, z] = pxz(i), o = ORE_MAP.get(i), h = hash(x, z, 77);
+  if (!o) { const q = hash(x, z, 191); if (q < .016) return { k: q < .008 ? 'ammonite' : 'amber', n: 1, rare: true }; } // редкая находка в простой земле
   if (!o) return h < .45 ? { k: 'stone', n: 1 } : null;
   return { k: ORES[o.type].k, n: o.type === 'emerald' ? 1 + (o.amount > 2 ? 1 : 0) : o.amount + (h < .5 ? 1 : 0), ore: true };
 }

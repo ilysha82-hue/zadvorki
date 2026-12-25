@@ -6,6 +6,7 @@ import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF
 import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
+import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
@@ -300,6 +301,7 @@ export const GOALS = [
     ['Поставьте коровник', () => count('cowshed'), 1, 500], ['Выполните 15 заказов', () => st('order'), 15, 400], ['Купите третий участок', () => myPlots().length, 3, 600], ['Соберите урожай 300 раз', () => st('harvest'), 300, 600],
     ['Приготовьте 20 блюд', () => st('cook'), 20, 500], ['Сделайте сыр, масло или творог', () => st('cheese'), 1, 500], ['Доведите любое умение до 10 уровня', () => Math.max(1, ...Object.values(S.skills || {}).map(x => skillOf(x).lvl)), 10, 1000], ['Достигните 15 уровня', () => level().lvl, 15, 2000], ['Встретьте ночью лису, ёжика или сову', () => st('night'), 1, 150],
   ].map(([text, v, n, reward]) => ({ text, v, n, reward, done: () => v() >= n })),
+  { text: 'Сдайте находку в музей', done: () => st('museum') >= 1, reward: 150 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -333,6 +335,7 @@ export function fishFor(x, z) {
   const deep = 1 - Math.abs(z - (RIVER.z0 + RIVER.z1) / 2) / ((RIVER.z1 - RIVER.z0) / 2); // 0 у берега, 1 на середине
   let h = Math.imul((S.st.fish || 0) + 1, 2654435761) ^ Math.imul(Math.round(x * 4) + 911, 1597334677) ^ Math.imul(Math.round(z * 4) + 37, 3812015801);
   h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  if (h * 9973 % 1 < .015) return 'goldfish'; // редкая
   const big = fishTime(now()), pike = (.06 + .2 * deep) * (big ? 1.6 : 1); return h < pike ? 'pike' : h < pike + (big ? .42 : .34) ? 'perch' : 'crucian';
 }
 export const bagFull = () => bagCount() >= bagCap() || (!S.bag.includes(null) && !S.bag.some(x => FISH[x.k]));
@@ -425,8 +428,8 @@ export const act = {
     if (!diggable(S.dug, i)) return 'Здесь уже вырублено';
     if (!exposed(S.dug, i)) return 'Сюда пока не добраться';
     const d = dropOf(i), room = bagCap() - bagCount(), fits = d && room > 0 && slotFor(S.bag, d.k) >= 0;
-    if (d?.ore && !fits) return 'Рюкзак полон — выложите добычу дома'; // земля рубится и с полным рюкзаком, камень просто остаётся
-    const n = fits ? Math.min(room, d.n + (d.ore && d.k !== 'emerald' ? toolMore('pick') : 0)) : 0, xp = d?.ore ? 4 : 1;
+    if ((d?.ore || d?.rare) && !fits) return 'Рюкзак полон — выложите добычу дома'; // земля рубится и с полным рюкзаком, камень просто остаётся
+    const n = fits ? Math.min(room, d.n + (d.ore && d.k !== 'emerald' ? toolMore('pick') : 0)) : 0, xp = d?.rare ? 25 : d?.ore ? 4 : 1;
     S.dug[i] = now(); if (n) addTo(S.bag, d.k, n, n * RES[d.k].price);
     bump('dig'); train('miner', xp); gain(0, xp); checkGoals(); save(); emit('dug', [i]); emit('change');
     return { k: n ? d.k : null, n, xp };
@@ -558,6 +561,17 @@ export const act = {
     if (P.need.every(([q, m]) => (T.have[q] || 0) >= m)) { T.done = now(); if (!net.on) siteThanks(S, T.done); }
     bump('town'); gain(0, xp); done(); return { n, g, xp, ready: !!T.done };
   },
+  // музей: отдать находку на витрину и получить подарок за собранный зал
+  museumGive(k) {
+    const z = Object.keys(HALLS).find(h => HALLS[h].give && HALLS[h].k.includes(k)); if (!z) return 'Нельзя';
+    if (hasEx(S, k)) return 'Уже на витрине'; if (haveGoods(k) < 1) return t('Не хватает: {}', t(goodsInfo(k).name));
+    takeGoods(k, 1); (S.mz ??= { got: {}, done: [] }).got[k] = now(); const xp = RARE.has(k) ? 40 : 10; bump('museum'); gain(0, xp); done(); return { k, xp };
+  },
+  museumPrize(z) {
+    if (typeof z !== 'string' || !own(HALLS, z) || S.mz?.done?.includes(z) || !hallFull(S, z)) return 'Нельзя';
+    S.mz ??= { got: {}, done: [] }; S.mz.done.push(z); const all = S.mz.done.length === Object.keys(HALLS).length, p = HALLS[z].prize;
+    S.won = { ...S.won, [p]: (S.won?.[p] || 0) + 1 }; gain(300 + (all ? 1000 : 0), 60); done(); return { p, coins: 300 + (all ? 1000 : 0), all };
+  },
   // почта: забрать вложение (деньги — в кошелёк, товар — на склад дома), удалить письмо, отметить прочитанным
   mailTake(id) {
     if (!int(id)) return 'Нельзя';
@@ -653,7 +667,7 @@ export const act = {
     if (k === 'fox') out.coins = 40 + L * 6;
     else if (k === 'owl') { cheer('xp', 10); out.min = 10; }
     else { const ks = wildKinds(now()).filter(q => !WILD[q].rare); out.g = ks[n % ks.length]; out.n = 2; if (slotFor(S.store, out.g) < 0) return 'Склад дома полон — продайте что-нибудь'; addTo(S.store, out.g, out.n, out.n * RES[out.g].price); }
-    S.nt = { n, got: [...(S.nt?.n === n ? S.nt.got : []), k] }; bump('night'); gain(out.coins || 0, xp); done(); return out;
+    S.nt = { n, got: [...(S.nt?.n === n ? S.nt.got : []), k] }; (S.mz ??= { got: {}, done: [] }).got[k] ??= now(); bump('night'); gain(out.coins || 0, xp); done(); return out;
   },
   // обсерватория ночью: собранное созвездие (fall = 0) и пойманная звезда (1), каждое — раз за ночь
   star(i, id, fall) {

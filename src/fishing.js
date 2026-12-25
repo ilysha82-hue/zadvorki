@@ -41,5 +41,5 @@ export const fishes = (() => {
     for (let i = 0; i < bars; i++) k.box(w * .24, .035, .172 - i * .012, '#3c4d22', w * .06, -len * (.36 + i * .15), 0, 0, 0, 0, .01);
     const m = k.mesh(); m.visible = false; return m;
   };
-  return { crucian: mk(.55, 1.05, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', 0), perch: mk(.68, .9, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', 3), pike: mk(1.15, .72, '#7c9a5a', '#4b6b3c', '#e6ecc8', '#b5703a', 0) };
+  return { crucian: mk(.55, 1.05, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', 0), perch: mk(.68, .9, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', 3), pike: mk(1.15, .72, '#7c9a5a', '#4b6b3c', '#e6ecc8', '#b5703a', 0), goldfish: mk(.6, 1.1, '#ffb41f', '#f08a12', '#fff0a8', '#ff6a2a', 0) };
 })();

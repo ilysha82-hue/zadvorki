@@ -380,3 +380,5 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 #tir canvas { border: 6px solid #7a5232; border-radius: 18px; touch-action: none; cursor: none; } #tir .x { position: absolute; top: 12px; right: 12px; }
 #tir .end { position: absolute; background: var(--cream); border: 3px solid var(--line); border-radius: 20px; padding: 14px 26px; text-align: center; } #tir .end h2, #tir .end p { margin: 4px 0 10px; } #tir .end p { font-weight: 900; font-size: 20px; }
 .ftok { float: right; font-size: 17px; margin-right: 34px; } .fpr { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 6px 0; } .line .fi { width: 40px; height: 40px; object-fit: contain; }
+/* музей */
+.mz .cell.no { opacity: .55; } .mz .cell.no span { filter: brightness(0) opacity(.45); } .mz .cell.got b { color: #8fe07a; } .mz .cell.f:not(.got) { box-shadow: 0 0 0 2px #f2b632; } .kinds button.gift { box-shadow: 0 0 0 2px #f2b632; }

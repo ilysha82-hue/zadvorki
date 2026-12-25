@@ -135,7 +135,7 @@ const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15
 // рыба: туловище, спинка, брюшко, плавники; bars — полосы окуня, spots — пятна щуки
 const fishIcon = (long, body, back, belly, fin, extra) => { const a = long ? 5 : 8, y = long ? 11 : 8, b = long ? 21 : 24; return `<svg class="gi" viewBox="0 0 32 32"><path d="M22 16l8-${long ? 5 : 7}-2 ${long ? 5 : 7} 2 ${long ? 5 : 7}z" fill="${fin}"/><path d="M${long ? 18 : 11} ${y + 1}l${long ? 4 : 3}-${long ? 3 : 5} 5 ${long ? 4 : 7}z" fill="${fin}"/><path d="M${long ? 14 : 12} ${b - 2}l2 5 4-5z" fill="${fin}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q20 ${b} ${long ? 14 : 13} ${b}T1.5 16z" fill="${body}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q14 ${y + 3} 1.5 16z" fill="${back}"/><path d="M4 18Q9 ${b} 14 ${b}T22 18.5Q13 ${b - 2} 4 18z" fill="${belly}"/>${extra}<circle cx="6.5" cy="15" r="1.7" fill="#fff"/><circle cx="6.3" cy="15" r=".9" fill="#1c1c1c"/></svg>`; };
 // рыба в реке: у берега чаще карась, на глубине — щука
-export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 } };
+export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 }, goldfish: { xp: 25, rare: true } };
 // лесные находки (где и когда растут — wild.js)
 const shroomIcon = (cap, hi, stem) => `<svg class="gi" viewBox="0 0 32 32"><path d="M12 16h8l2 11q-6 4-12 0z" fill="${stem}"/><path d="M2 18Q3 4 16 4t14 14q-14 5-28 0z" fill="${cap}"/><path d="M7 13q3-6 9-6-5 3-6 7z" fill="${hi}"/></svg>`;
 const berryIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 12Q8 2 3 8q4 7 13 4zM16 12q4-11 12-8 0 8-12 8z" fill="#5d9d47"/><g fill="${c}"><circle cx="10" cy="17" r="6"/><circle cx="22" cy="17" r="6"/><circle cx="16" cy="24" r="6"/></g><g fill="${hi}"><circle cx="8.500" cy="15" r="1.600"/><circle cx="20.500" cy="15" r="1.600"/><circle cx="14.500" cy="22" r="1.600"/></g></svg>`;
@@ -144,6 +144,11 @@ export const RES = { logs: { name: 'Брёвна', icon: '🪵', price: 12 }, ma
   // добыто в шахте
   stone: { name: 'Камень', icon: '🪨', price: 4 }, copperore: { name: 'Медная руда', icon: oreIcon('#e8763a', '#f9b48a'), price: 12 }, ironore: { name: 'Железная руда', icon: oreIcon('#9fb4cc', '#dbe6f2'), price: 15 },
   goldore: { name: 'Золотая руда', icon: oreIcon('#ffcc33', '#fff0a8'), price: 32 }, emerald: { name: 'Изумруд', icon: GEM_ICON, price: 90 },
+  // редкие находки — для музея
+  amber: { name: 'Янтарь', icon: '<svg class="gi" viewBox="0 0 32 32"><path d="M8 7q8-6 16 0 8 9 2 17-9 7-19 0Q0 15 8 7z" fill="#e8961e"/><path d="M10 10q6-5 12-1-8 0-11 8-4-3-1-7z" fill="#ffd27a"/><path d="M14 19l4-2 4 2-4 2zM18 15v8" stroke="#5a3210" stroke-width="1.3" fill="#5a3210"/></svg>', price: 95 },
+  ammonite: { name: 'Аммонит', icon: '<svg class="gi" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#a88d6a"/><path d="M29 16a13 13 0 1 0-13 13 10 10 0 0 0 9-10 8 8 0 1 0-9 7 6 6 0 0 0 5-7 4 4 0 1 0-4 4" fill="none" stroke="#6a5238" stroke-width="2"/></svg>', price: 120 },
+  goldfish: { name: 'Золотая рыбка', icon: fishIcon(false, '#ffb41f', '#f08a12', '#fff0a8', '#ff6a2a', '<path d="M10 9l2-4 2 3 2-4 2 4 2-3 1 4z" fill="#ffe066"/>'), price: 130 },
+  glowcap: { name: 'Светящийся гриб', icon: shroomIcon('#2fb8a8', '#a8fff0', '#d6f5ee'), price: 110 },
   // поймано в реке
   crucian: { name: 'Карась', icon: fishIcon(false, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', ''), price: 10 },
   perch: { name: 'Окунь', icon: fishIcon(false, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', '<g stroke="#34461c" stroke-width="1.5" stroke-linecap="round"><path d="M11 11v6M14.5 10.5v7M18 12v5"/></g>'), price: 18 },
@@ -486,7 +491,9 @@ export const FURN = {
   easel:     { name: 'Мольберт', cat: 'craft', w: 1, d: 1, price: 600, lvl: 4, icon: '🎨', craft: true },
 };
 // с ярмарки: кубки и вещи из лавки. Ставятся бесплатно, но не больше, чем получено (S.won)
-Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠']]
+Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠'],
+  // подарки музея за собранный зал
+  ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
   .map(([k, name, icon]) => [k, { name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon, won: true }])));
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {

@@ -19,9 +19,10 @@ const MAKE = {
   blueberry: k => bush(k, '#559048', '#5a70e0', .07),
   cranberry: k => bush(k, '#559a52', '#f0283c', .075),
   cone: k => { for (const [x, z, a, s] of [[-.15, 0, .5, 1], [.17, .12, 2.2, .9], [.05, -.2, 4, .8]]) for (let i = 0; i < 5; i++) k.cyl(.04 * s, (.14 - i * .018) * s, .1 * s, i % 2 ? '#7a4a26' : '#935c30', x + Math.cos(a) * i * .075 * s, .12 * s, z + Math.sin(a) * i * .075 * s, 0, -a, -Math.PI / 2, 8); },
+  glowcap: k => { for (const [x, z, s] of [[0, 0, 1.2], [.24, .1, .8], [-.2, .12, .7], [.05, -.22, .6]]) { k.cyl(.04 * s, .07 * s, .42 * s, '#e4fff8', x, .21 * s, z, 0, 0, 0, 9); k.ball(.21 * s, '#1fe0c8', x, .4 * s, z, 1, .8, 1, 14); for (let i = 0; i < 5; i++) k.ball(.035 * s, '#e8fffb', x + Math.cos(i * 1.26) * .14 * s, .5 * s, z + Math.sin(i * 1.26) * .14 * s, 1, .6, 1, 6); } },
   oyster: k => { k.cyl(.2, .24, .3, '#7a5232', 0, .15, 0, 0, 0, 0, 9); for (let i = 0; i < 6; i++) { const a = i * 1.1; k.ball(.17, i % 2 ? '#a9b0bd' : '#c3c8d2', Math.cos(a) * .22, .16 + i * .045, Math.sin(a) * .22, 1.1, .38, 1, 10); } },
 };
-const geo = k => { if (!geos.has(k)) { const q = new Kit(.02); MAKE[k](q); geos.set(k, q.geo()); } return geos.get(k); };
+export const geo = k => { if (!geos.has(k)) { const q = new Kit(.02); MAKE[k](q); geos.set(k, q.geo()); } return geos.get(k); };
 // место у дерева i: ближе к зрителю, чтобы не пряталось под кроной, и не на дороге, участке или другом дереве
 const spots = new WeakMap();
 function spotOf(forest, t) {

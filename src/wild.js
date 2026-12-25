@@ -7,10 +7,10 @@ import { TREES, TOWN_OAKS, SIDE_TREES } from './state.js';
 const PER = 44, LIFE = 4; // новых находок после каждой смены погоды; сколько смен они лежат (по 5 минут)
 // после дождя и тумана — грибы, после ясной погоды — ягоды; зимой клюква, шишки и вешенки: [что, доля]
 const KINDS = {
-  summer: { wet: [['chanterelle', .42], ['bolete', .41], ['porcini', .07], ['blueberry', .1]], dry: [['wildberry', .5], ['blueberry', .42], ['bolete', .08]] },
-  winter: { wet: [['cranberry', .68], ['cone', .25], ['oyster', .07]], dry: [['cone', .6], ['cranberry', .33], ['oyster', .07]] },
+  summer: { wet: [['chanterelle', .42], ['bolete', .41], ['porcini', .07], ['glowcap', .015], ['blueberry', .085]], dry: [['wildberry', .5], ['blueberry', .42], ['glowcap', .01], ['bolete', .07]] },
+  winter: { wet: [['cranberry', .68], ['cone', .235], ['glowcap', .015], ['oyster', .07]], dry: [['cone', .6], ['cranberry', .32], ['glowcap', .01], ['oyster', .07]] },
 };
-export const WILD = { chanterelle: { xp: 3 }, bolete: { xp: 3 }, porcini: { xp: 12, rare: true }, wildberry: { xp: 3 }, blueberry: { xp: 3 }, cranberry: { xp: 3 }, cone: { xp: 3 }, oyster: { xp: 10, rare: true } };
+export const WILD = { chanterelle: { xp: 3 }, bolete: { xp: 3 }, porcini: { xp: 12, rare: true }, wildberry: { xp: 3 }, blueberry: { xp: 3 }, cranberry: { xp: 3 }, cone: { xp: 3 }, oyster: { xp: 10, rare: true }, glowcap: { xp: 25, rare: true } };
 const rnd = (a, b) => { let h = Math.imul(a ^ 0x2545f491, 2654435761) ^ Math.imul(b + 77, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 let ids = null, at = -1, map = null;
 // что лежит сейчас: номер дерева → { k, n, b } (b — когда выросло)

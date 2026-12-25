@@ -82,6 +82,9 @@ export const siteHit = (x, z, hw = 0, hd = hw) => SITES.some(s => Math.abs(x - s
 // ярмарка выходного дня: поляна между стройками, лицом к северной улице
 export const FAIR = { x: 0, z: ROADS[0] - EDGE - 7.5 };
 export const fairHit = (x, z, hw = 0, hd = hw) => Math.abs(x - FAIR.x) < 9.9 + hw && Math.abs(z - FAIR.z) < 7.6 + hd;
+// музей посёлка: здание между стройками, крыльцом к северной улице
+export const MUSEUM = { x: 32, z: ROADS[0] - EDGE - 6.4 };
+export const museumHit = (x, z, hw = 0, hd = hw) => Math.abs(x - MUSEUM.x) < 7.6 + hw && Math.abs(z - MUSEUM.z) < 6.2 + hd;
 // рынок: два одинаковых прилавка в просветах между участками на центральной улице, лицом к ней (+z)
 export const MARKETS = [-15.25, 15.25].map(x => ({ x, z: ROADS[2] - EDGE - 1.5 }));
 // новый участок из редактора карты дописывается в конец: номера прежних не меняются
@@ -194,7 +197,7 @@ export function plotFree(x, z, f) {
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && CROSSES.some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
-  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2) || siteHit(x, z, PW / 2, PD / 2) || fairHit(x, z, PW / 2, PD / 2)) return false;
+  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2) || siteHit(x, z, PW / 2, PD / 2) || fairHit(x, z, PW / 2, PD / 2) || museumHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
 // можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
@@ -204,7 +207,7 @@ export function streetFree(x, z, w, d) {
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
   if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
-  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd) || siteHit(x, z, hw, hd) || fairHit(x, z, hw, hd)) return false;
+  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd) || siteHit(x, z, hw, hd) || fairHit(x, z, hw, hd) || museumHit(x, z, hw, hd)) return false;
   if (MARKETS.some(m => Math.abs(x - m.x) < 1.6 + hw && Math.abs(z - m.z) < 2.2 + hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }

@@ -28,7 +28,7 @@ function owl() {
   });
   h.position.y = .41; g.add(h); g.userData.head = h; return g;
 }
-const MAKE = { fox: () => pet('fox', true), hedgehog, owl };
+export const MAKE = { fox: () => pet('fox', true), hedgehog, owl };
 export const guests = new Map(); // вид → { k, pi, o, mode, tx, tz, wait }
 const hitGeo = new THREE.SphereGeometry(.6, 8, 6), hitMat = new THREE.MeshBasicMaterial({ visible: false });
 export function addGuest(scene, k, pi, x, y, z) {
