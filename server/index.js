@@ -170,7 +170,7 @@ function sync(u, b) {
   const t = Date.now();
   out.online = [...users.values()].filter(o => t - o.seen < 20e3).map(o => o.id);
   out.players = [...users.values()].filter(o => o !== u && o.x != null && t - o.seen < 20e3 && chunks.has(chunkOf(o.x, o.z)))
-    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n, to: o.emo.to } : null }));
+    .map(o => ({ id: o.id, name: nameOf(o), x: o.x, z: o.z, wear: o.data.wear, pet: o.data.pet?.k || null, bk: o.data.bk?.on ? { c: o.data.bk.c, t: o.data.bk.t } : null, lvl: levelOf(o.data.xp || 0).lvl, emo: o.emo && t - o.emo.t < 6000 ? { k: o.emo.k, n: o.emo.n, to: o.emo.to } : null }));
   return out;
 }
 
@@ -186,7 +186,7 @@ function top(u) {
 }
 
 // ---------- действия игрока ----------
-const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'forage', 'relax', 'star', 'doves', 'grill', 'critter', 'museumGive', 'museumPrize', 'seedling', 'bloom', 'cross', 'treasureDig', 'treasureHint', 'shipCall', 'shipLoad', 'shipBuy', 'festFind', 'festFun', 'festTreat', 'friendHi', 'friendGift', 'friendAsk', 'friendBox', 'friendHelp', 'iceFlake', 'slide', 'snowball', 'snowRoll', 'snowDress', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
+const ACTS = new Set(['homeInit', 'furnBuy', 'furnMove', 'furnSell', 'fireUp', 'craft', 'craftTake', 'eat', 'wineOrder', 'forge', 'wineTake', 'water', 'forage', 'relax', 'star', 'doves', 'grill', 'critter', 'museumGive', 'museumPrize', 'seedling', 'bloom', 'cross', 'treasureDig', 'treasureHint', 'shipCall', 'shipLoad', 'shipBuy', 'festFind', 'festFun', 'festTreat', 'bikeBuy', 'bikePaint', 'bikeCart', 'bikeOn', 'friendHi', 'friendGift', 'friendAsk', 'friendBox', 'friendHelp', 'iceFlake', 'slide', 'snowball', 'snowRoll', 'snowDress', 'like', 'townGive', 'mailTake', 'mailDel', 'mailRead', 'load', 'buy', 'chop', 'dig', 'fish', 'sellSlot', 'invMove', 'split', 'unload', 'sellStore', 'wear', 'unwear', 'place', 'move', 'sell', 'plant', 'harvest', 'buyPlot', 'fence', 'paint', 'toggleGate', 'upgradeHouse', 'houseExt', 'xgift', 'orderNew', 'orderGive', 'orderSkip', 'petPick', 'petGift', 'animalBuy', 'buildUp', 'rename']);
 // не чаще, чем можно успеть руками (мс)
 const GAP = { festFun: 2000, festFind: 200, treasureDig: 2500, shipLoad: 300, shipBuy: 200, friendGift: 500, friendAsk: 500, friendBox: 500, friendHelp: 1000, slide: 3000, snowball: 500, snowRoll: 1000, critter: 600, museumGive: 400, museumPrize: 800, grill: 2500, relax: 1000, doves: 1000, star: 300, water: 500, forage: 600, like: 400, orderNew: 1500, buy: 200, chop: 1800, dig: 1300, fish: 3200, harvest: 250, plant: 250, buyPlot: 1000, rename: 1000 };
 const TOOL_OF = { chop: 'axe', dig: 'pick', fish: 'rod' };

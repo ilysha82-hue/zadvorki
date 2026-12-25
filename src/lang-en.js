@@ -690,4 +690,11 @@ export default {
   'Тыква-фонарь': "Jack-o'-lantern",
   'Отметьте праздник посёлка': "Celebrate a village holiday",
   'Праздник закончился': "The holiday is over",
+  'Велосипед': "Bicycle",
+  'Маленькая тележка': "Small cart",
+  'Большая тележка': "Large cart",
+  'Фургончик': "Covered cart",
+  'Купите велосипед в магазине': "Buy a bicycle at the store",
+  'Рановато — подрастите уровень': "Not yet \u2014 level up first",
+  'ОК': "OK",
 };

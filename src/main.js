@@ -47,8 +47,10 @@ import { shipAt, docked, voyage } from './ship.js';
 import { shipModel, shipPose, pierModel } from './ship3d.js';
 import { FESTS, FUNS, festAt, festSpots, effigyOn } from './fest.js';
 import * as FS from './fest3d.js';
+import { BIKE } from './bike.js';
+import * as BK from './bike3d.js';
 import { hourAt } from './weather.js';
-import { festNow } from './state.js';
+import { festNow, bagCount, bagCap } from './state.js';
 import * as MZ from './museum-art.js';
 import { FISH } from './data.js';
 import { SET_COINS } from './flowers.js';
@@ -741,6 +743,38 @@ function stepWalker(w, dt, base) {
   return true;
 }
 function turn(o, a, dt) { let d = a - o.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.rotation.y += d * Math.min(1, dt * 12); }
+// ---------- велосипед ----------
+// по улице едет, если впереди хотя бы 5 м; у калитки и у дела слезает, велосипед ждёт рядом
+const bikeLight = () => { const g = new THREE.Group(), l = headlight(); g.rotation.y = -Math.PI / 2; l.scale.set(3.2, 1, 1.7); l.position.set(2.2, .14, 0); g.add(l); return g; };
+const newBike = (c, t) => { const g = BK.bikeModel(c, t); g.userData.light = bikeLight(); g.add(g.userData.light); g.traverse(o => { if (o.isMesh) o.userData.pick = { bike: 1 }; }); return g; };
+const bagFill = () => bagCount() / bagCap();
+function streetLeft(w) { let a = w.p.root.position, s = 0; for (const q of w.path) { if (plotAt(q.x, q.z) >= 0) break; s += Math.hypot(q.x - a.x, q.z - a.z); if (s > 6) break; a = q; } return s; }
+function mount(w) { w.riding = true; w.ph = 0; w.cy = w.p.root.rotation.y; const g = w.bike; g.removeFromParent(); g.scale.setScalar(1); g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.userData.stand.visible = false; g.userData.light.visible = true; w.p.root.add(g); }
+function dismount(w) { w.riding = false; w.p.body.position.set(0, 0, 0); w.p.body.rotation.set(0, 0, 0); for (const l of [...w.p.legs, ...w.p.arms]) l.rotation.set(0, 0, 0); w.bike?.removeFromParent(); }
+function parkBike(x, z, ry) { const g = H.bike, U = g.userData; g.scale.setScalar(.82); g.position.set(x, groundY(x, z), z); g.rotation.set(0, ry, U.cart ? 0 : .1); U.stand.visible = true; U.light.visible = false; if (U.cart) U.cart.rotation.y = 0; scene.add(g); }
+function parkHome() { const w = toWorld(HOME, -2.9, PD / 2 + .45); parkBike(w.x, w.z, home.f > 0 ? Math.PI / 2 : -Math.PI / 2); }
+function ridePedal(w, dt, moved) { // поза: ноги крутят педали, руки на руле
+  w.ph += dt * (moved > .001 ? 8 : 0); const s = Math.sin(w.ph) * .36, B = w.p.body, U = w.bike.userData, ry = w.p.root.rotation.y; B.position.set(0, .27 + Math.abs(Math.cos(w.ph)) * .015, -.24); B.rotation.set(.16, 0, Math.sin(w.ph) * .025);
+  w.p.legs[0].rotation.set(-.42 + s, 0, 0); w.p.legs[1].rotation.set(-.42 - s, 0, 0); if (w.emo?.k !== 'throw') w.p.arms[1].rotation.set(-1.12, 0, 0); w.p.arms[0].rotation.set(-1.12, 0, 0); BK.roll(w.bike, moved, w.ph);
+  if (U.cart) { let d = ry - w.cy; d = Math.atan2(Math.sin(d), Math.cos(d)); w.cy += d * Math.min(1, dt * 5); U.cart.rotation.y = Math.max(-1, Math.min(1, -d)); }
+}
+let bikeSig = '', rideCam = null;
+function bikeStep(dt) { // до хода героя: сесть или слезть
+  const b = S.bk, sig = b ? b.c + b.t : ''; if (sig !== bikeSig) { bikeSig = sig; const old = H.bike, at = old && !H.riding && { x: old.position.x, z: old.position.z, r: old.rotation.y }; if (H.riding) dismount(H); old?.removeFromParent(); H.bike = b ? newBike(b.c, b.t) : null; if (b) { if (at) parkBike(at.x, at.z, at.r); else parkHome(); } }
+  if (!b) return; const P = hero.root.position, ok = b.on && !IN && !MN && !H.seat && !F && !(H.work > 0) && H.path.length > 0 && plotAt(P.x, P.z) < 0 && !onIce(P), go = ok && (H.riding ? true : streetLeft(H) > 5);
+  if (go && !H.riding) { mount(H); rideCam = Math.hypot(view.tx - P.x, view.tz - P.z) < Math.max(12, view.dist * .5) ? { x: view.tx, z: view.tz } : null; }
+  if (!go && H.riding) { dismount(H); const q = H.bp; parkBike(q.x + Math.cos(q.r) * .7 - Math.sin(q.r) * .7, q.z - Math.sin(q.r) * .7 - Math.cos(q.r) * .7, q.r); }
+  if (H.bike.userData.cart) BK.cargoShow(H.bike, bagFill());
+}
+function bikeMove(dt, x, z) { // после хода: педали, камера едет следом, пока её не трогают
+  if (!H.riding) return; const P = hero.root.position, dx = P.x - x, dz = P.z - z; ridePedal(H, dt, Math.hypot(dx, dz)); H.bp = { x: P.x, z: P.z, r: hero.root.rotation.y };
+  if (!rideCam) return; if (Math.hypot(view.tx - rideCam.x, view.tz - rideCam.z) > .6) { rideCam = null; return; } view.tx += dx; view.tz += dz; rideCam = { x: view.tx, z: view.tz };
+}
+function otherBike(o, dt, moved) { // другой игрок на велосипеде
+  const P = o.p.root.position, b = o.bk, sig = b ? b.c + b.t : ''; if (sig !== (o.bsig || '')) { if (o.riding) dismount(o); o.bsig = sig; o.bike = b ? newBike(b.c, b.t) : null; if (b?.t) BK.cargoShow(o.bike, .4); }
+  o.bt = o.path.length ? 1.2 : (o.bt || 0) - dt; const go = b && P.z > -1000 && plotAt(P.x, P.z) < 0 && !onIce(P) && (o.riding ? o.bt > 0 : streetLeft(o) > 2);
+  if (go && !o.riding) mount(o); if (!go && o.riding) dismount(o); if (o.riding) ridePedal(o, dt, moved);
+}
 // ---------- жесты ----------
 // w.emo = { k, t — когда начат }; поза накладывается поверх покоя, движение её прерывает
 function emoPose(w, still) {
@@ -1248,6 +1282,7 @@ function finishJob() {
   }
 }
 function heroTick(dt, t) {
+  bikeStep(dt);
   if (F) { if (H.job !== F.job || H.path.length || H.queue.length) stopFish(); else return fishTick(dt, t); }
   if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else if (H.seat.pose === 'hill') return hillTick(dt); else if (H.seat.pose === 'fest') return festPlay(dt); else if (H.seat.pose === 'ride') return rideTick(dt); else { seatPose(H, t); return relaxTick(dt); } }
   if (H.work > 0) {
@@ -1274,7 +1309,7 @@ function heroTick(dt, t) {
     if (H.work <= 0) { dropTools(); if (H.job) finishJob(); }
     return;
   }
-  if (skateStep(dt) || stepWalker(H, dt, fed('walk') ? 5.2 : 4)) return;
+  if (skateStep(dt) || stepWalker(H, dt, (fed('walk') ? 5.2 : 4) * (H.riding ? BIKE.speed : 1))) return;
   if (H.job?.kind === 'hill') { H.job = null; return startHill(); }
   if (H.job?.kind === 'treasure') { const w = trAt(H.job.id), P = hero.root.position; if (!w) { H.job = null; return; } turn(hero.root, Math.atan2(w.x - P.x, w.z - P.z), 1); H.beat = -1; H.work = 3.8; return; }
   if (H.job?.kind === 'talk') { const j = H.job; H.job = null; const at = palAt(j.id); if (at === 'near') return palTalk(j.id); if (at === 'out' && (j.n = (j.n || 0) + 1) < 4) return beginJob(j); return; }
@@ -1534,11 +1569,12 @@ function syncChickens() {
 }
 // питомцы: свой и других игроков; бегут за хозяином, стоят рядом и виляют хвостом
 const pets = new Map(); let petBub = null, petHop = 0;
-function follow(p, P, ry, dt) { // бежать за хозяином
+const petV = new THREE.Vector3();
+function follow(p, P, ry, dt, fast) { // бежать за хозяином
   const Q = p.o.position, dx = P.x - Q.x, dz = P.z - Q.z, d = Math.hypot(dx, dz);
   if (d > 14) { Q.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); return false; }
   p.run = d > (p.run ? 1 : 1.7);
-  if (p.run) { const sp = Math.min(d - .9, dt * Math.min(5.5, 1.2 + d * 1.3)); Q.x += dx / d * Math.max(0, sp); Q.z += dz / d * Math.max(0, sp); p.walk += dt * 13; }
+  if (p.run) { const sp = Math.min(d - .9, dt * Math.min(fast ? 11 : 5.5, 1.2 + d * (fast ? 3 : 1.3))); Q.x += dx / d * Math.max(0, sp); Q.z += dz / d * Math.max(0, sp); p.walk += dt * 13; }
   if (d > .2) turn(p.o, Math.atan2(dx, dz), dt * (p.run ? 1 : .3));
   return true;
 }
@@ -1553,7 +1589,9 @@ function petsTick(dt, t) {
     if (!k) continue; seen.add(id);
     let p = pets.get(id); if (p && p.k !== k) { scene.remove(p.o); p = null; }
     if (!p) { p = { o: M.pet(k), k, walk: 0, run: false }; p.o.position.set(P.x - Math.sin(ry) * .9, P.y, P.z - Math.cos(ry) * .9); if (id === 'me') tag(p.o, { pet: 1 }); scene.add(p.o); pets.set(id, p); }
-    const Q = p.o.position; if (!follow(p, P, ry, dt)) continue;
+    const Q = p.o.position, w = id === 'me' ? H : others.get(id), air = k === 'parrot' || k === 'gull' || k === 'ghost';
+    if (w?.riding && w.bike.userData.cart && !air) { BK.petSeat(w.bike, id === 'me' ? bagFill() : .4, petV); Q.copy(petV); p.o.rotation.y = ry + (w.bike.userData.t > 2 ? 0 : w.bike.userData.cart.rotation.y); p.run = false; petLegs(p, dt, t); continue; } // едет в тележке
+    if (!follow(p, P, ry, dt, w?.riding)) continue;
     petLegs(p, dt, t);
     if (id === 'me' && petHop > 0) petHop -= dt;
     Q.y = (IN || MN ? P.y : groundY(Q.x, Q.z)) + (k === 'parrot' || k === 'gull' || k === 'ghost' ? .85 + Math.sin(t * 2.6) * .08 : 0) + (p.run ? Math.abs(Math.sin(p.walk)) * .05 : id === 'me' && petHop > 0 ? Math.abs(Math.sin(petHop * 9)) * .25 : 0);
@@ -1838,7 +1876,7 @@ function pickAt() {
   if (!editing()) list.push(wildRoot, trG); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
   if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
-  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (festG) list.push(festG.g, festG.finds); list.push(pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
+  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); list.push(pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
@@ -1898,6 +1936,7 @@ function onClick(e) {
   if (p && p.fair) { UI.close(); if (H.seat?.pose === 'ride') return standUp(H); walkTo([]); queueJob({ kind: 'fair', pi: -11, id: p.fair }); return; } // ярмарка
   if (p && p.market) { UI.close(); walkTo([]); queueJob({ kind: 'market', pi: -7, id: 0 }); return; } // рынок: подойти к прилавку
   if (p && p.museum) { UI.close(); walkTo([]); queueJob({ kind: 'museum', pi: -12, id: 0 }); return; }
+  if (p && p.bike) return UI.open('bike');
   if (p && p.festf != null) { const [x, z] = festG.at[p.festf]; UI.close(); walkTo([]); const path = heroPath((a, b) => Math.hypot(a - x, b - z) < .7, { x, z }); return path ? walkTo(path) : UI.toast('Туда не пройти', 'bad'); }
   if (p && p.fest) { UI.close(); if (H.seat?.pose === 'fest') return; walkTo([]); queueJob({ kind: 'fest', pi: -18, id: p.fest }); return; } // праздничная поляна
   if (p && p.ship) { UI.close(); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); return; } // теплоход и причал
@@ -2069,6 +2108,7 @@ const API = {
   focusSite: k => { if (MN || IN) return; const s = SITES.find(o => o.k === k); view.tx = s.x; view.tz = s.z + 1; view.dist = Math.min(view.dist, 34); },
   museumGive, focusMuseum: () => { if (MN || IN) return; view.tx = MUSEUM.x; view.tz = MUSEUM.z + 2; view.dist = Math.min(view.dist, 34); },
   winter: () => ({ ...winterNow() }), focusFun: k => { if (MN || IN) return; const s = k === 'hill' ? HILL : RINK; view.tx = s.x; view.tz = s.z + 2; view.dist = Math.min(view.dist, 30); },
+  bikeToggle: () => { const r = act.bikeOn(); if (typeof r === 'string') return UI.toast(r, 'bad'); if (!r.on) { if (H.riding) dismount(H); parkHome(); } },
   focusFest: () => { if (MN || IN) return; view.tx = RINK.x; view.tz = RINK.z + 1; view.dist = Math.min(view.dist, 26); },
   festGo: k => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = RINK.x; view.tz = RINK.z + 1; view.dist = Math.min(view.dist, 26); walkTo([]); queueJob({ kind: 'fest', pi: -18, id: k }); },
   festLook: () => { if (IN || MN || !festG) return; const h = festNow().h, P = hero.root.position, L = festG.at.filter((_, i) => !(h >> i & 1)).sort((a, b) => Math.hypot(a[0] - P.x, a[1] - P.z) - Math.hypot(b[0] - P.x, b[1] - P.z)); if (L[0]) { UI.close(); view.tx = L[0][0]; view.tz = L[0][1]; view.dist = Math.min(view.dist, 24); } },
@@ -2136,7 +2176,7 @@ bus.addEventListener('players', () => {
       const tg = label(pl.name, '#5a3a8a'); tg.position.y = 2.3; p.root.add(tg);
       o = { p, path: [], walk: 0, speed: 1, wk, tag: tg, en: pl.emo?.n }; others.set(pl.id, o); tag(p.root, { man: pl.id });
     }
-    o.petK = pl.pet;
+    o.petK = pl.pet; o.bk = pl.bk;
     if (pl.emo?.k === 'snow' && pl.emo.n !== o.en) { o.en = pl.emo.n; hurl(o, pl.emo.to); }
     if (pl.emo && pl.emo.n !== o.en && EMOTES[pl.emo.k]) { o.en = pl.emo.n; o.emo = { k: pl.emo.k, t: T }; if (!CHAT.isHidden(pl.id)) bubble(pl.id, EMOTES[pl.emo.k][0], EMOTES[pl.emo.k][1], true); }
     const P = o.p.root.position, to = { x: pl.x, z: pl.z };
@@ -2180,7 +2220,7 @@ function frame() {
   if ((mapT -= dt) < 0) { mapT = .15; if (!net.on && Math.random() < .05) for (const i of regrow()) forest.setChopped(i, false); UI.mapTick(hero.root.position.x, hero.root.position.z, cur.tx, cur.tz, cur.dist); }
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
-  { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
+  { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); bikeMove(dt, x, z); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
   shipTick(t); festTick(dt, t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
@@ -2193,10 +2233,10 @@ function frame() {
   if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); festSync(); homeTick(); npcMeet(); palTick(); trSync(); windowsTick(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
-  others.forEach(o => { const ice = onIce(o.p.root.position), P = o.p.root.position, x = P.x, z = P.z, mv = stepWalker(o, dt, ice ? 3.6 : 1.9); if (ice || o.p.blades) SF.skates(o.p, ice); if (ice) { o.sv = (o.sv || 0) + (Math.hypot(P.x - x, P.z - z) / Math.max(dt, .01) - (o.sv || 0)) * Math.min(1, dt * 3); SF.skatePose(o, o.sv, dt); P.y = .07; } else if (o.sv) { o.sv = 0; o.p.body.rotation.set(0, 0, 0); } else if (!mv) idle(o, dt); emoPose(o, !o.path.length); });
+  others.forEach(o => { const ice = onIce(o.p.root.position), P = o.p.root.position, x = P.x, z = P.z, mv = stepWalker(o, dt, ice ? 3.6 : o.riding ? 6.6 : 1.9); otherBike(o, dt, Math.hypot(P.x - x, P.z - z)); if (ice || o.p.blades) SF.skates(o.p, ice); if (ice) { o.sv = (o.sv || 0) + (Math.hypot(P.x - x, P.z - z) / Math.max(dt, .01) - (o.sv || 0)) * Math.min(1, dt * 3); SF.skatePose(o, o.sv, dt); P.y = .07; } else if (o.sv) { o.sv = 0; o.p.body.rotation.set(0, 0, 0); } else if (!mv && !o.riding) idle(o, dt); emoPose(o, !o.path.length && !o.riding); });
   UI.updateFloaters(dt, project); queueMarks(); saysTick();
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { others, UI, get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

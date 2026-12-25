@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import * as M from './models.js';
 import { uSnow } from './kit.js';
 import { furnModel } from './interior.js';
+import { bikeModel } from './bike3d.js';
 import { ITEMS, CROPS, cropBed, START_HOUSE } from './data.js';
 
 const SIZE = 160, cache = new Map();
@@ -50,6 +51,11 @@ export function cropIcon(k) {
     const c = CROPS[k], bed = cropBed(c);
     url = shoot(bed === 'soil' ? M.cropPlant(k) : bed === 'trellis' ? M.trellis(k, 3) : M.wetbed(k, 3));
   } catch { url = ''; }
+  cache.set(key, url); return url;
+}
+export function bikeIcon(c, t = 0) {
+  const key = `b:${c}|${t}`; if (cache.has(key)) return cache.get(key);
+  let url = ''; try { url = shoot(bikeModel(c, t)); } catch { url = ''; }
   cache.set(key, url); return url;
 }
 export function petIcon(k) {

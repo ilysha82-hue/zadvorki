@@ -9,6 +9,7 @@ import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
+import { BIKE, BIKE_COLORS, CARTS, cartAdd } from './bike.js';
 import { voyage, docked, shipGoods, cargoFor, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { FESTS, FINDS, FUNS, ALL, TREAT, festAt, funPts } from './fest.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
@@ -195,7 +196,7 @@ export function harvestValue(i, it) {
 }
 // склад дома: урожай своих грядок, деревьев и животных — key → { n, c } (штук и их цена в монетах)
 // вместимость рюкзака растёт с уровнем персонажа
-export const bagCap = () => BAG_CAP + (level().lvl - 1) * BAG_UP;
+export const bagCap = () => BAG_CAP + (level().lvl - 1) * BAG_UP + cartAdd(S.bk);
 export const bagCount = () => S.bag.reduce((a, x) => a + (x ? x.n : 0), 0);
 export const storeTotal = () => S.store.reduce((a, x) => a + (x ? x.c : 0), 0);
 // ячейки: рюкзак, склад дома или сундук в доме ('c:<id мебели>')
@@ -314,6 +315,7 @@ export const GOALS = [
   { text: 'Найдите клад', done: () => (S.tr?.n || 0) >= 1, reward: 200 },
   { text: 'Погрузите товар на теплоход', done: () => (S.sh?.n || 0) >= 1, reward: 150 },
   { text: 'Отметьте праздник посёлка', done: () => (S.fe?.n || 0) >= 1, reward: 150 },
+  { text: 'Купите велосипед в магазине', done: () => !!S.bk, reward: 150 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -683,6 +685,20 @@ export const act = {
     const P = TREASURE_PRIZES.find(p => p[0] === T.n); if (P) { const [, kind, k] = P; if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 }; if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } }
     const next = mapReady(); bump('treasure'); gain(coins, 40); done(); return { coins, got, n: T.n, gift: P?.[2] || null, next };
   },
+  // велосипед: купить, перекрасить, прицепить тележку побольше, сесть или поставить
+  bikeBuy(c) {
+    if (S.bk || !own(BIKE_COLORS, c)) return 'Нельзя'; if (level().lvl < BIKE.lvl) return 'Рановато — подрастите уровень'; if (S.coins < BIKE.price) return 'Не хватает монет';
+    S.coins -= BIKE.price; S.bk = { c, t: 0, on: 1 }; gain(0, 30); done(); return { c };
+  },
+  bikePaint(c) {
+    if (!S.bk || !own(BIKE_COLORS, c) || S.bk.c === c) return 'Нельзя'; if (S.coins < BIKE.paint) return 'Не хватает монет';
+    S.coins -= BIKE.paint; S.bk = { ...S.bk, c }; done(); return { c };
+  },
+  bikeCart() {
+    const C = S.bk && CARTS[S.bk.t + 1]; if (!C) return 'Нельзя'; if (level().lvl < C.lvl) return 'Рановато — подрастите уровень'; if (S.coins < C.price) return 'Не хватает монет';
+    S.coins -= C.price; S.bk = { ...S.bk, t: S.bk.t + 1 }; gain(0, 20 * S.bk.t); done(); return { t: S.bk.t };
+  },
+  bikeOn() { if (!S.bk) return 'Нельзя'; S.bk = { ...S.bk, on: S.bk.on ? 0 : 1 }; done(); return { on: S.bk.on }; },
   // праздник: находка на улице, забава на поляне, угощение
   festFind(i) {
     const e = festNow(); if (!e || !int(i) || i < 0 || i >= FINDS || e.h >> i & 1) return 'Нельзя'; S.fe = { ...e, h: e.h | 1 << i };

@@ -403,3 +403,6 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 
 /* праздники */
 .fcal { margin-top: 12px; border-top: 2px dashed var(--line); padding-top: 8px; } .fcal > div { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 9px; font-weight: 800; font-size: 13px; } .fcal .on { background: #e3f3d3; } .fcal span { flex: 1; } .fcal i { font-style: normal; color: var(--soft); white-space: nowrap; } .fsw { margin-top: 10px; }
+
+/* велосипед */
+.bkp { display: grid; place-items: center; margin: 8px 0; border-radius: 14px; background: radial-gradient(#fffaf0, #ecdfc6); } .bki { width: 190px; height: 190px; font-size: 90px; } .bks { justify-content: center; margin: 4px 0 10px; }

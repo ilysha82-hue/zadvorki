@@ -12,6 +12,8 @@ import { planted } from './state.js';
 import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
 import { docked, voyage, shipLeft, shipWait, shipGoods, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { PIER } from './layout.js';
+import { BIKE, BIKE_COLORS, CARTS } from './bike.js';
+import { bikeIcon } from './icons.js';
 import { FESTS, FINDS, FUNS, festAt, festNext } from './fest.js';
 import { festNow } from './state.js';
 import { PALS, HEARTS, TASTE, heartsOf, heartFill } from './friends.js';
@@ -81,7 +83,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -315,6 +317,15 @@ function friendPanel(id) {
 const friendList = () => `<div class="list frl">${NEIGHBORS.map(n => { const f = pal(n.id), at = A.friendAt(n.id), d = friendDay(); return `<button class="line" data-a="friend" data-v="${n.id}"><span class="face">${PALS[n.id].icon}</span><div><b>${t(n.name)}</b>${hearts(f.p)}</div><span class="ab">${f.g === d ? '' : '🎁'}${f.q ? goodsInfo(f.q.k).icon : ''} ${at === 'sleep' ? '😴' : at === 'home' ? '🏠' : ''}</span></button>`; }).join('')}</div>`;
 // теплоход: три груза, заморские товары, подарки за погрузки
 const prize = (n, kind, k, have, ic) => { const G = WEAR[k] || PETS[k] || FURN[k], ok = have >= n; return `<div class="${ok ? 'ok' : ''}">${kind === 'pet' ? img(petIcon(k), G.icon, 'li') : kind === 'won' ? img(furnIcon(k), G.icon, 'li') : `<span class="li">${G.icon}</span>`}<b>${t(G.name)}</b><i>${ok ? '✔' : `${ic} ${n}`}</i></div>`; };
+// велосипед: цвет сначала примеряют, тележка меняется на большую
+let btry = null;
+function bikePanel() {
+  const b = S.bk, c = btry || b?.c || 'red', L = level().lvl, nx = CARTS[(b?.t || 0) + 1], pay = (n, l, a, x = '') => L < l ? `<span class="ab">${t('🔒 {} ур.', l)}</span>` : `<button data-a="${a}" ${x} class="ok" ${S.coins < n ? 'disabled' : ''}>${coin(n)}</button>`;
+  return `<div class="bkp">${img(bikeIcon(c, b?.t || 0), '🚲', 'bki')}</div><div class="wday"><span>💨 ×${String(BIKE.speed).replace('.', LANG === 'en' ? '.' : ',')}</span><span>🎒 +${CARTS[b?.t]?.add || 0}</span></div>
+    <div class="sw bks">${Object.entries(BIKE_COLORS).map(([k, v]) => `<button data-a="bktry" data-v="${k}" style="background:${v}" class="${c === k ? 'on' : ''}"></button>`).join('')}</div>`
+    + (!b ? `<div class="row">${pay(BIKE.price, BIKE.lvl, 'bkbuy')}</div>` : (c !== b.c ? `<div class="row"><button data-a="bkok" class="ok" ${S.coins < BIKE.paint ? 'disabled' : ''}>${t('ОК')} · ${coin(BIKE.paint)}</button><button data-a="bkno" class="ghost">${t('Отмена')}</button></div>` : '')
+      + (nx ? `<div class="goods"><div class="good"><span class="gic">${img(bikeIcon(c, b.t + 1), '🛒', 'fi')}</span><b>${t(nx.name)}<br><small>🎒 +${nx.add}</small></b>${pay(nx.price, nx.lvl, 'bkcart')}</div></div>` : ''));
+}
 function festPanel() {
   const n = now(), F = festAt(n); if (!F) return `<h2>🎉 ${t('Праздники')}</h2>${festCal()}`; const X = FESTS[F.k], e = festNow(), got = popc(e.h), left = Math.ceil((F.end - n) / 864e5);
   const row = (ic, name, v, m, a, tt) => `<div class="line"><span class="li">${ic}</span><div><b>${t(name)}</b><div class="pb"><div style="width:${v / m * 100}%"></div></div></div>${v >= m ? '<span class="ab okk">✔</span>' : `<span class="ab">${v}/${m}</span><button data-a="${a}" data-v="${tt}">🚶</button>`}</div>`;
@@ -452,11 +463,11 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { if (kind === 'museum' && ex) mzHall = ex; if (kind === 'fair') fload(); if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
+export function open(kind, pi, id, ex) { btry = null; if (kind === 'museum' && ex) mzHall = ex; if (kind === 'fair') fload(); if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
 // пришло время нового заказа — попросить
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
@@ -540,6 +551,7 @@ function render() {
   else if (kind === 'winter') h += winterPanel();
   else if (kind === 'snowman') h += snowmanPanel(it);
   else if (kind === 'friend') h += friendPanel(ex);
+  else if (kind === 'bike') h += `<h2>🚲 ${t('Велосипед')}</h2>${bikePanel()}`;
   else if (kind === 'fest') h += festPanel();
   else if (kind === 'ship') h += shipPanel();
   else if (kind === 'treasure') h += treasurePanel();
@@ -590,8 +602,8 @@ function render() {
     }
   }
   else if (kind === 'shop') { // магазин: вкладки «Купить» и «Продать»
-    h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button></div>`;
-    if (stab === 'buy') h += `<div class="goods">${Object.entries(SHOP).map(([k, s]) => { const g = goodsInfo(k); return `<div class="good"><span class="gic">${g.icon}</span><b>${t(g.name)}</b><em>${coin(s.buy)}</em><span class="gbt">${[1, 5, 10].map(n => `<button data-a="sbuy" data-v="${k}" data-n="${n}" ${S.coins < s.buy * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div><div class="ab">🎒 ${bagCount()}/${bagCap()}</div>`;
+    h += `<h2>🏪 ${t('Магазин')}</h2><div class="ptabs"><button data-a="stab" data-v="buy" class="${stab === 'buy' ? 'on' : ''}">🛒 ${t('Купить')}</button><button data-a="stab" data-v="sell" class="${stab === 'sell' ? 'on' : ''}">💰 ${t('Продать')}</button><button data-a="stab" data-v="bike" class="${stab === 'bike' ? 'on' : ''}">🚲 ${t('Велосипед')}</button></div>`;
+    if (stab === 'bike') h += bikePanel(); else if (stab === 'buy') h += `<div class="goods">${Object.entries(SHOP).map(([k, s]) => { const g = goodsInfo(k); return `<div class="good"><span class="gic">${g.icon}</span><b>${t(g.name)}</b><em>${coin(s.buy)}</em><span class="gbt">${[1, 5, 10].map(n => `<button data-a="sbuy" data-v="${k}" data-n="${n}" ${S.coins < s.buy * n ? 'disabled' : ''}>×${n}</button>`).join('')}</span></div>`; }).join('')}</div><div class="ab">🎒 ${bagCount()}/${bagCap()}</div>`;
     else { const bn = bagCount(), tot = S.bag.reduce((a, x) => a + (x ? x.c : 0), 0); h += `${invGrid('bag')}${invBar(['bag'], true)}${bn ? `<div class="row"><button data-a="sellbag" class="ok">${t('Продать всё')} · +${coin(tot)}</button></div>` : ''}`; }
   }
   else if (kind === 'decor') {
@@ -812,7 +824,12 @@ function onPanel(e) {
   if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} +${r.n} 🏠 · +${r.xp} ⭐`); return err(r); }
   if (a === 'frot') return err(A.homeRotate(ex));
   if (a === 'fsell') { const r = act.furnSell(ex); if (!r) { toast('Продано'); close(); } return err(r); }
-  if (a === 'stab') { stab = v; isel = null; return render(); }
+  if (a === 'bktry') { btry = v; return render(); }
+  if (a === 'bkno') { btry = null; return render(); }
+  if (a === 'bkbuy') { const r = act.bikeBuy(btry || 'red'); btry = null; if (typeof r !== 'string') toast(`🚲 ${t('Велосипед')}!`, 'big'); return err(r); }
+  if (a === 'bkok') { const r = act.bikePaint(btry); btry = null; return err(r); }
+  if (a === 'bkcart') { const r = act.bikeCart(); if (typeof r !== 'string') toast(`🛒 ${t(CARTS[r.t].name)}!`, 'big'); return err(r); }
+  if (a === 'stab') { btry = null; stab = v; isel = null; return render(); }
   if (a === 'sbuy') { const r = act.buy(v, +b.dataset.n); if (r && r.cost != null) toast(`${goodsInfo(v).icon} +${r.n} 🎒 · −${coin(r.cost)}`); return err(r); }
   if (a === 'sellbag') { let sum = 0; for (let i = 0; i < S.bag.length; i++) if (S.bag[i]) { const r = act.sellSlot('bag', i); if (r && r.coins != null) sum += r.coins; } isel = null; if (sum) toast(t('Продано') + ` · +${coin(sum)}`); return render(); }
   if (a === 'like') { const r = act.like(v); if (r && r.on) A.emote('love'); return err(r); }
