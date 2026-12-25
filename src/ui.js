@@ -9,6 +9,7 @@ import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
 import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
 import { planted } from './state.js';
+import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
 import { PALS, HEARTS, TASTE, heartsOf, heartFill } from './friends.js';
 import { pal, friendDay } from './state.js';
 import { NEIGHBORS } from './data.js';
@@ -76,7 +77,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -298,7 +299,7 @@ let frTip = false;
 const hearts = p => { const l = heartsOf(p); return `<span class="hrt">${HEARTS.map((_, i) => `<i style="--f:${i < l ? 100 : i === l ? Math.round(heartFill(p) * 100) : 0}%">❤</i>`).join('')}</span>`; };
 function friendPanel(id) {
   const P = PALS[id], f = pal(id), l = heartsOf(f.p), d = friendDay(), at = A.friendAt(id), near = at === 'near', nm = NEIGHBORS.find(n => n.id === id).name;
-  let h = `<h2>${P.icon} ${t(nm)}</h2>${hearts(f.p)}<div class="guest">${near ? `<button data-a="emo" data-v="wave" title="${t('Помахать')}">👋</button>${holiday() ? `<button data-a="frsnow" title="${t('Снежок')}">⚪</button>` : ''}` : at === 'out' ? `<button data-a="frgo">🚶 ${t('Подойти')}</button>` : `<span class="ab">${at === 'sleep' ? '😴' : '🏠'} ${t('Сейчас не на улице')}</span>`}</div>`;
+  let h = `<h2>${P.icon} ${t(nm)}</h2>${hearts(f.p)}<div class="guest">${near ? `<button data-a="emo" data-v="wave" title="${t('Помахать')}">👋</button>${holiday() ? `<button data-a="frsnow" title="${t('Снежок')}">⚪</button>` : ''}${S.tr?.m && !S.tr.m.h && l >= 1 && mapLeft(S.tr.m).length > 1 ? `<button data-a="trhint" title="${t('Карта сокровищ')}">🗺️ 💡</button>` : ''}` : at === 'out' ? `<button data-a="frgo">🚶 ${t('Подойти')}</button>` : `<span class="ab">${at === 'sleep' ? '😴' : '🏠'} ${t('Сейчас не на улице')}</span>`}</div>`;
   const W = [['🪙', 1], ['🤫', 1], ['🖼️', 1], [goodsInfo(P.box[0]).icon, f.b !== d], ['💧', f.w !== d]], T = ['Монеты', 'Секрет', 'Фото', 'Гостинец', 'Полить грядки'];
   h += `<div class="frw">${W.map(([ic, on], i) => { const ok = i < l, act = ok && on && (i === 1 || i > 2 && near); return `<button ${act ? `data-a="frw" data-v="${i}"` : 'disabled'} class="${ok ? 'ok' : ''} ${act && i > 2 ? 'new' : ''}" title="${t(T[i])}"><span>${i === 2 && ok ? img(furnIcon('ph_' + id), ic, 'fi') : ic}</span><i>${ok ? i > 2 && !on ? '⏳' : '✔' : i + 1 + '❤'}</i></button>`; }).join('')}</div>`;
   if (frTip && l >= 2) h += `<div class="state">🤫 ${t(P.tip)}</div>`;
@@ -308,6 +309,23 @@ function friendPanel(id) {
   return h + `<h3>🎁 ${t('Подарить')}</h3><div class="inv big frg">${Object.entries(G).map(([k, n]) => { const g = goodsInfo(k), q = f.k?.[k]; return `<button class="cell f" data-a="frgift" data-v="${k}" title="${t(g.name)}"><span>${g.icon}</span><b>${n}</b>${q != null ? `<em>${TASTE[q]}</em>` : ''}</button>`; }).join('')}</div>`;
 }
 const friendList = () => `<div class="list frl">${NEIGHBORS.map(n => { const f = pal(n.id), at = A.friendAt(n.id), d = friendDay(); return `<button class="line" data-a="friend" data-v="${n.id}"><span class="face">${PALS[n.id].icon}</span><div><b>${t(n.name)}</b>${hearts(f.p)}</div><span class="ab">${f.g === d ? '' : '🎁'}${f.q ? goodsInfo(f.q.k).icon : ''} ${at === 'sleep' ? '😴' : at === 'home' ? '🏠' : ''}</span></button>`; }).join('')}</div>`;
+// карта сокровищ: старая бумага, посёлок чернилами, три креста
+const PAPER = (() => {
+  const I = '#7a5230', q = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); }; let h = '';
+  for (let i = 0; i < 150; i++) { const x = -119 + q(i) * 238, z = -86 + q(i + 500) * 204; if (Math.abs(x) < 101 && z > -58 && z < 66 || z > 80 && z < 99) continue; h += `<path d="M${x.toFixed(1)} ${z.toFixed(1)}l-2.4 5h4.8zM${x.toFixed(1)} ${(z + 5).toFixed(1)}v1.8" fill="none" stroke="${I}" stroke-width=".7" opacity=".55"/>`; }
+  for (const z of ROADS) h += `<path d="M-120 ${z}H120" stroke="${I}" stroke-width="2.6" opacity=".45"/>`; for (const x of CROSSES) h += `<path d="M${x} ${ROADS[0]}V${ROADS.at(-1)}" stroke="${I}" stroke-width="2.6" opacity=".45"/>`;
+  for (let i = 0; i < 2; i++) h += `<path d="M-122 ${RIVER.z0 + 2 + i * 4}${'q5 -3 10 0t10 0'.repeat(12)}" fill="none" stroke="#4a7a94" stroke-width="1.1"/>`; for (const x of BRIDGES) h += `<path d="M${x - 1.5} ${RIVER.z0 - 2}V${RIVER.z1 + 2}M${x + 1.5} ${RIVER.z0 - 2}V${RIVER.z1 + 2}" stroke="${I}" stroke-width="1"/>`;
+  for (const p of PLOTS) if (!p.off) h += `<path d="M${p.x - 3} ${p.z + 3}v-4l3 -3l3 3v4z" fill="none" stroke="${I}" stroke-width=".8" opacity=".7"/>`;
+  return h + `<g transform="translate(104 -72)" fill="none" stroke="${I}" stroke-width="1"><circle r="9"/><path d="M0 -13L2.5 0L0 13L-2.5 0Z" fill="${I}"/><path d="M-13 0H13"/></g>`;
+})();
+function treasurePanel() {
+  const T = S.tr || { s: 0, n: 0, m: null }, m = T.m, G = k => WEAR[k] || PETS[k] || FURN[k], Q = [[-122, -90], [0, -90], [-122, 15], [0, 15]];
+  let g = m ? `<rect x="-122" y="-90" width="244" height="210" fill="#ecd9ab"/>${PAPER}` : Q.map(([x, y], i) => i < T.s ? `<svg x="${x}" y="${y}" width="122" height="105" viewBox="${x} ${y} 122 105"><rect x="${x}" y="${y}" width="122" height="105" fill="#ecd9ab"/>${PAPER}</svg>` : `<text x="${x + 61}" y="${y + 66}" text-anchor="middle" font-size="36" fill="#0002" font-weight="900">?</text>`).join('') + '<path d="M0 -90q5 13 -1 26t2 26t-2 26t2 27t-2 26t2 26t-1 26t0 27M-122 15q15 5 30 0t31 1t30 -2t31 1t30 1t31 -2t30 1t31 0" fill="none" stroke="#8a6a44" stroke-width="1.4"/>';
+  if (m) { m.c.forEach((s, j) => { const [x, z] = SPOTS[s], c = m.x[j]; g += c ? `<g opacity=".55"><path d="M${x - 5} ${z - 5}l10 10m0 -10l-10 10" stroke="#6d5a48" stroke-width="2.6"/><path d="M${x - 9} ${z}h18" stroke="#6d5a48" stroke-width="1.6"/></g>` : `<g class="trx" data-a="trgo" data-v="${j}"><circle cx="${x}" cy="${z}" r="14" fill="#c9362c22"/><path d="M${x - 6} ${z - 6}l12 12m0 -12l-12 12" stroke="#c9362c" stroke-width="4" stroke-linecap="round"/></g>`; }); const P = A.heroAt(); if (P) g += `<circle cx="${P.x}" cy="${P.z}" r="4" fill="#e0703a" stroke="#fff" stroke-width="1.6"/>`; }
+  const pals = m && !m.h && mapLeft(m).length > 1 ? NEIGHBORS.filter(n => heartsOf(pal(n.id).p) >= 1) : [];
+  return `<h2>🗺️ ${t('Карта сокровищ')}</h2><svg class="trm" viewBox="-122 -90 244 210">${g}</svg><div class="wday"><span>📜 ${Math.min(T.s, PARTS)}/${PARTS}</span><span>🧰 ${T.n}</span></div>${pals.length ? `<div class="kinds trp"><b>💡</b>${pals.map(n => `<button data-a="friend" data-v="${n.id}" title="${t(n.name)}">${PALS[n.id].icon}</button>`).join('')}</div>` : ''}
+    <div class="wpr tr3">${TREASURE_PRIZES.map(([n, kind, k]) => { const ok = T.n >= n; return `<div class="${ok ? 'ok' : ''}">${kind === 'pet' ? img(petIcon(k), G(k).icon, 'li') : kind === 'won' ? img(furnIcon(k), G(k).icon, 'li') : `<span class="li">${G(k).icon}</span>`}<b>${t(G(k).name)}</b><i>${ok ? '✔' : `🧰 ${n}`}</i></div>`; }).join('')}</div>`;
+}
 function snowmanPanel(it) {
   const m = it.sm || [0, 0, 0], row = (j, L, f) => `<div class="kinds">${L.map((x, i) => `<button data-a="smd" data-v="${j}:${i}" class="${m[j] === i ? 'on' : ''}">${f(x)}</button>`).join('')}</div>`;
   return `<h2>⛄ ${t('Снеговик')}</h2>` + row(0, SM_HATS, x => x) + row(1, SM_SCARF, c => `<i class="smc" style="background:${c}"></i>`) + row(2, SM_FACES, x => x) + `<div class="guest"><button data-a="smove" class="ghost">⚙️</button></div>`;
@@ -407,7 +425,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
@@ -426,7 +444,7 @@ export function inside(on, floor) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -495,6 +513,7 @@ function render() {
   else if (kind === 'winter') h += winterPanel();
   else if (kind === 'snowman') h += snowmanPanel(it);
   else if (kind === 'friend') h += friendPanel(ex);
+  else if (kind === 'treasure') h += treasurePanel();
   else if (kind === 'bloom') h += bloomPanel(pi, it);
   else if (kind === 'wine' && it.type === 'nursery') h += nurseryPanel(pi, it);
   else if (kind === 'wine') { // винодельня и кузница: заказ, очередь, готовое
@@ -690,6 +709,8 @@ function onPanel(e) {
   if (a === 'smd') { const it = item(pi, id), m = [...(it?.sm || [0, 0, 0])], [j, i] = v.split(':').map(Number); m[j] = i; const r = act.snowDress(pi, id, ...m); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'smove') return open('item', pi, id);
   if (a === 'friend') { frTip = false; return A.friendFind(v); }
+  if (a === 'trgo') { close(); return A.treasureGo(+v); }
+  if (a === 'trhint') { const r = act.treasureHint(ex); if (r && r.j != null) A.treasureTold(ex); return err(r); }
   if (a === 'frgo') return A.friendGo(ex);
   if (a === 'frsnow') return A.friendSnow(ex);
   if (a === 'frgift') { const r = act.friendGift(ex, v); if (r && r.n) A.friendGot(ex, r, goodsInfo(v).icon); return err(r); }
@@ -830,6 +851,8 @@ function figure() {
     kerchief: part('M42 68q-2-50 38-50t38 50q-8-16-38-18t-38 18z', L.headC) + part('M70 92l10 16 10-16z', L.headC) + '<circle cx="66" cy="34" r="3" fill="#fff9"/><circle cx="92" cy="30" r="3" fill="#fff9"/><circle cx="80" cy="44" r="3" fill="#fff9"/>',
     santa: part('M44 54q2-40 40-42q28 2 42 30l-12 6q-6-8-10-8l12 14z', L.headC) + part('M40 46h80q6 0 6 8t-6 8H40q-6 0-6-8t6-8z', '#f7f3ea') + `<circle cx="122" cy="50" r="9" fill="#f7f3ea" stroke="${OUT}" stroke-width="2"/>`,
     ushanka: part('M36 62h20v34q-10 4-20-2z', '#8a6a50') + part('M104 62h20v32q-10 6-20 2z', '#8a6a50') + part('M42 54q0-40 38-40t38 40z', L.headC) + part('M38 46h84v16q-42 6-84 0z', '#8a6a50'),
+    pompom: part('M42 56q0-42 38-42t38 42z', L.headC) + part('M38 46h84q6 0 6 8t-6 8H38q-6 0-6-8t6-8z', '#fbf6ea') + '<circle cx="80" cy="12" r="10" fill="#fbf6ea" stroke="#4a3524" stroke-width="2.5"/>',
+    pirate: part('M34 56q-6-14 6-26q20 2 40-14q20 16 40 14q12 12 6 26q-46-14-92 0z', L.headC) + '<path d="M42 32q20 2 38-12q18 14 38 12" fill="none" stroke="#e8b23a" stroke-width="3"/><circle cx="80" cy="37" r="6" fill="#fbf6ea"/><circle cx="77.6" cy="36.5" r="1.4"/><circle cx="82.4" cy="36.5" r="1.4"/>',
   }[L.head] || part('M44 62q-4-46 36-46t36 46q-4-18-18-20q-6 8-18 7q-12-2-18-8q-14 4-18 21z', L.hair) + part('M44 62q-2 14 4 24l4-24z', L.hair, 1.5) + part('M116 62q2 14-4 24l-4-24z', L.hair, 1.5);
   const back = {
     backpack: part('M40 108q0-10 10-10h60q10 0 10 10v62q0 10-10 10H50q-10 0-10-10z', L.backC),

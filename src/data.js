@@ -50,6 +50,7 @@ export const PETS = {
   dog:     { name: 'Пёс',   icon: '🐕', price: 800,  lvl: 3, finds: ['logs'] },
   raccoon: { name: 'Енот',  icon: '🦝', price: 2000, lvl: 5, finds: ['stone', 'copperore', 'ironore', 'emerald'] },
   fox:     { name: 'Лиса',  icon: '🦊', price: 4000, lvl: 8, finds: ['coins'] },
+  parrot:  { name: 'Попугай', icon: '🦜', price: 0, lvl: 1, gift: true, win: true, finds: ['coins'] },
   penguin: { name: 'Пингвин', icon: '🐧', price: 0, lvl: 1, gift: true, win: true, finds: ['perch', 'crucian', 'pike'] },
   deer:    { name: 'Оленёнок', icon: '🦌', price: 0, lvl: 1, gift: true, finds: ['coins'] },
 };
@@ -430,6 +431,7 @@ Object.assign(WEAR, { // только из ярмарочной лавки, за
   bagels: { slot: 'neck', name: 'Связка баранок', icon: '🥯', c: '#d99a45', kind: 'bagels', gift: true, fair: true },
 });
 Object.assign(WEAR, { // только из подарков под ёлкой
+  pirate:      { slot: 'head', name: 'Пиратская треуголка', icon: '🏴‍☠️', c: '#2c2a33', kind: 'pirate', gift: true, fair: true },
   pompom:      { slot: 'head', name: 'Шапка с помпоном', icon: '🧶', c: '#3d7ac4', kind: 'pompom', gift: true, fair: true },
   deersweater: { slot: 'body', name: 'Свитер с оленем', icon: '🦌', c: '#b8322e', kind: 'deer', gift: true, fair: true },
   santahat:   { slot: 'head', name: 'Новогодний колпак', icon: '🎅', c: '#d4322f', kind: 'santa', gift: true },
@@ -503,7 +505,7 @@ export const FURN = {
 // с ярмарки: кубки и вещи из лавки. Ставятся бесплатно, но не больше, чем получено (S.won)
 Object.assign(FURN, Object.fromEntries([['cupgold', 'Золотой кубок', '🏆'], ['cupsilver', 'Серебряный кубок', '🥈'], ['cupbronze', 'Бронзовый кубок', '🥉'], ['teddy', 'Плюшевый мишка', '🧸'], ['balloons', 'Воздушные шары', '🎈'], ['gingerhouse', 'Пряничный домик', '🏠'], ['minicarousel', 'Игрушечная карусель', '🎠'],
   // подарки музея за собранный зал
-  ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
+  ['seachest', 'Сундук с сокровищами', '💰'], ['snowglobe', 'Снежный шар', '🔮'], ['aquarium', 'Аквариум', '🐠'], ['geode', 'Аметистовая жеода', '💎'], ['shroomlamp', 'Грибной светильник', '🍄'], ['skyglobe', 'Звёздный глобус', '🌌'], ['owlclock', 'Часы с совой', '🦉'], ['rosettes', 'Стенд с розетками', '🎀']]
   .map(([k, name, icon]) => [k, { name, cat: 'won', w: 1, d: 1, price: 0, lvl: 1, icon, won: true }])));
 // станки в доме: что делают, из чего (берётся со склада дома, потом из рюкзака), сколько секунд; готовое — на склад дома
 export const CRAFT = {

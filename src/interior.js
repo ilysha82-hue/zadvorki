@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Kit, matSolid0 as matSolid } from './kit.js';
 import { matWin, matGlass, matLamp, hearthFlames } from './models.js';
 import { FURN, NEIGHBORS } from './data.js';
+import { chestInto, lidInto } from './treasure3d.js';
 
 export const RX = 0, RZ = -1000;
 
@@ -401,6 +402,7 @@ const FURN_MODELS = {
     k.cyl(.3, .36, .12, '#5a7a3a', 0, .06, 0, 0, 0, 0, 16); for (let i = 0; i < 12; i++) k.ball(.07, i % 2 ? '#6f9a44' : '#4f7a34', Math.cos(i * .52) * .27, .13, Math.sin(i * .52) * .27, 1, .6, 1, 7);
     for (const [x, z, h, r, c] of [[0, 0, .95, .34, '#d4432f'], [.24, .14, .45, .17, '#e8823a'], [-.22, .16, .34, .14, '#d4432f']]) { k.cyl(r * .22, r * .34, h, '#f4e9d2', x, h / 2 + .08, z, 0, 0, 0, 12); lamp.cyl(r * .9, r * .5, .05, '#ffe9b0', x, h + .05, z, 0, 0, 0, 18); k.ball(r, c, x, h + .09, z, 1, .72, 1, 16); for (let i = 0; i < 6; i++) k.ball(r * .13, '#fff6e6', x + Math.cos(i * 1.05) * r * .66, h + .09 + r * .5, z + Math.sin(i * 1.05) * r * .66, 1, .7, 1, 7); }
   },
+  seachest(k) { chestInto(k); lidInto(k, .66, -.5); },
   snowglobe(k, lamp, gl) { // домик под стеклом на тумбочке
     k.box(.6, .5, .6, '#8a5d38', 0, .25, 0, 0, 0, 0, .04); k.box(.68, .07, .68, '#a8763f', 0, .53, 0, 0, 0, 0, .03); k.ball(.03, '#d8a83a', 0, .3, .32, 1, 1, 1, 7);
     k.cyl(.23, .28, .16, '#6b3a2a', 0, .65, 0, 0, 0, 0, 20); k.torus(.25, .02, '#d8a83a', 0, .72, 0, Math.PI / 2, 0, 0); k.cyl(.24, .24, .05, '#f4f8fc', 0, .76, 0, 0, 0, 0, 20);

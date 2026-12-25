@@ -3,11 +3,12 @@ import { WILD, wildNow, wildKinds } from './wild.js';
 import { GUESTS, RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
 import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
-import { PLOTS, canPlace, itemPos, waterAt, RIVER } from './layout.js';
+import { PLOTS, PW, PD, canPlace, itemPos, waterAt, RIVER } from './layout.js';
 import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
+import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
 import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './snow.js';
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
@@ -308,6 +309,7 @@ export const GOALS = [
   { text: 'Сдайте находку в музей', done: () => st('museum') >= 1, reward: 150 },
   { text: 'Скрестите цветы в питомнике', done: () => st('crossed') >= 1, reward: 200 },
   { text: 'Подружитесь с жителем посёлка', done: () => Object.values(S.pal || {}).some(f => f.p >= HEARTS[0]), reward: 100 },
+  { text: 'Найдите клад', done: () => (S.tr?.n || 0) >= 1, reward: 200 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -345,6 +347,13 @@ function flakeAdd() { // +1 снежинка; на пороге — подаро
   if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 };
   if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } return { k: 1, f, gift: k, kind };
 }
+// клады: попытка найти обрывок; удача копится, поэтому обрывок рано или поздно выпадет. Браузер и сервер считают одинаково
+const uidN = () => net.uid || 1;
+function scrap(kind) {
+  const T = S.tr = { q: 0, r: 1.2, s: 0, n: 0, m: null, ...S.tr }, p = LUCK[kind]; if (T.m && T.s >= PARTS) return 0;
+  T.q++; T.r += p; if (trRnd(uidN(), T.q, 3) >= p && T.r < 2) return 0; T.r = 0; T.s++; return mapReady() ? 2 : 1;
+}
+function mapReady() { const T = S.tr; if (T.m || T.s < PARTS) return false; T.s -= PARTS; T.m = newMap(uidN(), T.q + T.n * 7919, SPOTS.map((_, i) => i).filter(i => PLOTS.every(p => p.off || Math.abs(SPOTS[i][0] - p.x) > PW / 2 + 1.5 || Math.abs(SPOTS[i][1] - p.z) > PD / 2 + 1.5))); return true; }
 // дружба: запись о жителе; pal — для чтения, palAdd — прибавить очки и выдать подарки за сердечки
 export const pal = id => S.pal?.[id] || { p: 0 };
 export const friendDay = () => today();
@@ -409,7 +418,7 @@ export const petReady = () => !!S.pet?.k && now() >= S.pet.t + PET_TIME;
 // что принёс: зависит от числа прошлых находок, поэтому браузер и сервер получают одно и то же
 export function petFind() {
   const n = st('pet') + 1; let h = Math.imul(n, 2654435761) ^ Math.imul(S.pet.t % 1e6 | 0, 1597334677); h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
-  if (S.pet.k === 'cat') return h < .55 ? ['crucian', 2] : h < .85 ? ['perch', 1] : ['pike', 1];
+  if (S.pet.k === 'cat' || S.pet.k === 'penguin') return h < .55 ? ['crucian', 2] : h < .85 ? ['perch', 1] : ['pike', 1];
   if (S.pet.k === 'dog') return ['logs', 3 + Math.floor(h * 4)];
   if (S.pet.k === 'raccoon') return h < .4 ? ['stone', 5] : h < .7 ? ['copperore', 3] : h < .93 ? ['ironore', 3] : ['emerald', 1];
   return ['coins', 60 + Math.floor(h * 90)];
@@ -435,8 +444,8 @@ export const act = {
     // дерево падает за 1–3 подхода (сколько — зависит от номера дерева), каждый подход — 1–3 бревна
     const hits = (S.hits[i] || 0) + 1, n = Math.min(room, logsFor(i, hits) + toolMore('axe') + (built('sawmill') ? 1 : 0)), felled = hits >= chopsFor(i);
     if (felled) { S.chop[i] = now(); delete S.hits[i]; } else S.hits[i] = hits;
-    addTo(S.bag, 'logs', n, n * RES.logs.price); if (felled) bump('chop'); train('wood', 3); gain(0, 3);
-    if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, felled, left: felled ? 0 : chopsFor(i) - hits };
+    addTo(S.bag, 'logs', n, n * RES.logs.price); const map = felled ? scrap('chop') : 0; if (felled) bump('chop'); train('wood', 3); gain(0, 3);
+    if (felled) emit('chop', i); checkGoals(); return save(), emit('change'), { n, xp: 3, map, felled, left: felled ? 0 : chopsFor(i) - hits };
   },
   // лесная находка под деревом i; у каждого игрока свои
   forage(i) {
@@ -446,8 +455,8 @@ export const act = {
     const luck = ((Math.imul(i + 1, 2654435761) ^ Math.imul(o.b, 1597334677)) >>> 0) / 4294967296 < up('forager') ? 1 : 0;
     const n = Math.min(o.n + luck, bagCap() - bagCount()), xp = WILD[o.k].xp; if (n <= 0 || slotFor(S.bag, o.k) < 0) return 'Рюкзак полон — выложите добычу дома';
     for (const k in S.fg) if (S.fg[k] < o.b - 8) delete S.fg[k];
-    S.fg[i] = o.b; addTo(S.bag, o.k, n, n * RES[o.k].price); bump('forage'); train('forager', xp); gain(0, xp); checkGoals(); save(); emit('change');
-    return { k: o.k, n, xp };
+    S.fg[i] = o.b; addTo(S.bag, o.k, n, n * RES[o.k].price); const map = scrap('forage'); bump('forage'); train('forager', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k: o.k, n, xp, map };
   },
   // рыбалка: вытащить рыбу из точки реки
   fish(x, z) {
@@ -455,8 +464,8 @@ export const act = {
     const k = fishFor(x, z), xp = FISH[k].xp;
     if (bagCount() >= bagCap() || slotFor(S.bag, k) < 0) return 'Рюкзак полон — выложите добычу дома';
     const n = Math.min(bagCap() - bagCount(), toolLv('rod') >= 3 ? 2 : 1);
-    addTo(S.bag, k, n, n * RES[k].price); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
-    return { k, n, xp };
+    addTo(S.bag, k, n, n * RES[k].price); const map = scrap('fish'); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k, n, xp, map };
   },
   // шахта: вырубить клетку, к которой есть проход; S.dug — общие выработки (клетка → когда)
   dig(i) {
@@ -466,8 +475,8 @@ export const act = {
     if ((d?.ore || d?.rare) && !fits) return 'Рюкзак полон — выложите добычу дома'; // земля рубится и с полным рюкзаком, камень просто остаётся
     const n = fits ? Math.min(room, d.n + (d.ore && d.k !== 'emerald' ? toolMore('pick') : 0)) : 0, xp = d?.rare ? 25 : d?.ore ? 4 : 1;
     S.dug[i] = now(); if (n) addTo(S.bag, d.k, n, n * RES[d.k].price);
-    bump('dig'); train('miner', xp); gain(0, xp); checkGoals(); save(); emit('dug', [i]); emit('change');
-    return { k: n ? d.k : null, n, xp };
+    const map = scrap('dig'); bump('dig'); train('miner', xp); gain(0, xp); checkGoals(); save(); emit('dug', [i]); emit('change');
+    return { k: n ? d.k : null, n, xp, map };
   },
   // загрузить сырьё в постройку (винодельня ← виноград): берём со склада дома, потом из рюкзака
   load(i, id) {
@@ -654,6 +663,17 @@ export const act = {
     if (!isPal(id)) return 'Нельзя'; const f = palOf(id); if (heartsOf(f.p) < 5) return 'Нельзя'; if (f.w === today()) return 'Сегодня друг уже помогал'; const beds = [];
     S.plots.forEach((p, i) => { if (isMine(i)) for (const it of p.items || []) if (def(it).bed && it.crop && !it.crop.w && !ready(i, it)) { it.crop.t -= Math.round(growTime(i, it) * 1000 * HELP_CUT); it.crop.w = 1; beds.push([i, it.id]); } });
     if (!beds.length) return 'Поливать пока нечего'; f.w = today(); done(); return { n: beds.length, beds: beds.slice(0, 5) };
+  },
+  // клад: раскопать место j на карте; друг вычёркивает одно пустое место
+  treasureDig(j) {
+    const T = S.tr, m = T?.m; if (!m || !int(j) || j < 0 || j > 2 || m.x[j]) return 'Нельзя'; if (j !== m.k) { m.x[j] = 1; gain(0, 5); done(); return { miss: true }; }
+    const L = lootOf(uidN(), T.q + T.n * 7919); T.n++; T.m = null; let coins = L.coins; const got = L.got.filter(([k, n]) => addTo(S.store, k, n, n * RES[k].price) || (coins += n * RES[k].price, false)); // нет места — монетами
+    const P = TREASURE_PRIZES.find(p => p[0] === T.n); if (P) { const [, kind, k] = P; if (kind === 'wear' && !S.owned.includes(k)) S.owned.push(k); if (kind === 'won') S.won = { ...S.won, [k]: (S.won?.[k] || 0) + 1 }; if (kind === 'pet' && !S.pet?.own.includes(k)) { S.pet ??= { k: null, own: [], t: now() }; S.pet.own.push(k); } }
+    const next = mapReady(); bump('treasure'); gain(coins, 40); done(); return { coins, got, n: T.n, gift: P?.[2] || null, next };
+  },
+  treasureHint(id) {
+    const m = S.tr?.m; if (!isPal(id) || heartsOf(palOf(id).p) < 1 || !m || m.h) return 'Нельзя';
+    const L = mapLeft(m).filter(j => j !== m.k); if (!L.length) return 'Нельзя'; m.x[L[0]] = 2; m.h = 1; done(); return { j: L[0] };
   },
   // снеговик: скатать следующий ком, нарядить
   snowRoll(i, id) {

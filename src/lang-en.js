@@ -631,4 +631,12 @@ export default {
   'Фото: Лена и Миша': 'Photo: Lena & Misha',
   'Фото: Фёдор': 'Photo: Fyodor',
   'Фото: Оля': 'Photo: Olya',
+  'Карта сокровищ': 'Treasure map',
+  'Карта собрана!': 'The map is complete!',
+  'Клад найден!': 'Treasure found!',
+  'Там точно ничего нет!': 'There is definitely nothing there!',
+  'Найдите клад': 'Find a treasure',
+  'Попугай': 'Parrot',
+  'Пиратская треуголка': 'Pirate hat',
+  'Сундук с сокровищами': 'Treasure chest',
 };
