@@ -43,6 +43,8 @@ import { DAILY, dailyPay, dailyGift, SKILL_UP, skillUp, PROJECTS, SITE_THANKS, D
 import { wonLeft, net, S, bus, act, bagCap, toolLv, level, goals, daily, dailyHave, wineSpeed, def, item, isMine, neighbor, progress, ready, timeLeft, harvestValue, uyut, plotBonus, nextPlotPrice, helpsLeft, reset, bagCount, storeTotal, goodsInfo, stoveLit, isPlayer, waterable, watersLeft, likesOf, myId, siteFrac, isTown, box, homeItem, haveGoods, craftProgress, craftTime, now, wineInfo, animals, bLv, wineMax, cropKey, orderOk, orderGift, petReady } from './state.js';
 import { MODE_CATS, WEAR, SLOTS, SLOT_EMPTY, MUST_WEAR, wearLook, ITEMS, CROPS, cropBed, BED_KINDS, CATS, FENCES, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PAINT_COST, HOUSE_LEVELS, HOUSE_EXT, UYUT_CAP, HELPS_PER_DAY, HELP_SHARE } from './data.js';
 
+import { STEPS, OPENS } from './newbie.js';
+import { nbStep, nbOpen } from './state.js';
 const $ = s => document.querySelector(s);
 // заменить содержимое, только если оно изменилось: иначе клик, попавший на перерисовку, теряется
 const setHTML = (el, h) => { if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
@@ -98,7 +100,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.frb')) return A.fireGo(); if (e.target.closest('.cub')) return cur && cur.kind === 'cups' ? close() : open('cups'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.nbs')) return nbSkip(); if (e.target.closest('.nbc')) return A.nbGo(); if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.frb')) return A.fireGo(); if (e.target.closest('.cub')) return cur && cur.kind === 'cups' ? close() : open('cups'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -145,6 +147,8 @@ export function init(api) {
   bus.addEventListener('skill', e => toast(`${SKILLS[e.detail.k].icon} ${t(SKILLS[e.detail.k].name)}: ${t('{} ур.', e.detail.lvl)}`, 'big'));
   bus.addEventListener('daily', e => toast(`${e.detail.k ? DAILY[e.detail.k].icon + ' ✔' : '🎁 ' + t('Задания дня')} +${coin(e.detail.coins)} · ⭐${e.detail.xp}`, 'big'));
   bus.addEventListener('goal', e => toast(t('✔ Цель выполнена: {} · +{}', t(e.detail.text), coin(e.detail.reward)), 'big'));
+  bus.addEventListener('newbie', e => { skipAsk = 0; toast(`${e.detail.end ? '🎉' : '✔'} ${t(e.detail.end ? 'Вы освоились в посёлке!' : e.detail.s.text)} · +${coin(e.detail.coins)}`, 'big'); });
+  if (S.nb != null) localStorage.setItem('zadvorki-seen', '1'); // новичка встречает сосед, а не длинная справка
   if (!localStorage.getItem('zadvorki-seen')) { localStorage.setItem('zadvorki-seen', '1'); $('#help').showModal(); }
   refresh();
 }
@@ -168,13 +172,23 @@ export function updateFloaters(dt, project) {
   }
 }
 
+// новичок: вместо целей — одно дело от соседа; кнопки, до которых не дошли, спрятаны
+let skipAsk = 0;
+function nbSkip() { if (Date.now() - skipAsk > 4000) { skipAsk = Date.now(); refresh(); setTimeout(() => { if (nbStep()) refresh(); }, 4100); return; } skipAsk = 0; act.nbSkip(); }
+const NB_BTN = { build: ['#bbtn'], sad: ['#gbtn'], hero: ['#hbtn'], bag: ['#logs'], map: ['#map', '#mine'], orders: ['#obtn'], rest: ['#topb'] };
+function nbButtons() {
+  const s = nbStep();
+  for (const [k, L] of Object.entries(NB_BTN)) for (const q of L) { const e = $(q), hot = !!s && OPENS[k] === s.k && k !== 'map' && k !== 'hero'; e.classList.toggle('nbh', !nbOpen(k)); e.disabled = !nbOpen(k); e.classList.toggle('nbnew', hot); }
+}
+const nbCard = s => { const g = A.nbGuide(); return `<button class="nbc" title="${t('Показать')}"><span class="nba">${g.icon}</span><span class="nbt"><small>${t(g.name)} · ${S.nb + 1}/${STEPS.length}</small>${s.icon} ${t(s.text)}</span><b>+${coin(s.coins)}</b></button><button class="nbs">${t(Date.now() - skipAsk < 4000 ? 'Точно пропустить?' : 'Пропустить')}</button>`; };
+
 export function refresh() {
   $('#money').innerHTML = coin(S.coins);
   const bn = bagCount(); $('#logs').innerHTML = `🎒 ${bn}<small>/${bagCap()}</small>`; $('#logs').classList.toggle('full', bn >= bagCap());
   const L = level();
   $('#lv').textContent = '⭐ ' + L.lvl; $('#xb').style.width = (L.cur / L.need * 100) + '%'; $('#xt').textContent = `${L.cur}/${L.need}`;
-  const G = goals();
-  $('#goal').innerHTML = `<small>${t('Цели')}</small>` + (G.map(g => `<p><span>${t(g.text)}${g.n > 1 ? ` ${Math.min(g.v(), g.n)}/${g.n}` : ''}</span><b>+${coin(g.reward)}</b></p>`).join('') || t('Все цели выполнены — улица ваша!'));
+  const G = goals(), nb = nbStep(); nbButtons(); $('#goal').classList.toggle('nb', !!nb);
+  $('#goal').innerHTML = nb ? nbCard(nb) : `<small>${t('Цели')}</small>` + (G.map(g => `<p><span>${t(g.text)}${g.n > 1 ? ` ${Math.min(g.v(), g.n)}/${g.n}` : ''}</span><b>+${coin(g.reward)}</b></p>`).join('') || t('Все цели выполнены — улица ваша!'));
   $('#goal').insertAdjacentHTML('beforeend', '<div id="buffs"></div>'); buffTick();
   renderMap();
   $('#bbtn').classList.toggle('on', A.build() && (A.buildMode() === 'build' || A.buildMode() === 'home')); $('#gbtn').classList.toggle('on', A.build() && A.buildMode() === 'sad'); document.body.classList.toggle('building', A.build());
@@ -581,7 +595,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + `<button class="dly cub" title="${t('Конкурсы')}">🏅</button>` + (f => f?.on ? `<button class="dly frb all" title="${t('Пожар')}">🚒 ${fmt((f.to - now()) / 1000)}</button>` : '')(fireNow()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (nbStep() ? '' : (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + `<button class="dly cub" title="${t('Конкурсы')}">🏅</button>` + (f => f?.on ? `<button class="dly frb all" title="${t('Пожар')}">🚒 ${fmt((f.to - now()) / 1000)}</button>` : '')(fireNow()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '')) + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }

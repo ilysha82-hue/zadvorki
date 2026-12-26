@@ -7,7 +7,7 @@
     "dev": "vite --port 5217",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/layout.test.js src/weather.test.js src/wild.test.js src/growth.test.js src/fair.test.js src/museum.test.js src/flowers.test.js src/village.test.js src/snow.test.js src/friends.test.js src/treasure.test.js src/ship.test.js src/fest.test.js src/bike.test.js src/doing.test.js src/rail.test.js src/atelier.test.js src/orgs.test.js src/cups.test.js src/cafe.test.js src/rescue.test.js",
+    "test": "node --test src/layout.test.js src/weather.test.js src/wild.test.js src/growth.test.js src/fair.test.js src/museum.test.js src/flowers.test.js src/village.test.js src/snow.test.js src/friends.test.js src/treasure.test.js src/ship.test.js src/fest.test.js src/bike.test.js src/doing.test.js src/rail.test.js src/atelier.test.js src/orgs.test.js src/cups.test.js src/cafe.test.js src/rescue.test.js src/newbie.test.js",
     "server": "node --disable-warning=ExperimentalWarning server/index.js",
     "admin": "node --disable-warning=ExperimentalWarning server/admin.js"
   },

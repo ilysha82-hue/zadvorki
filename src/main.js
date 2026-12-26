@@ -72,6 +72,7 @@ import { openStars, starsOpen, closeStars } from './stars.js';
 import { root as wildRoot, live as wildLive, placeOf, forageSync } from './forage.js';
 import { initSky, skyTick, setPools, headlight, SUN, W as SKY, force as skyForce } from './sky.js';
 import { now as nowMs } from './state.js';
+import { nbStep, nbOpen, choppable } from './state.js';
 import * as UI from './ui.js';
 import { buildMine } from './mine.js';
 import { clickMark, ripple, tickRings, rod, ROD, bobber, line, setLine, fishes } from './fishing.js';
@@ -393,6 +394,7 @@ function trDone(j) {
 const palAt = id => { const n = npcs.find(q => q.n.id === id); if (!n) return 'home'; if (n.hid) return n.plan?.k === 'sleep' ? 'sleep' : 'home'; const A = hero.root.position, B = n.p.root.position; return !IN && !MN && Math.hypot(A.x - B.x, A.z - B.z) < 5 ? 'near' : 'out'; };
 function palHold(n, s = 2) { if (n.fun) { const P = n.p.root.position; if (n.fun.k === 'skate') { n.fun.x = P.x; n.fun.z = P.z; } npcFunOff(n); n.wait = 1; } n.pause = Math.max(n.pause || 0, s); n.mate = H; if (n.seat) n.wait = Math.max(n.wait, s); }
 function palTalk(id) {
+  if (nbStep()?.k === 'hi' && id === nbGuide().id) return nbHello();
   const n = snowWho(id); if (!n) return; const A = hero.root.position, B = n.p.root.position; palHold(n, 4); if (!H.seat) turn(hero.root, Math.atan2(B.x - A.x, B.z - A.z), 1);
   const r = act.friendHi(id); if (!n.seat) n.emo = { k: 'wave', t: T }; if (r && r.n) { bubble(n, tr(PALS[id].hi), 5); palUp(n, r); } UI.open('friend', null, null, id);
 }
@@ -1504,7 +1506,7 @@ function npcTool(n, k) {
 const npcGo = (n, path, dest = {}) => { n.path = path; n.dest = dest; n.on = null; };
 function npcShow(n) { if (!n.hid) return; n.hid = null; n.p.root.visible = true; }
 function npcPlan(n) {
-  const pl = planAt(n.n.id, nowMs(), !!fairG?.on); if (n.plan?.key === pl.key) return;
+  const pl = nbPlan(n) || planAt(n.n.id, nowMs(), !!fairG?.on); if (n.plan?.key === pl.key) return;
   const inside = pl.k === 'sleep' || pl.k === 'home'; n.plan = pl; n.done = false;
   if (inside && n.hid === 'home') return;
   if (n.seat) standUp(n); cafeOff(n); npcFunOff(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
@@ -1517,8 +1519,78 @@ function npcFun(n, dt) { // катается, пока не кончится е�
   const st = Math.min(d, dt * 3.4); if (d > .001) { R.position.x += dx / d * st; R.position.z += dz / d * st; } R.position.y = .07; SF.skates(n.p, true); SF.skatePose(n, 2.4, dt);
   if (f.t % 13 > 11.2) { R.rotation.y += dt * 11; n.p.arms[0].rotation.x = n.p.arms[1].rotation.x = -2.9; } else turn(R, Math.atan2(dx, dz), dt * .8); // пируэт
 }
+// ---------- первые полчаса: сосед встречает новичка (шаги — newbie.js) ----------
+let nbG = null, nbAt = null, nbT = 0, nbEl = null;
+const nbGuide = () => nbG ??= (i => NEIGHBORS.filter(n => !['sokol', 'lena'].includes(n.id)).reduce((a, b) => Math.hypot(PLOTS[a.plot].x - PLOTS[i].x, PLOTS[a.plot].z - PLOTS[i].z) <= Math.hypot(PLOTS[b.plot].x - PLOTS[i].x, PLOTS[b.plot].z - PLOTS[i].z) ? a : b))(myPlots()[0] ?? 0);
+const nbNpc = () => npcs.find(n => n.n === nbGuide());
+const nbShop = () => S.plots.findIndex((p, i) => p.owner === 'town' && p.pub?.kind === 'shop' && !PLOTS[i].off);
+const nbPlan = n => { const s = nbStep(); return s && s.k !== 'order' && n.n === nbGuide() ? { k: 'guide', key: 'guide:' + (['chop', 'help', 'shop'].includes(s.k) ? s.k : 'yard') } : null; };
+function nbHelp() { // где помогать: у провожатого, а если у него ещё не поспело — у ближайшего соседа
+  const o = nbGuide().plot, P = hero.root.position, ok = n => { const p = S.plots[n.plot]; return p?.owner === n.id && !p.closed && helpsLeft(n.id) > 0 && p.items.some(q => ready(n.plot, q)); };
+  if (ok(nbGuide())) return o; const d = n => Math.hypot(PLOTS[n.plot].x - P.x, PLOTS[n.plot].z - P.z); return NEIGHBORS.filter(ok).sort((a, b) => d(a) - d(b))[0]?.plot ?? o;
+}
+function nbTree() { // ближайшее к своему двору дерево, до которого есть смысл идти
+  const o = PLOTS[myPlots()[0] ?? 0]; let b = null, d = 1e9;
+  forest.trees.forEach((q, i) => { if (!choppable(i) || q.kind === 'bush' || q.chopped || q.gone || q.blocked || !forest.alive(q)) return; const e = Math.hypot(q.x - o.x, q.z - o.z); if (e < d) { d = e; b = q; } }); return b;
+}
+function nbRoute(P) { // где сосед ждёт на этом шаге
+  const k = nbStep()?.k, i = myPlots()[0] ?? 0;
+  if (k === 'help') return route(P, nbGuide().plot, atCell({ x: GATE.x + 1, z: GATE.z - 2 }));
+  if (k === 'shop') { const j = nbShop(); if (j >= 0) return route(P, -1, null, null, near1(gateOut(j))); }
+  if (k === 'chop') { const q = nbTree(); if (q) return route(P, -1, null, null, near1(q)); }
+  return blockedFor(P, i, nbGuide().id) ? route(P, -1, null, null, near1(gateOut(i))) : route(P, i, atCell({ x: GATE.x + 1, z: GATE.z - 2 }));
+}
+function nbTarget() { // куда показывает стрелка
+  const k = nbStep()?.k, i = myPlots()[0], I = S.plots[i]?.items; if (!k || !I) return null;
+  const at = (pi, it) => { if (!it) return null; const c = itemPos(it), w = toWorld(pi, c.x, c.z); return { x: w.x, y: (def(it).h || (def(it).bed ? .6 : 1.4)) + (ready(pi, it) ? 2.1 : .7), z: w.z }; }, beds = I.filter(q => def(q).bed);
+  if (k === 'hi') { const P = nbNpc().p.root.position; return { x: P.x, y: P.y + 2.5, z: P.z }; }
+  if (k === 'harvest') return at(i, beds.find(q => ready(i, q)) || beds.find(q => q.crop) || beds[0]);
+  if (k === 'plant') return at(i, beds.find(q => !q.crop));
+  if (k === 'sell') return at(i, I.find(q => q.type === 'house'));
+  if (k === 'chop') { const q = nbTree(); return q && { x: q.x, y: 4.4, z: q.z }; }
+  if (k === 'help') { const j = nbHelp(), q = S.plots[j].items.find(q => ready(j, q)), g = gateOut(j); return at(j, q) || { x: g.x, y: 2, z: g.z }; }
+  if (k === 'shop') { const j = nbShop(); if (j < 0) return null; const s = S.plots[j].items.find(q => q.type === 'store'), g = gateOut(j); return at(j, s) || { x: g.x, y: 2, z: g.z }; }
+  return null;
+}
+function nbHello() {
+  const n = nbNpc(); palHold(n, 5); n.emo = { k: 'wave', t: T }; act.nbSee(0);
+}
+function nbGo() { // нажали на карточку: показать место, а если надо дойти — пойти
+  const s = nbStep(), p = nbTarget(); if (!s) return;
+  if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad');
+  if (s.k === 'bed' || s.k === 'decor') return setBuild(true, s.k === 'bed' ? 'build' : 'sad');
+  if (s.k === 'order') return UI.open('orders');
+  if (!p) return; UI.close(); const o = project(p.x, p.y, p.z);
+  if (o.x < 60 || o.x > innerWidth - 60 || o.y < 200 || o.y > innerHeight - 140) { view.tx = p.x; view.tz = p.z; view.dist = Math.min(view.dist, 26); } // место уже видно — камеру не дёргать
+  if (s.k === 'hi') return API.friendGo(nbGuide().id);
+  if (s.k === 'help' || s.k === 'shop') { const g = gateOut(s.k === 'help' ? nbHelp() : nbShop()), w = heroPath((x, z) => Math.hypot(x - g.x, z - g.z) < 1.2, g); if (w) walkTo(w); }
+}
+bus.addEventListener('newbie', e => { // сосед радуется и зовёт к следующему делу
+  const n = nbNpc(), s = nbStep(); nbT = 0; if (['bed', 'decor'].includes(e.detail.s.k)) setTimeout(() => build && setBuild(false), 700); if (!n) return; if (n.hid) npcShow(n);
+  if (!n.seat && !n.fun) n.emo = { k: e.detail.end || e.detail.s.k !== 'hi' ? 'clap' : 'wave', t: T };
+  if (s) setTimeout(() => nbStep() === s && bubble(n, tr(s.say), 7), e.detail.s.k === 'hi' ? 2600 : 900);
+});
+let nbSaid = false;
+function nbTick(dt) {
+  const s = nbStep(); if (!s && !nbEl) return;
+  if ((nbT -= dt) < 0) {
+    nbT = .4; nbAt = s && !IN && !MN && !build ? nbTarget() : null; const P = hero.root.position, N = s && nbNpc();
+    if (s?.k === 'hi' && !nbSaid && Math.hypot(P.x - N.p.root.position.x, P.z - N.p.root.position.z) < 14) { nbSaid = true; N.emo = { k: 'wave', t: T }; bubble(N, tr(s.say), 9); }
+    if (s?.k === 'shop' && !IN && !MN) { const j = nbShop(), g = j >= 0 && gateOut(j); if (j < 0 || plotAt(P.x, P.z) === j || Math.hypot(P.x - g.x, P.z - g.z) < 3.5) act.nbSee(S.nb); }
+  }
+  if (!nbEl) { nbEl = document.createElement('div'); nbEl.className = 'nbp'; nbEl.innerHTML = '<i></i>'; document.getElementById('floaters').appendChild(nbEl); }
+  if (!s) { nbEl.remove(); nbEl = null; return; }
+  nbEl.style.display = nbAt ? '' : 'none'; if (!nbAt) return;
+  if (s.k === 'hi') Object.assign(nbAt, { x: nbNpc().p.root.position.x, z: nbNpc().p.root.position.z });
+  // за краем экрана стрелка прижимается к краю и поворачивается к месту; точку за спиной камеры project отражает
+  const v = new THREE.Vector3(nbAt.x, nbAt.y, nbAt.z).project(cam), f = v.z > 1 ? -1 : 1, m = 44, W = innerWidth, Hh = innerHeight, x = (v.x * f + 1) / 2 * W, y = (1 - v.y * f) / 2 * Hh, x1 = Math.max(m, Math.min(W - m, x)), y1 = Math.max(250, Math.min(Hh - 130, y)), off = f < 0 || x1 !== x || y > y1 || y < 90;
+  const a = off ? Math.atan2(y - y1, x - x1) * 180 / Math.PI - 90 : 0;
+  const say = !off && s.k === 'hi' && says.get(nbNpc())?.el; // не прятать стрелку за словами соседа
+  nbEl.style.transform = `translate(${off ? x1 : x}px, ${(off ? y1 : y) - (say ? say.offsetHeight + 12 : 0)}px) rotate(${a}deg)`;
+}
 function npcDecide(n) { // чем заняться прямо сейчас
   const P = n.p.root.position, mine = n.n.plot, k = n.done ? 'yard' : n.plan.k, D = n.dog, onRoad = (x, z) => route(P, -1, null, null, { x, z });
+  if (k === 'guide') { if (D) D.leash = false; return npcGo(n, nbRoute(P), { face: 0 }); }
   if (D?.leash && k !== 'dog') { if (plotAt(P.x, P.z) === mine) D.leash = false; else return npcGo(n, route(P, mine, atCell({ x: GATE.x, z: GATE.z - 3 }))); } // сначала отвести собаку домой
   if (k === 'sleep' || k === 'home') return npcGo(n, route(P, mine, atCell(doorOf(mine))), { hide: 'home' });
   if (k === 'museum' || k === 'job' && LIFE[n.n.id].job === 'museum') return npcGo(n, onRoad(MUSEUM.x, MUSEUM.z + 4.5), { hide: 'museum', sec: k === 'job' ? 1e9 : 45 + Math.random() * 40 });
@@ -1553,7 +1625,7 @@ function npcTickWalk(n, dt) {
   if (n.fun) return npcFun(n, dt);
   if (n.pause > 0) { n.pause -= dt; const N = n.p.root.position, Q = n.mate.p.root.position; turn(n.p.root, Math.atan2(Q.x - N.x, Q.z - N.z), dt); idle(n, dt); return; }
   if (n.look > 0) { n.look -= dt; const P = hero.root.position, N = n.p.root.position; turn(n.p.root, Math.atan2(P.x - N.x, P.z - N.z), dt); }
-  if (stepWalker(n, dt, 1.9)) return;
+  if (stepWalker(n, dt, n.plan?.k === 'guide' ? 3.4 : 1.9)) return;
   if (n.go) { const g = n.go; n.go = null; if (!blockedFor(n.p.root.position, g.pi, n.n.id) && sitDown(n, g.pi, g.id, g.pose)) { n.wait = 10 + Math.random() * 14; return; } }
   if (n.dest) {
     const d = n.dest; n.dest = null;
@@ -1563,6 +1635,7 @@ function npcTickWalk(n, dt) {
   }
   if (n.on?.sit != null && !n.done && n.plan.k === 'cafe') { if (H.seat?.pose === 'cafe' && H.seat.id === n.on.sit) { cafeOff(n); n.on = null; n.done = true; n.wait = 0; } else return cafeSit(n, n.on.sit, T); }
   idle(n, dt);
+  if (n.on && !n.done && ['guide'].includes(n.plan.k)) { const P = hero.root.position, N = n.p.root.position; turn(n.p.root, Math.atan2(P.x - N.x, P.z - N.z), dt); return; }
   if (n.on && !n.done && ['job', 'market', 'fair'].includes(n.plan.k)) { if (!(n.look > 0)) turn(n.p.root, n.on.face, dt); npcWork(n, dt); return; }
   if ((n.wait -= dt) > 0) return;
   n.wait = n.plan.k === 'dog' ? 1 + Math.random() * 3 : 3 + Math.random() * 7;
@@ -1756,6 +1829,7 @@ function setBuild(on, mode = 'build') {
   if (IN?.museum && on) return UI.toast('Сначала выйдите из музея', 'bad');
   if (IN?.town && on) return UI.toast('Сначала вернитесь из городка', 'bad');
   if (IN && on) mode = 'home'; // дома — каталог мебели
+  if (on && (mode === 'build' || mode === 'sad') && !nbOpen(mode)) return; // новичку эта кнопка ещё не открыта
   if (on && build && mode !== buildMode) cancelPlace();
   if (on && mode === 'edit' && !S.admin) return;
   if (build && buildMode === 'edit' && (!on || mode !== 'edit')) editTool(null);
@@ -2202,6 +2276,7 @@ function focusMine() { const m = myPlots(); if (!m.length) return; const i = m[m
 
 // ---------- запуск ----------
 const API = {
+  nbGo, nbGuide: () => ({ name: nbGuide().name, icon: PALS[nbGuide().id].icon }),
   emote: k => { heroEmote(k); },
   // в гости: камера к двору, герой идёт к нему; открыта калитка — заходит
   visit: i => {
@@ -2420,7 +2495,7 @@ function frame() {
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   doWatch(); others.forEach(o => otherTick(o, dt, t));
-  UI.updateFloaters(dt, project); queueMarks(); saysTick();
+  UI.updateFloaters(dt, project); queueMarks(); saysTick(); nbTick(dt);
   if (usePost) composer.render(); else renderer.render(scene, cam);
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }

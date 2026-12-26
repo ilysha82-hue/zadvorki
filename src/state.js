@@ -23,6 +23,7 @@ import { FLAKES, RIDES, BALLS, PRIZES, SM_HATS, SM_SCARF, SM_FACES } from './sno
 import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, partsOf, mix } from './flowers.js';
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
+import { STEPS, NB_GIFT, NB_XP, isOpen, stepDone } from './newbie.js';
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
 export const bus = new EventTarget();
 export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
@@ -78,7 +79,7 @@ export function starterPlot(s, pi, owner) {
   p.items.find(it => it.type === 'bed').crop = { k: 'carrot', t: now() - 50000 };
 }
 function fresh() {
-  const s = { ...newPlayer(), nid: 1, chop: {}, plots: PLOTS.map(emptyPlot) };
+  const s = { ...newPlayer(), nb: 0, nid: 1, chop: {}, plots: PLOTS.map(emptyPlot) };
   starterPlot(s, MY_PLOT, 'me');
   return grow(s);
 }
@@ -364,8 +365,18 @@ function checkDay() {
   D.k.forEach((q, j) => { if (D.got.includes(j) || dailyHave(D, j) < q[1]) return; D.got.push(j); const p = dailyPay(level().lvl); gain(p.coins, p.xp); emit('daily', { k: q[0], ...p }); });
   if (D.got.length >= D.k.length && !D.all) { D.all = 1; S.st.day3 = st('day3') + 1; const p = dailyGift(level().lvl); gain(p.coins, p.xp); emit('daily', { k: null, ...p }); }
 }
+// шаги новичка (newbie.js): пока они идут, обычные цели и задания дня ждут
+export const nbStep = () => S.nb == null ? null : STEPS[S.nb] || null;
+export const nbOpen = what => isOpen(S.nb, what);
+function nbNext() {
+  const s = STEPS[S.nb++]; if (s.goal != null && !doneGoals().includes(s.goal)) { S.gd = [...doneGoals(), s.goal]; delete S.goal; }
+  const end = S.nb >= STEPS.length; if (end) delete S.nb;
+  gain(s.coins + (end ? NB_GIFT : 0), NB_XP); emit('newbie', { s, end, coins: s.coins + (end ? NB_GIFT : 0) });
+}
 export function checkGoals() {
-  let g;
+  let g, q;
+  while ((q = nbStep()) && stepDone(q, st, count('bed'))) nbNext();
+  if (S.nb != null) return;
   checkDay();
   while ((g = goals().find(q => q.done()))) { S.gd = [...doneGoals(), GOALS.indexOf(g)]; delete S.goal; gain(g.reward, 10); emit('goal', g); }
 }
@@ -478,6 +489,9 @@ export function visitors() {
 }
 // ---------- действия (возвращают текст ошибки или null) ----------
 export const act = {
+  // новичок: дошёл до нужного места (или поздоровался); освоился сам
+  nbSee(i) { if (!int(i) || S.nb !== i || !STEPS[i]?.see) return 'Нельзя'; nbNext(); return done(); },
+  nbSkip() { if (S.nb == null) return 'Нельзя'; delete S.nb; return done(); },
   // рубка: 1–4 бревна с дерева, пень отрастает через REGROW
   chop(i) {
     if (!choppable(i)) return 'Нельзя';
@@ -1008,7 +1022,7 @@ export const act = {
   // продать стопку из ячейки: box — 'bag' или 'store'
   sellSlot(b, i) {
     const a = box(b); if (!a || !int(i) || !a[i]) return 'Нечего продать';
-    const c = a[i].c; a[i] = null; gain(c, 0); emit('change'); save(); return { coins: c };
+    const c = a[i].c; a[i] = null; bump('sold'); gain(c, 0); done(); return { coins: c };
   },
   // переложить n штук из ячейки (fb, fi) в ячейку (tb, ti); ti = -1 — куда подойдёт; n не задано — всю стопку
   // в ту же вещь — сложить, в пустую — положить, на другую вещь целиком — поменять местами
@@ -1048,7 +1062,7 @@ export const act = {
   // продать всё со склада дома; возвращает { coins }
   sellStore() {
     const c = storeTotal(); if (!S.store.some(Boolean)) return 'Нечего продать';
-    S.store = S.store.map(() => null); gain(c, 0); emit('change'); save(); return { coins: c };
+    S.store = S.store.map(() => null); bump('sold'); gain(c, 0); done(); return { coins: c };
   },
   // гардероб: купить и надеть, надеть своё, снять
   wear(id) {
