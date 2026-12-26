@@ -11,7 +11,7 @@ export const cupStart = w => (w * 7 - 3) * DAY - MSK, cupEnd = t => cupStart(cup
 const r2 = x => Math.round(x * 100) / 100;
 
 // ---------- рыба ----------
-export const KG = { ...CONTESTS.fish.kg, goldfish: [.3, 1.1] };
+export const KG = { ...CONTESTS.fish.kg, goldfish: [.3, 1.1], catfish: [3, 24] };
 const WEEK_FISH = ['pike', 'crucian', 'perch'];
 export const fishOf = w => WEEK_FISH[w % 3];
 // вес рыбы: зависит от игрока и номера улова, поэтому у браузера и сервера одинаков; крупная попадается редко

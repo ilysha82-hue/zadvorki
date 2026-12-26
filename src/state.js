@@ -11,6 +11,7 @@ import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
+import { fireAt, patientOf, FIRE_NEED, FIRE_PAY, FIRE_THANKS } from './rescue.js';
 import { newCafe, cafeRun, cafeLvl, cafeSlots, CAFE_STACK } from './cafe.js';
 import { kgOf, weigh } from './cups.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
@@ -144,6 +145,12 @@ export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
 export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0) - (ITEMS[k]?.won ? S.plots.reduce((n, p) => n + (p?.owner === 'me' ? p.items.filter(o => o.type === k).length : 0), 0) : 0);
 export const myRec = it => it?.job && (it.job.my ? parseMy(it.job.my) : CRAFT[it.type]?.[it.job.r]);
 export const myWorth = it => myPrice(it, rawPrice), wishNow = () => S.mkw === Math.floor(now() / DAY) ? null : myWish(uidN(), Math.floor(now() / DAY), trRnd);
+// пожар: null, если части ещё нет; n — сколько вылито, out — потушен, mine — я помогал и ещё не получил награду
+export function fireNow() {
+  if (!built('fire')) return null; const f = fireAt(now()), c = S.town.fire.c, me = 'u' + (net.uid || 1), out = !!c && c.n >= FIRE_NEED;
+  return { ...f, n: c?.s === f.s ? c.n : 0, by: c?.s === f.s ? c.by : {}, on: f.on && !(out && c.s === f.s), prize: out && c.by[me] && S.fr !== c.s ? c.s : null };
+}
+export const patientNow = () => { const d = nightOf(now()); return { ...patientOf(uidN(), d, holiday(now())), d, ok: S.hl === d }; };
 export const cafeNow = () => cafeRun(S.cf || newCafe(now()), now(), uidN(), rawPrice, nightOf); // меню, выручка и гости на эту минуту
 export const railNow = () => S.rl || { n: 0, m: [0], w: [null], d: 0, b: {}, tr: 0 };
 export const railHot = () => hotGoods(uidN(), now(), orderPool());
@@ -159,7 +166,7 @@ export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) 
 export function siteThanks(d, at) { d.mnid = (d.mnid || 0) + 1; (d.mail ??= []).unshift({ id: d.mnid, from: 'Посёлок', sys: 1, t: at, text: 'Спасибо за помощь со стройкой!', coins: SITE_THANKS, g: null, r: 0 }); }
 // прибавка от еды: S.food = { вид: до какого времени }
 export const nightOf = ms => Math.floor(ms / DAY); // номер ночи: вся ночь внутри одних суток игры
-const cheer = (k, min) => { S.food = { ...S.food, [k]: Math.min(now() + BUFF_MAX * 60e3, Math.max(now(), S.food?.[k] || 0) + min * 60e3) }; };
+const cheer = (k, min) => { S.food = { ...S.food, [k]: Math.min(now() + BUFF_MAX * 60e3, Math.max(now(), S.food?.[k] || 0) + min * 60e3 * (built('hospital') ? 1.25 : 1)) }; };
 export const fed = k => (S.food?.[k] || 0) > now();
 export const up = k => skillUp(k, S.skills?.[k]); // прибавка умения
 export const toolSpeed = k => TOOL_SPEED[toolLv(k)] * (fed('work') ? .75 : 1) * (1 - up(TOOL_SKILL[k]));
@@ -415,6 +422,7 @@ export function fishFor(x, z) {
   let h = Math.imul((S.st.fish || 0) + 1, 2654435761) ^ Math.imul(Math.round(x * 4) + 911, 1597334677) ^ Math.imul(Math.round(z * 4) + 37, 3812015801);
   h = Math.imul(h ^ (h >>> 15), 2246822519); h = ((h ^ (h >>> 13)) >>> 0) / 4294967296;
   if (h * 9973 % 1 < .015) return 'goldfish'; // редкая
+  if (built('beacon') && isNight(now()) && h * 7919 % 1 < .1 + .12 * deep) return 'catfish'; // свет маяка приманивает сома
   const big = fishTime(now()), pike = (.06 + .2 * deep) * (big ? 1.6 : 1); return h < pike ? 'pike' : h < pike + (big ? .42 : .34) ? 'perch' : 'crucian';
 }
 export const bagFull = () => bagCount() >= bagCap() || (!S.bag.includes(null) && !S.bag.some(x => FISH[x.k]));
@@ -680,6 +688,17 @@ export const act = {
   bankPut(n) {
     if (!built('bank') || !int(n) || n < 1) return 'Нельзя'; if (S.coins < n) return 'Не хватает монет'; const c = depNow(); if (c + n > DEP_MAX) return 'Больше в сберкассу не положить';
     S.coins -= n; S.dep = { c: c + n, t: now() }; done(); return { n };
+  },
+  // пожарная часть: облить горящий дом, получить награду за потушенный
+  douse() {
+    const f = fireNow(); if (!f?.on) return 'Пожара нет'; const T = S.town.fire, me = 'u' + (net.uid || 1); if (T.c?.s !== f.s) T.c = { s: f.s, n: 0, by: {} };
+    T.c.n++; T.c.by[me] = (T.c.by[me] || 0) + 1; gain(FIRE_PAY, 2); done(); return { coins: FIRE_PAY, n: T.c.n, out: T.c.n >= FIRE_NEED };
+  },
+  fireThanks() { const f = fireNow(); if (f?.prize == null) return 'Нельзя'; S.fr = f.prize; S.frn = (S.frn || 0) + 1; gain(FIRE_THANKS, 15); done(); return { coins: FIRE_THANKS, n: S.frn }; },
+  // больница: отвар для сегодняшнего больного
+  heal() {
+    if (!built('hospital')) return 'Нельзя'; const P = patientNow(), id = NEIGHBORS[P.w].id; if (P.ok) return 'На сегодня хватит — приходите завтра'; if (P.need.some(([k, n]) => haveGoods(k) < n)) return 'Пока не хватает товара';
+    const coins = Math.round(P.need.reduce((a, [k, n]) => a + rawPrice(k) * n, 0) * 2 / 5) * 5 + 40; for (const [k, n] of P.need) takeGoods(k, n); S.hl = P.d; S.hn = (S.hn || 0) + 1; const pal = isPal(id) ? palAdd(id, 8) : null; gain(coins, 15); done(); return { coins, pal, w: P.w };
   },
   bankTake() { const c = depNow(); if (!built('bank') || !c) return 'Нельзя'; S.coins += c; S.dep = null; done(); return { c }; },
   // зимние забавы: снежинка с катка, спуск с горки, попадание снежком; первые за день дают снежинки

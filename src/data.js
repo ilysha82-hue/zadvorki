@@ -140,7 +140,7 @@ const GEM_ICON = '<svg class="gi" viewBox="0 0 32 32"><path d="M9 5h14l6 8-13 15
 // рыба: туловище, спинка, брюшко, плавники; bars — полосы окуня, spots — пятна щуки
 const fishIcon = (long, body, back, belly, fin, extra) => { const a = long ? 5 : 8, y = long ? 11 : 8, b = long ? 21 : 24; return `<svg class="gi" viewBox="0 0 32 32"><path d="M22 16l8-${long ? 5 : 7}-2 ${long ? 5 : 7} 2 ${long ? 5 : 7}z" fill="${fin}"/><path d="M${long ? 18 : 11} ${y + 1}l${long ? 4 : 3}-${long ? 3 : 5} 5 ${long ? 4 : 7}z" fill="${fin}"/><path d="M${long ? 14 : 12} ${b - 2}l2 5 4-5z" fill="${fin}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q20 ${b} ${long ? 14 : 13} ${b}T1.5 16z" fill="${body}"/><path d="M1.5 16Q${a} ${y} ${long ? 14 : 13} ${y}T25 16Q14 ${y + 3} 1.5 16z" fill="${back}"/><path d="M4 18Q9 ${b} 14 ${b}T22 18.5Q13 ${b - 2} 4 18z" fill="${belly}"/>${extra}<circle cx="6.5" cy="15" r="1.7" fill="#fff"/><circle cx="6.3" cy="15" r=".9" fill="#1c1c1c"/></svg>`; };
 // рыба в реке: у берега чаще карась, на глубине — щука
-export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 }, goldfish: { xp: 25, rare: true } };
+export const FISH = { crucian: { xp: 3 }, perch: { xp: 5 }, pike: { xp: 10 }, goldfish: { xp: 25, rare: true }, catfish: { xp: 20, rare: true } };
 // лесные находки (где и когда растут — wild.js)
 const shroomIcon = (cap, hi, stem) => `<svg class="gi" viewBox="0 0 32 32"><path d="M12 16h8l2 11q-6 4-12 0z" fill="${stem}"/><path d="M2 18Q3 4 16 4t14 14q-14 5-28 0z" fill="${cap}"/><path d="M7 13q3-6 9-6-5 3-6 7z" fill="${hi}"/></svg>`;
 const berryIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 12Q8 2 3 8q4 7 13 4zM16 12q4-11 12-8 0 8-12 8z" fill="#5d9d47"/><g fill="${c}"><circle cx="10" cy="17" r="6"/><circle cx="22" cy="17" r="6"/><circle cx="16" cy="24" r="6"/></g><g fill="${hi}"><circle cx="8.500" cy="15" r="1.600"/><circle cx="20.500" cy="15" r="1.600"/><circle cx="14.500" cy="22" r="1.600"/></g></svg>`;
@@ -163,6 +163,7 @@ export const RES = { ...Object.fromEntries(FLOWERS.map(k => { const { s, C } = p
   // поймано в реке
   crucian: { name: 'Карась', icon: fishIcon(false, '#e0a63c', '#b57a22', '#f7dc93', '#d9772e', ''), price: 10 },
   perch: { name: 'Окунь', icon: fishIcon(false, '#8fa53f', '#566f2a', '#eef0c0', '#e0452f', '<g stroke="#34461c" stroke-width="1.5" stroke-linecap="round"><path d="M11 11v6M14.5 10.5v7M18 12v5"/></g>'), price: 18 },
+  catfish: { name: 'Сом', icon: fishIcon(true, '#6f6a78', '#46424f', '#d9d2cf', '#57525f', '<path d="M27 17q4 1 4 5M26 18q1 3 0 6" stroke="#46424f" stroke-width="1.2" fill="none" stroke-linecap="round"/>'), price: 90 },
   pike: { name: 'Щука', icon: fishIcon(true, '#7c9a5a', '#4b6b3c', '#e6ecc8', '#b5703a', '<g fill="#dbe6a4"><circle cx="11" cy="15.5" r=".9"/><circle cx="14" cy="17" r=".9"/><circle cx="17" cy="15.5" r=".9"/><circle cx="20" cy="16.6" r=".8"/></g>'), price: 45 },
   // привезено теплоходом
   banana: { name: 'Бананы', icon: '🍌', price: 45 }, orange: { name: 'Апельсины', icon: '🍊', price: 38 }, coconut: { name: 'Кокос', icon: '🥥', price: 65 },
@@ -606,6 +607,9 @@ export const PROJECTS = {
   school:  { name: 'Школа', icon: '🏫', w: 9.6, d: 5.2, h: 7.6, bonus: '📚 Умения растут на 25% быстрее', need: [['logs', 160], ['stone', 180], ['planks', 30], ['book', 6], ['coins', 4000], ['work', 60]] },
   club:    { name: 'Дом культуры', icon: '🎭', w: 9.4, d: 5.4, h: 6.6, bonus: '🎬 Каждую ночь новый фильм', need: [['stone', 200], ['planks', 40], ['cloth', 10], ['forgelamp', 4], ['coins', 5000], ['work', 80]] },
   bank:    { name: 'Сберкасса', icon: '🏦', w: 7.8, d: 5, h: 6.8, bonus: '🪙 Вклад растёт на 5% в день', need: [['stone', 260], ['ironbar', 30], ['copperbar', 20], ['goldbar', 6], ['coins', 6000], ['work', 60]] },
+  fire:    { name: 'Пожарная часть', icon: '🚒', w: 9.2, d: 5, h: 8.6, bonus: '🚒 Выезды на пожар: монеты и награда', need: [['stone', 220], ['planks', 30], ['ironbar', 40], ['bell', 2], ['coins', 5000], ['work', 60]] },
+  hospital: { name: 'Больница', icon: '🏥', w: 9.4, d: 5.2, h: 6.8, bonus: '💪 Бодрость от еды держится на 25% дольше', need: [['stone', 220], ['planks', 35], ['cloth', 12], ['forgelamp', 4], ['coins', 5000], ['work', 60]] },
+  beacon:  { name: 'Маяк', icon: '🗼', w: 6.4, d: 4.8, h: 11.4, bonus: '🐟 Ночью в реке клюёт сом', need: [['stone', 300], ['copperbar', 25], ['goldbar', 6], ['forgelamp', 6], ['coins', 6000], ['work', 80]] },
 };
 // работа руками на стройке: сколько раз в день, во сколько серебра ценится; урок в школе; вклад; фильмы дома культуры
 export const WORK_DAY = 20, WORK_VAL = 12, LESSON = 40, DEP_MAX = 20000, DEP_RATE = .05, DEP_DAYS = 7;

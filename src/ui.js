@@ -17,6 +17,8 @@ import { DOING } from './doing.js';
 import { MAKE, COLORS as DYES, PATS, myId as dyeId, parseMy, wishMul } from './atelier.js';
 import { myRec, myWorth, wishNow } from './state.js';
 import { WORK_DAY, LESSON, DEP_MAX, DEP_DAYS } from './data.js';
+import { fireNow, patientNow } from './state.js';
+import { FIRE_NEED, FIRE_THANKS } from './rescue.js';
 import { cafeNow } from './state.js';
 import { CAFE_LV, CAFE_STACK, cafeLvl, cafeSlots, favOf } from './cafe.js';
 import { CAFE } from './layout.js';
@@ -45,7 +47,7 @@ const $ = s => document.querySelector(s);
 // заменить содержимое, только если оно изменилось: иначе клик, попавший на перерисовку, теряется
 const setHTML = (el, h) => { if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; } };
 let A, cur = null, cat = 'garden';
-const coin = money;
+export const coin = money;
 export const fmt = s => { const S_ = t('с'), M_ = t('мин'), H_ = t('ч'); s = Math.ceil(s); if (s < 60) return s + ' ' + S_; const m = Math.floor(s / 60); if (m < 60) return m + ' ' + M_ + (s % 60 && m < 10 ? ' ' + (s % 60) + ' ' + S_ : ''); return Math.floor(m / 60) + ' ' + H_ + ' ' + (m % 60) + ' ' + M_; };
 
 export function init(api) {
@@ -96,7 +98,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.cub')) return cur && cur.kind === 'cups' ? close() : open('cups'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.frb')) return A.fireGo(); if (e.target.closest('.cub')) return cur && cur.kind === 'cups' ? close() : open('cups'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -272,6 +274,9 @@ function ksum() { const q = knum(), e = $('#ks'); if (q && e) { e.innerHTML = kt
 // общая стройка: сколько собрано, что принести, кто помогал
 // что делают в готовой организации
 function orgPanel(k) {
+  if (k === 'fire') { const f = fireNow(), n = NEIGHBORS[f.w]; return f.on ? `<div class="film on"><span>🔥</span><b>${t(n.name)}</b><em>💧 ${f.n}/${FIRE_NEED} · ${fmt((f.to - now()) / 1000)}</em><i>🎁 ${coin(FIRE_THANKS)}</i></div><button class="ok big" data-a="firego">🚒 ${t('На выезд')}</button>` : `<div class="film"><span>🚒</span><b>${t('Всё спокойно')}</b><em>${t('Выездов')}: ${S.frn || 0}</em></div>`; }
+  if (k === 'hospital') { const P = patientNow(), n = NEIGHBORS[P.w], can = P.need.every(([q, m]) => haveGoods(q) >= m); return `<div class="film"><span>${P.ok ? '😊' : P.ill[1]}</span><b>${t(n.name)}</b><em>${P.ok ? '✔ ' + t('Здоров') : t(P.ill[0])}</em></div>` + (P.ok ? '' : `<div class="list">${P.need.map(([q, m]) => { const g = goodsInfo(q), h = haveGoods(q); return `<div class="line sneed ${h >= m ? 'full' : ''}"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b></div><span class="ab">${Math.min(h, m)}/${m}</span></div>`; }).join('')}</div><button class="ok big" data-a="heal" ${can ? '' : 'disabled'}>🌿 ${t('Вылечить')}</button>`); }
+  if (k === 'beacon') { const n = isNight(now()); return `<div class="film ${n ? 'on' : ''}"><span class="gic">${goodsInfo('catfish').icon}</span><b>${t('Сом')}</b><em>${n ? '🌙 ' + t('Клюёт сейчас') : '☀️ ' + t('Клюёт ночью')}</em>${S.rec?.catfish ? `<i>⚖️ ${kgs(S.rec.catfish)}</i>` : ''}</div>`; }
   if (k === 'school') { const no = S.ls === today(); return `<div class="orgs">${Object.entries(SKILLS).map(([q, s]) => { const o = skillOf(S.skills?.[q]); return `<button data-a="lesson" data-v="${q}" ${no ? 'disabled' : ''}><span class="li">${s.icon}</span><b>${t(s.name)}</b><i>${o.lvl}</i><div class="pb"><div style="width:${o.cur / o.need * 100}%"></div></div></button>`; }).join('')}</div>${no ? `<div class="ab">✔ ${t('Урок на сегодня пройден')}</div>` : ''}`; }
   if (k === 'club') { const F = filmNow(), by = showBy(), me = by.includes('u' + (net.uid || 1)), n = isNight(now()), B = BUFFS[F[2]]; return `<div class="film ${n ? 'on' : ''}"><span>${F[1]}</span><b>${t(F[0])}</b><em>${B.icon} ${B.text} · ${Math.min(30, 10 + (by.length - me) * 5)} ${t('мин')}</em><i>🎟️ ${by.length}</i></div><button class="ok big" data-a="cshow" ${n && !me ? '' : 'disabled'}>${me ? '✔' : n ? '🎬 ' + t('Смотреть') : '🌙 21:00'}</button>`; }
   if (k === 'bank') { const c = depNow(), room = Math.max(0, DEP_MAX - c), have = Math.floor(S.coins), d = S.dep ? Math.min(DEP_DAYS, (now() - S.dep.t) / 864e5) : 0, L = [...new Set([100, 1000, 5000, Math.min(room, have)])].filter(q => q > 0 && q <= Math.min(room, have)).sort((a, b) => a - b).slice(0, 4);
@@ -576,7 +581,7 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + `<button class="dly cub" title="${t('Конкурсы')}">🏅</button>` + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + `<button class="dly cub" title="${t('Конкурсы')}">🏅</button>` + (f => f?.on ? `<button class="dly frb all" title="${t('Пожар')}">🚒 ${fmt((f.to - now()) / 1000)}</button>` : '')(fireNow()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
@@ -911,6 +916,8 @@ function onPanel(e) {
   if (a === 'cfput') { const r = act.cafePut(v, +b.dataset.n); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'cfback') { const r = act.cafeBack(v); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'cfcash') { const r = act.cafeCash(); if (typeof r === 'string') return err(r); toast(`☕ +${coin(r.coins)} · ⭐${r.g * 3}`, 'big'); if (r.up) setTimeout(() => toast(`☕ ${t('Кафе')}: ${'★'.repeat(r.lvl)}`, 'big'), 900); return render(); }
+  if (a === 'firego') return A.fireGo();
+  if (a === 'heal') { const r = act.heal(); if (typeof r === 'string') return err(r); toast(`😊 ${t(NEIGHBORS[r.w].name)}: +${coin(r.coins)}${r.pal ? ' · ❤️' : ''}`, 'big'); return render(); }
   if (a === 'cuptab') { ctb = v; return render(); }
   if (a === 'cupgo') { A.focusPlot(+v); return; }
   if (a === 'cupin') return cups('enter', { p: +v }).then(j => { if (j.error) toast(j.error, 'bad'); else toast(`🏡 ${t('Двор участвует!')}`, 'big'); cgot(j); });

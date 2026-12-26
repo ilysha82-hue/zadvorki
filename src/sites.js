@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { Kit, matSolid } from './kit.js';
 import { kits, roof, win, matWin, matLamp } from './models.js';
+import { isNight } from './weather.js';
 import { PROJECTS } from './data.js';
 
 const ST = ['#b3aa9a', '#a69c8b', '#c0b7a6'], IR = '#4a5058';
@@ -10,6 +11,36 @@ const ST = ['#b3aa9a', '#a69c8b', '#c0b7a6'], IR = '#4a5058';
 const ring = (k, r, y, n, h, cs, w) => { for (let i = 0; i < n; i++) { const a = (i + (Math.round(y / h) % 2) * .5) / n * Math.PI * 2; k.box(w, h * .9, .14, cs[(i * 7 + Math.round(y * 5)) % cs.length], Math.sin(a) * r, y, Math.cos(a) * r, 0, a, 0, .03); } };
 
 const MODELS = {
+  fire(k, gl) {
+    const B = '#c2553f', W = '#f7efe0', T = '#7a5232';
+    k.box(9.2, .4, 4.8, ST[1], 0, .2, 0, 0, 0, 0, .03); k.box(9, 3.3, 4.6, B, 0, 1.95, 0, 0, 0, 0, .03); for (let i = 0; i < 26; i++) k.box(.42, .16, .04, i % 2 ? '#a84836' : '#d0705a', -4.2 + (i * 1.37) % 8.4, .7 + (i * .43) % 2.6, 2.31, 0, 0, 0, .01);
+    k.box(9.4, .22, 5, W, 0, 3.68, 0, 0, 0, 0, .03); k.box(9.2, .4, .2, B, 0, 3.98, 2.3, 0, 0, 0, .02); k.box(9.3, .1, .3, W, 0, 4.2, 2.3, 0, 0, 0, .02);
+    for (const x of [-2.9, .1]) { k.box(2.5, 2.7, .12, W, x, 1.5, 2.32, 0, 0, 0, .03); } k.box(2.2, 2.45, .1, '#2a2c33', -2.9, 1.4, 2.36, 0, 0, 0, .01); k.box(2.3, .3, .2, '#c4ccd2', -2.9, 2.62, 2.42, 0, 0, 0, .02); // ворота: одни открыты
+    for (let i = 0; i < 6; i++) k.box(2.2, .38, .08, i % 2 ? '#e04a38' : '#d43a2c', .1, .42 + i * .4, 2.38, 0, 0, 0, .02); for (let i = 0; i < 4; i++) gl.box(.4, .24, .04, '#ffe3a6', -.65 + i * .5, 2.02, 2.43, 0, 0, 0, 0);
+    k.box(1, 1.9, .1, W, 2.4, 1.3, 2.34, 0, 0, 0, .02); k.box(.8, 1.75, .1, '#3f6f8a', 2.4, 1.25, 2.38, 0, 0, 0, .02); k.ball(.05, '#d8b25a', 2.68, 1.2, 2.46, 1, 1, 1, 6); win(k, gl, 3.8, 2.1, 2.3, '#a8332b');
+    k.box(2, 7.2, 2, B, 3.4, 3.8, -1.1, 0, 0, 0, .03); for (const y of [5.1, 7.35]) k.box(2.2, .16, 2.2, W, 3.4, y, -1.1, 0, 0, 0, .02); for (const [x, z] of [[-.8, -.8], [.8, -.8], [-.8, .8], [.8, .8]]) k.box(.16, 1, .16, T, 3.4 + x, 7.6, -1.1 + z, 0, 0, 0, .02); // каланча
+    roof(k, 'hip', 2.5, 2.5, .9, '#7f3a2e', 7.75, { x: 3.4, z: -1.1, rows: 3 }); k.cone(.3, .34, '#e0b23a', 3.4, 7.4, -1.1, 0, 0, 0, 12); for (const x of [2.9, 3.9]) gl.box(.36, .8, .05, '#ffe3a6', x, 6.2, -.08, 0, 0, 0, 0);
+    k.box(4.2, .6, .1, '#8a2f24', -1.4, 3.32, 2.42, 0, 0, 0, .04); k.cyl(.24, .24, .06, '#e0b23a', -3, 3.32, 2.5, Math.PI / 2, 0, 0, 14); for (let i = 0; i < 6; i++) k.box(.28, .28, .04, W, -2.4 + i * .5, 3.32, 2.49, 0, 0, 0, .03); // вывеска
+    k.cyl(.16, .2, .7, '#d43a2c', 4.3, .55, 3, 0, 0, 0, 12); k.ball(.17, '#d43a2c', 4.3, .92, 3, 1, .7, 1, 10); k.cyl(.07, .07, .5, '#e0b23a', 4.3, .68, 3, 0, 0, Math.PI / 2, 8); // гидрант
+  },
+  hospital(k, gl) {
+    const W = '#f4f8f7', G = '#3f9a7c', R = '#4f8f9c'; k.box(9.4, .4, 5, ST[2], 0, .2, 0, 0, 0, 0, .03);
+    for (const s of [-1, 1]) { k.box(3.3, 2.9, 4, W, s * 2.95, 1.75, -.3, 0, 0, 0, .03); roof(k, 'gable', 3.8, 4.6, 1.2, R, 3.2, { x: s * 2.95, z: -.3, rows: 4, wall: W }); win(k, gl, s * 2.3, 1.95, 1.7, G); win(k, gl, s * 3.7, 1.95, 1.7, G); k.box(3.34, .16, 4.04, G, s * 2.95, .62, -.3, 0, 0, 0, .01); }
+    k.box(3, 4.6, 4.5, W, 0, 2.6, -.1, 0, 0, 0, .03); roof(k, 'gable', 4.9, 3.5, 1.4, R, 4.9, { x: 0, z: -.1, rows: 5, wall: W }); k.box(3.04, .16, 4.54, G, 0, .62, -.1, 0, 0, 0, .01);
+    k.cyl(.72, .72, .1, G, 0, 4.1, 2.2, Math.PI / 2, 0, 0, 26); k.cyl(.62, .62, .1, W, 0, 4.1, 2.23, Math.PI / 2, 0, 0, 26); k.box(.86, .28, .08, G, 0, 4.1, 2.29, 0, 0, 0, .03); k.box(.28, .86, .08, G, 0, 4.1, 2.29, 0, 0, 0, .03); // зелёный крест
+    k.box(1.7, 2, .1, '#dfeae6', 0, 1.35, 2.18, 0, 0, 0, .02); for (const s of [-1, 1]) { gl.box(.62, 1.5, .05, '#ffe3a6', s * .39, 1.35, 2.23, 0, 0, 0, 0); k.box(.06, .4, .06, '#d8b25a', s * .1, 1.3, 2.28, 0, 0, 0, .01); k.cyl(.08, .09, 2.2, W, s * 1.3, 1.5, 3.1, 0, 0, 0, 10); }
+    k.box(3.2, .16, 1.3, G, 0, 2.68, 2.75, 0, 0, 0, .03); k.box(2.2, .16, 1, ST[0], 0, .28, 2.7, 0, 0, 0, .02); for (const s of [-1, 1]) win(k, gl, s * .75, 3.05, 2.12, null, false);
+    for (const s of [-1, 1]) { k.box(1.8, .1, .4, '#b07b48', s * 3, .62, 2.9, 0, 0, 0, .02); k.box(1.8, .4, .08, '#b07b48', s * 3, .9, 3.08, -.1, 0, 0, .02); for (const x of [-.7, .7]) k.box(.08, .5, .34, IR, s * 3 + x, .35, 2.9, 0, 0, 0, .01); }
+  },
+  beacon(k, gl) {
+    const W = '#fbf7ee', R = '#d4432f', x = -1, z = -.2; for (let i = 0; i < 3; i++) ring(k, 1.75 - i * .08, .14 + i * .28, 16, .28, ST, .72); k.cyl(1.55, 1.7, .84, ST[1], x * 0, .42, 0, 0, 0, 0, 20);
+    for (let i = 0; i < 6; i++) k.cyl(1.32 - i * .11, 1.43 - i * .11, 1.25, i % 2 ? R : W, 0, 1.45 + i * 1.25, 0, 0, 0, 0, 26);
+    k.cyl(1.2, .95, .3, W, 0, 8.45, 0, 0, 0, 0, 24); k.cyl(1.3, 1.3, .12, IR, 0, 8.65, 0, 0, 0, 0, 24); for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; k.cyl(.03, .03, .6, IR, Math.sin(a) * 1.2, 9, Math.cos(a) * 1.2, 0, 0, 0, 5); } for (const y of [9.05, 9.3]) k.torus(1.2, .03, IR, 0, y, 0, Math.PI / 2);
+    gl.cyl(.6, .6, 1.2, '#fff1b8', 0, 9.3, 0, 0, 0, 0, 16); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.box(.07, 1.25, .07, IR, Math.sin(a) * .64, 9.3, Math.cos(a) * .64, 0, a, 0, 0); } k.cyl(.85, .85, .1, IR, 0, 9.95, 0, 0, 0, 0, 20); k.cone(.85, .9, R, 0, 10.42, 0, 0, 0, 0, 20); k.ball(.13, '#e0b23a', 0, 10.95, 0, 1, 1, 1, 10); k.cyl(.02, .02, .4, IR, 0, 11.2, 0, 0, 0, 0, 5);
+    k.box(.9, 1.7, .3, '#8a5a34', 0, 1.6, 1.36, -.08, 0, 0, .03); k.box(.7, 1.5, .3, R, 0, 1.55, 1.41, -.08, 0, 0, .02); for (let i = 0; i < 3; i++) { gl.box(.34, .5, .1, '#ffe3a6', 0, 3.6 + i * 1.7, 1.2 - i * .15, -.08, 0, 0, 0); k.box(.46, .1, .14, '#8a5a34', 0, 3.3 + i * 1.7, 1.24 - i * .15, 0, 0, 0, .01); }
+    k.box(2, 1.9, 2.4, W, 2.2, 1.1, -.6, 0, 0, 0, .03); roof(k, 'gable', 2.5, 2.9, .9, R, 2.05, { x: 2.2, z: -.6, rows: 3, wall: W }); win(k, gl, 2.2, 1.25, .6, '#3f7fb5'); k.torus(.3, .08, R, 2.95, 1.2, .66, 0, 0, 0); for (let i = 0; i < 4; i++) k.ball(.09, W, 2.95 + Math.cos(i * 1.571) * .3, 1.2 + Math.sin(i * 1.571) * .3, .67, 1, 1, 1, 6);
+    k.beam([-2.3, .1, 1.3], [-1.9, 1.5, 1.3], .1, IR); k.beam([-2.6, .35, 1.3], [-1.8, .2, 1.3], .1, IR); k.torus(.13, .035, IR, -1.87, 1.62, 1.3, 0, 0, 0); // якорь
+  },
   sawmill(k) {
     for (const x of [-3, 0, 3]) for (const z of [-1.9, 1.5]) { k.box(.26, 2.5, .26, '#7a5232', x, 1.25, z, 0, 0, 0, .03); k.box(.42, .2, .42, ST[0], x, .1, z, 0, 0, 0, .03); if (x) k.beam([x, 1.8, z], [x * .78, 2.45, z], .12, '#7a5232'); }
     for (const z of [-1.9, 1.5]) k.box(6.5, .2, .2, '#6b4628', 0, 2.5, z, 0, 0, 0, .03);
@@ -127,6 +158,10 @@ function moving(key) {
   } else if (key === 'sawmill') {
     spin.cyl(.5, .5, .03, '#c8d0d6', 0, 0, 0, Math.PI / 2, 0, 0, 22); for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; spin.box(.1, .1, .03, '#aab4bc', Math.sin(a) * .5, Math.cos(a) * .5, 0, 0, 0, -a + .6, 0); } spin.cyl(.1, .1, .06, IR, 0, 0, 0, Math.PI / 2, 0, 0, 8);
     const m = spin.mesh(); m.position.set(.98, 1.05, 1.1); g.add(m); g.userData.tick = t => { m.rotation.z = t * 9; };
+  } else if (key === 'beacon') { // два луча кружат ночью
+    const m = new THREE.MeshBasicMaterial({ color: '#ffe9a0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false, fog: false }), b = new THREE.Group(); b.position.y = 9.3; b.raycast = () => {};
+    for (const s of [0, Math.PI]) { const q = new THREE.CylinderGeometry(.25, 2.6, 24, 18, 1, true).translate(0, -12, 0).rotateZ(Math.PI / 2 - .13).rotateY(s), o = new THREE.Mesh(q, m); o.raycast = () => {}; b.add(o); } g.add(b);
+    g.userData.tick = (t, ms) => { b.rotation.y = t * .5; const on = isNight(ms); m.opacity += ((on ? .2 : 0) - m.opacity) * .05; b.visible = m.opacity > .004; };
   } else if (key === 'clock') {
     const hand = (w, l, z) => { const c = new Kit(0); c.box(w, l, .03, '#2a201a', 0, l / 2 - .08, 0, 0, 0, 0, 0); const m = c.mesh(); m.position.set(0, 5.25, z); g.add(m); return m; }, h = hand(.1, .55, 1.55), mi = hand(.065, .78, 1.58);
     g.userData.tick = () => { const d = new Date(), m = d.getMinutes() + d.getSeconds() / 60; mi.rotation.z = -m / 60 * Math.PI * 2; h.rotation.z = -(d.getHours() % 12 + m / 60) / 12 * Math.PI * 2; }; // настоящее время
