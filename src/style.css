@@ -435,3 +435,6 @@ body:has(#chat:not(.hide)) #keys { display: none; }
 .crec { display: flex; flex-wrap: wrap; gap: 8px; } .crec span { display: flex; align-items: center; gap: 6px; background: #fff; border: 2px solid var(--line); border-radius: 12px; padding: 4px 10px; } .crec svg { width: 26px; height: 26px; }
 .cth { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; } .cth span { width: 40px; height: 40px; display: grid; place-items: center; background: #fff; border: 2px solid var(--line); border-radius: 10px; font-size: 22px; } .cth img { width: 34px; height: 34px; object-fit: contain; }
 .cin { flex-wrap: wrap; margin-bottom: 10px; } #panel .cyl .clk { padding: 0 2px; background: none; box-shadow: none; font-size: 14px; min-width: 0; } .cst { display: block; font-style: normal; white-space: nowrap; } #panel .cst button { background: none; box-shadow: none; color: #d8c9b2; font-size: 20px; line-height: 1; padding: 2px 3px; min-width: 0; } #panel .cst button.on { color: #f0a92a; }
+
+/* кафе */
+.cfl { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin: 4px 0 8px; } .cfl b { color: #f0a92a; font-size: 18px; letter-spacing: 1px; } .cfl .pb { margin: 0; } .cfm { margin-bottom: 10px; } .cfm .fav { box-shadow: 0 0 0 2px #f0a92a; } .cfd { margin-top: 12px; }

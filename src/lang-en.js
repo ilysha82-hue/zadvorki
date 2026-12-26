@@ -814,4 +814,10 @@ export default {
   '🥈 Конкурс дворов: 2 место': "🥈 Yard contest: place 2",
   '🥉 Рыбацкий турнир: 3 место': "🥉 Fishing tournament: place 3",
   '🥉 Конкурс дворов: 3 место': "🥉 Yard contest: place 3",
+  'Кафе': "Café",
+  'Блюдо дня': "Dish of the day",
+  'Нет готовых блюд': "No cooked dishes",
+  'Горожанин': "Townsman",
+  'В меню больше нет места': "No more room on the menu",
+  'Накормите гостя в своём кафе': "Serve a guest in your café",
 };

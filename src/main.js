@@ -43,6 +43,8 @@ import { fairOn, fairNext, SHOTS } from './fair.js';
 import { fairField, sitOn, SPOTS, BLOCKS } from './fair-art.js';
 import { openTir } from './tir.js';
 import { FAIR, MUSEUM } from './layout.js';
+import { CAFE } from './layout.js';
+import { cafeModel, CHAIRS, TABLES, CAFE_BLOCKS } from './cafe3d.js';
 import { PIER } from './layout.js';
 import { shipAt, docked, voyage } from './ship.js';
 import { shipModel, shipPose, pierModel } from './ship3d.js';
@@ -146,6 +148,7 @@ function poolsSync() {
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
   if (festG) L.push([RINK.x - 5.6, RINK.z + 1.4, 6], [RINK.x, RINK.z - .6, 7], [RINK.x + 5.2, RINK.z - 2.5, 7]);
   for (const x of [-13.6, -6.5, 3, 12]) L.push([RAIL.x + x, RAIL.z + 4, 5]); L.push([RAIL.x + 7.2, RAIL.z + 9.6, 5]);
+  L.push([CAFE.x - 3.6, CAFE.z + 1, 10], [CAFE.x + 2.4, CAFE.z + 1.6, 7]);
   L.push([PIER.x - 4.5, PIER.z - .5, 6], [PIER.x + 3.7, PIER.z - 1.6, 5]);
   if (fun) L.push([RINK.x - 4, RINK.z, 8], [RINK.x + 4, RINK.z, 8], [HILL.x - 5, HILL.z, 7], [HILL.x + 3, HILL.z, 7]);
   if (fairG?.on) L.push([FAIR.x, FAIR.z - 2.6, 9], [FAIR.x - 6, FAIR.z + 3, 6], [FAIR.x + 6, FAIR.z + 3, 6], [FAIR.x + 6.4, FAIR.z - 3, 6], [FAIR.x - 6.4, FAIR.z - 4, 5], [FAIR.x, FAIR.z + 6.2, 6]);
@@ -640,6 +643,8 @@ function drop(x, y, z) { const m = new THREE.Mesh(dropGeo, dropMat); m.position.
 function dropsTick(dt) { for (let i = drops.length - 1; i >= 0; i--) { const m = drops[i]; m.userData.v += dt * 7; m.position.y -= m.userData.v * dt; if (m.position.y < .12) { scene.remove(m); drops.splice(i, 1); } } }
 // ---------- теплоход ----------
 const pierG = pierModel(canvasTex(512, 100, c => { c.fillStyle = '#fbf7ee'; c.fillRect(0, 0, 512, 100); c.fillStyle = '#24466f'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 72px "Nunito Variable", Nunito, sans-serif'; c.fillText(tr('ПРИЧАЛ'), 256, 55, 480); }));
+const cafeG = cafeModel(canvasTex(512, 122, c => { c.fillStyle = '#8a4a2e'; c.fillRect(0, 0, 512, 122); c.strokeStyle = '#ffdf9a'; c.lineWidth = 7; c.strokeRect(8, 8, 496, 106); c.fillStyle = '#fff4d8'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '900 76px "Nunito Variable", Nunito, sans-serif'; c.fillText('☕ ' + tr('Кафе'), 256, 66); }));
+cafeG.position.set(CAFE.x, 0, CAFE.z); scene.add(cafeG);
 pierG.position.set(PIER.x, 0, PIER.z); scene.add(pierG); let shipG = null, shipIn = null;
 const SHIP_Z = PIER.z + 3.05, SHIP_MID = (RIVER.z0 + RIVER.z1) / 2;
 function shipTick(t) {
@@ -778,6 +783,13 @@ function route(from, pi, goal, ignoreId, to) {
   return pts;
 }
 const onPath = p => { const i = plotAt(p.x, p.z); if (i < 0) return true; const c = cellAt(i, p.x, p.z); return S.plots[i].items.some(it => def(it).path && it.x === c.x && it.z === c.z); };
+// за столиком кафе: сидит и прихлёбывает
+const cafeTaken = () => new Set([...npcs.filter(n => n.on?.sit != null).map(n => n.on.sit), ...(H.seat?.pose === 'cafe' ? [H.seat.id] : [])]);
+function cafeSit(w, i, t) {
+  const [x, z, r] = CHAIRS[i], p = w.p || hero, q = (t + i * 1.9) % 7, sip = q < 1.8 ? Math.sin(q / 1.8 * Math.PI) : 0; p.root.position.set(CAFE.x + x, .07, CAFE.z + z); p.root.rotation.y = r; p.body.rotation.x = .04; p.body.position.y = 0;
+  for (const l of p.legs) l.rotation.x = -1.45; p.arms[0].rotation.x = -.7; p.arms[1].rotation.x = -.75 - sip * 1.35;
+}
+function cafeOff(n) { if (n.on?.sit == null) return; n.p.root.position.y = 0; n.p.body.rotation.x = 0; for (const l of [...n.p.legs, ...n.p.arms]) l.rotation.x = 0; }
 function stepWalker(w, dt, base) {
   const P = w.p.root.position, t = w.path[0];
   if (!t) return false;
@@ -989,6 +1001,7 @@ function navBuild(ignore) {
   for (const m of MARKETS) out.rects.push([m.x - 1.3, m.z - 1, m.x + 1.3, m.z + .85]); // рынок
   if (fun) out.rects.push([HILL.x - 4.6, HILL.z - 1.3, HILL.x + 9.4, HILL.z + 1.3], [HILL.x + 4.4, HILL.z + 3.7, HILL.x + 6, HILL.z + 4.1], [RINK.x + 2.8, RINK.z + RINK.rz + .7, RINK.x + 4.4, RINK.z + RINK.rz + 1.1]); // горка, щиты
   if (festG) for (const [a, b, c, d] of FS.BLOCKS) out.rects.push([RINK.x + a, RINK.z + b, RINK.x + c, RINK.z + d]); // праздничная поляна
+  for (const [a, b, c, d] of CAFE_BLOCKS) out.rects.push([CAFE.x + a, CAFE.z + b, CAFE.x + c, CAFE.z + d]); for (const [x, z] of TABLES) out.circles.push([CAFE.x + x, CAFE.z + z, .4]);
   out.rects.push([PIER.x + 2.5, PIER.z - 3.7, PIER.x + 4.9, PIER.z - 1.7], [PIER.x - 4.1, PIER.z - 3, PIER.x - 1.2, PIER.z - 1.5]); // будка и ящики у причала
   { const h = RL.HOUSE, X = RAIL.x, Z = RAIL.z; out.rects.push([X + h.x - h.w / 2 - .2, Z + h.z - h.d / 2 - .2, X + h.x + h.w / 2 + .2, Z + h.z + h.d / 2 + .2], [X + 3.5, Z + 3.4, X + 4.9, Z + 4], [X - 10.9, Z + 3.8, X - 9.1, Z + 4.4], [X - 5.3, Z + 3.8, X - 3.5, Z + 4.4]); if (atStation(nowMs())) out.rects.push([X - 16, Z - 1.1, X + 13, Z + 1.1]); } // вокзал, скамьи, поезд у платформы
   if (fairG) for (const [a, b, c, d] of fairG.on ? BLOCKS : []) out.rects.push([FAIR.x + a, FAIR.z + b, FAIR.x + c, FAIR.z + d]); // ярмарка
@@ -1257,6 +1270,7 @@ function beginJob(j) {
   }
   if (j.kind === 'fest') { const [x, z] = j.id === 'treat' ? FS.TREAT_AT : j.id === 'sign' ? [5.6, 5.4] : FS.FUN_AT, path = heroPath({ x: RINK.x + x, z: RINK.z + z }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'rail') { const path = heroPath({ x: RAIL.x, z: RAIL.front }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
+  if (j.kind === 'cafe') { const at = j.id === 'menu' ? { x: CAFE.x + 1.6, z: CAFE.z + 2.6 } : { x: CAFE.x + CHAIRS[j.id][0], z: CAFE.z + CHAIRS[j.id][1] }, path = heroPath((x, z) => Math.hypot(x - at.x, z - at.z) < .75, at); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'ship') { const path = heroPath({ x: PIER.x, z: PIER.front }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'museum') { const path = heroPath({ x: MUSEUM.x, z: MUSEUM.z + 5.2 }); if (!path) return UI.toast('Туда не пройти', 'bad'); H.job = j; H.path = path; return; }
   if (j.kind === 'market') {
@@ -1337,7 +1351,7 @@ function finishJob() {
 function heroTick(dt, t) {
   bikeStep(dt);
   if (F) { if (H.job !== F.job || H.path.length || H.queue.length) stopFish(); else return fishTick(dt, t); }
-  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else if (H.seat.pose === 'hill') return hillTick(dt); else if (H.seat.pose === 'fest') return festPlay(dt); else if (H.seat.pose === 'ride') return rideTick(dt); else { seatPose(H, t); return relaxTick(dt); } }
+  if (H.seat) { if (H.path.length || H.queue.length || H.job) standUp(H); else if (H.seat.pose === 'hill') return hillTick(dt); else if (H.seat.pose === 'fest') return festPlay(dt); else if (H.seat.pose === 'cafe') return cafeSit(H, H.seat.id, t); else if (H.seat.pose === 'ride') return rideTick(dt); else { seatPose(H, t); return relaxTick(dt); } }
   if (H.work > 0) {
     H.work -= dt;
     if (H.job && H.job.kind === 'chop') { // замах топором двумя руками
@@ -1381,6 +1395,10 @@ function heroTick(dt, t) {
   if (H.job?.kind === 'fest') { const k = H.job.id; H.job = null; turn(hero.root, Math.PI, 1); return festAct(k); }
   if (H.job?.kind === 'rail') { H.job = null; turn(hero.root, Math.PI, 1); return UI.open('rail'); }
   if (H.job?.kind === 'town') { const k = H.job.id; H.job = null; return IN?.town && townAt(k); }
+  if (H.job?.kind === 'cafe') {
+    const k = H.job.id, P = hero.root.position; H.job = null; if (k === 'menu') { turn(hero.root, 2.6, 1); return UI.open('cafe'); }
+    H.path = []; H.seat = { pi: 'cafe', id: k, n: 0, t: 0, pose: 'cafe', back: { x: P.x, z: P.z } }; return;
+  }
   if (H.job?.kind === 'ship') { H.job = null; turn(hero.root, 0, 1); act.shipCall(); return UI.open('ship'); }
   if (H.job?.kind === 'pit') { H.job = null; return enterMine(); }
   if (H.job?.kind === 'museum') { H.job = null; return enterMuseum(); }
@@ -1466,7 +1484,7 @@ function npcPlan(n) {
   const pl = planAt(n.n.id, nowMs(), !!fairG?.on); if (n.plan?.key === pl.key) return;
   const inside = pl.k === 'sleep' || pl.k === 'home'; n.plan = pl; n.done = false;
   if (inside && n.hid === 'home') return;
-  if (n.seat) standUp(n); npcFunOff(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
+  if (n.seat) standUp(n); cafeOff(n); npcFunOff(n); npcShow(n); n.go = n.dest = n.on = null; n.path = []; n.wait = Math.random() * 2; npcTool(n, null);
 }
 function npcFunOff(n) { if (!n.fun) return; const f = n.fun; n.fun = null; rideOff(n); SF.skates(n.p, false); n.p.root.position.set(f.x, 0, f.z); }
 function npcFun(n, dt) { // катается, пока не кончится его время
@@ -1487,6 +1505,7 @@ function npcDecide(n) { // чем заняться прямо сейчас
   if (k === 'skate' && fun) return npcGo(n, onRoad(RINK.x + 1 - npcs.indexOf(n) % 3, RINK.z + RINK.rz + .6), { fun: 'skate' });
   if (k === 'hill' && fun) return npcGo(n, onRoad(SF.HILL_IN.x, HILL.z + 2.2 + npcs.indexOf(n) % 3 * .5), { fun: 'hill' });
   if (k === 'fest' && festG) return npcGo(n, onRoad(RINK.x - 4 + npcs.indexOf(n) * .9, RINK.z + 5.5 + Math.random() * .6), { face: Math.PI });
+  if (k === 'cafe') { const i = npcs.indexOf(n) % CHAIRS.length; return npcGo(n, onRoad(CAFE.x + CHAIRS[i][0], CAFE.z + CHAIRS[i][1]), { face: CHAIRS[i][2], sit: i }); }
   if (k === 'fair') return npcGo(n, onRoad(FAIR.x - 4 + npcs.indexOf(n) * .9, FAIR.z + 6.3 + Math.random()), { face: Math.PI });
   if (k === 'bench') { // свободная скамейка в парке или сквере
     const L = townPlots().filter(i => !blockedFor(P, i, n.n.id)).flatMap(i => S.plots[i].items.filter(it => it.type === 'bench' && (seatInfo(i, it.id)?.used || 0) < 2).map(it => [i, it]));
@@ -1519,6 +1538,7 @@ function npcTickWalk(n, dt) {
     if (d.fun) { const P = n.p.root.position; n.fun = { k: d.fun, t: 0, a: 1.57, x: P.x, z: P.z }; return; }
     if (d.face != null) { n.on = d; if (d.work) npcTool(n, SHOVEL[d.work] || null); }
   }
+  if (n.on?.sit != null && !n.done && n.plan.k === 'cafe') { if (H.seat?.pose === 'cafe' && H.seat.id === n.on.sit) { cafeOff(n); n.on = null; n.done = true; n.wait = 0; } else return cafeSit(n, n.on.sit, T); }
   idle(n, dt);
   if (n.on && !n.done && ['job', 'market', 'fair'].includes(n.plan.k)) { if (!(n.look > 0)) turn(n.p.root, n.on.face, dt); npcWork(n, dt); return; }
   if ((n.wait -= dt) > 0) return;
@@ -1928,19 +1948,20 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE
 ray.camera = cam;
 function setRay(e) { ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); ray.setFromCamera(ndc, cam); }
 function groundHit() { return ray.ray.intersectPlane(ground, gp) ? { x: gp.x, z: gp.z } : null; }
+let pickPoint = null;
 function pickAt() {
   const list = [...bubbles.values()]; if (petBub?.visible) list.push(petBub);
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   if (!editing()) list.push(wildRoot, trG); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
   if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
-  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (trainG?.visible) list.push(trainG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); list.push(railG, pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
+  if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (trainG?.visible) list.push(trainG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); list.push(cafeG, railG, pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
     if (tr) { const t = tr[h.instanceId]; if (forest.alive(t) && (editing() || forest.can(t))) return { tree: t.i }; continue; }
     const p = h.object.userData.pick; if (!p || (p.decor != null && !editing())) continue;
     if (p.id != null) { const it = item(p.pi, p.id); if (!it || def(it).path) continue; }
-    return p;
+    pickPoint = h.point; return p;
   }
   const my = pets.get('me'); if (my && ray.intersectObject(my.o, true).length) return { pet: 1 }; // питомец не заслоняет грядки
   return null;
@@ -1999,6 +2020,11 @@ function onClick(e) {
   if (p && p.festf != null) { const [x, z] = festG.at[p.festf]; UI.close(); walkTo([]); const path = heroPath((a, b) => Math.hypot(a - x, b - z) < .7, { x, z }); return path ? walkTo(path) : UI.toast('Туда не пройти', 'bad'); }
   if (p && p.fest) { UI.close(); if (H.seat?.pose === 'fest') return; walkTo([]); queueJob({ kind: 'fest', pi: -18, id: p.fest }); return; } // праздничная поляна
   if (p && p.rail) { UI.close(); walkTo([]); queueJob({ kind: 'rail', pi: -19, id: 0 }); return; } // станция и поезд
+  if (p && p.cafe) { // домик — меню, столик — сесть
+    UI.close(); if (H.seat?.pose === 'cafe' && p.cafe === 'sit') return standUp(H); let id = 'menu';
+    if (p.cafe === 'sit') { const q = pickPoint, B = cafeTaken(), L = CHAIRS.map((c, i) => [q ? Math.hypot(CAFE.x + c[0] - q.x, CAFE.z + c[1] - q.z) : 0, i]).filter(o => !B.has(o[1])).sort((a, b) => a[0] - b[0]); if (!L.length || L[0][0] > 2.2) { const g = ground(e); if (g) return clickGround(g); return; } id = L[0][1]; }
+    walkTo([]); queueJob({ kind: 'cafe', pi: -20, id }); return;
+  }
   if (p && p.ship) { UI.close(); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); return; } // теплоход и причал
   if (p && p.pit) { UI.close(); walkTo([]); queueJob({ kind: 'pit', pi: -5, id: 0 }); return; } // вход в шахту
   if (p && p.decor != null) return;
@@ -2175,6 +2201,7 @@ const API = {
   shipGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = PIER.x; view.tz = PIER.z; view.dist = Math.min(view.dist, 26); walkTo([]); queueJob({ kind: 'ship', pi: -17, id: 0 }); },
   shipGot: (html, big) => { const P = hero.root.position; UI.floater({ x: P.x, y: P.y + 2.2, z: P.z }, html, 'plant'); if (big) { pop(P.x, 1.2, P.z + .6); H.emo = { k: 'love', t: T }; } },
   goTown, railGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = RAIL.x; view.tz = RAIL.z + 3; view.dist = Math.min(view.dist, 30); walkTo([]); queueJob({ kind: 'rail', pi: -19, id: 0 }); },
+  cafeGo: () => { if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); UI.close(); view.tx = CAFE.x; view.tz = CAFE.z + 4; view.dist = Math.min(view.dist, 24); walkTo([]); queueJob({ kind: 'cafe', pi: -20, id: 'menu' }); },
   siteWork: k => { UI.close(); walkTo([]); queueJob({ kind: 'build', pi: -8, id: k }); },
   heroAt: () => IN || MN ? null : hero.root.position,
   treasureGo: j => { const w = trAt(j); if (!w) return; if (IN || MN) return UI.toast(IN ? 'Сначала выйдите из дома' : 'Сначала выйдите из шахты', 'bad'); view.tx = w.x; view.tz = w.z; view.dist = Math.min(view.dist, 24); walkTo([]); const p = heroPath((x, z) => Math.hypot(x - w.x, z - w.z) <= 1.6, w); if (p) walkTo(p); },
@@ -2358,6 +2385,7 @@ function frame() {
   syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN && !IN.town ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, (!IN || !!IN.town) && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
   for (const f of fires) { if (!f.parent?.parent) { fires.delete(f); continue; } M.animFlames(f, t); }
   if (!IN && !MN) for (const v of sites.values()) v.g.userData.tick?.(t);
+  if (!IN && !MN) cafeG.userData.tick(t);
   if (!IN && !MN && fairG) { fairG.g.userData.tick?.(t); if (fairG.on) fairG.g.userData.roof.visible = H.seat?.pose !== 'ride'; } // катаемся — крыша не заслоняет
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });

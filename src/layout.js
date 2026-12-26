@@ -88,6 +88,9 @@ export const museumHit = (x, z, hw = 0, hd = hw) => Math.abs(x - MUSEUM.x) < 7.6
 // причал теплохода на северном берегу реки, восточнее участков; дорожка к нему от южной улицы
 export const PIER = { x: 55, z: RIVER.z0, front: RIVER.z0 - 1.3 };
 export const shipHit = (x, z, hw = 0, hd = hw) => z + hd > SOUTH + SIDE && z - hd < RIVER.z0 && Math.abs(x - PIER.x) < (z + hd > PIER.z - 5 ? 6 : 1.4) + hw;
+// кафе у реки: домик и терраса лицом к воде, вход с южной улицы
+export const CAFE = { x: 72, z: 73 };
+export const cafeHit = (x, z, hw = 0, hd = hw) => Math.abs(x - CAFE.x) < 7.6 + hw && Math.abs(z - CAFE.z) < 6 + hd;
 // железная дорога в лесу за стройками: пути вдоль x, x — где останавливается вагон; к платформе — дорожка от северной улицы
 export const RAIL = { x: 64, z: ROADS[0] - 29, front: ROADS[0] - 26.2 };
 export const railHit = (x, z, hw = 0, hd = hw) => (Math.abs(z - RAIL.z) < 2 + hd) || (x + hw > RAIL.x - 15.6 && x - hw < RAIL.x + 15 && z + hd > RAIL.z && z - hd < RAIL.z + 4.8) || (Math.abs(x - RAIL.x - 7.2) < 3.3 + hw && Math.abs(z - RAIL.z - 7) < 2.6 + hd) || (Math.abs(x - RAIL.x) < 1.4 + hw && z + hd > RAIL.z && z - hd < ROADS[0] - SIDE);
@@ -208,7 +211,7 @@ export function plotFree(x, z, f) {
   const Z0 = ROADS[0], Z1 = ROADS[ROADS.length - 1];
   if (z + PD / 2 > Z0 && z - PD / 2 < Z1 && CROSSES.some(cx => Math.abs(x - cx) < PW / 2 + 3.3)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < PW / 2 + 1.3 && z + PD / 2 > p.z0 && z - PD / 2 < p.z1)) return false;
-  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2) || siteHit(x, z, PW / 2, PD / 2) || fairHit(x, z, PW / 2, PD / 2) || museumHit(x, z, PW / 2, PD / 2) || snowHit(x, z, PW / 2, PD / 2) || shipHit(x, z, PW / 2, PD / 2) || railHit(x, z, PW / 2, PD / 2)) return false;
+  if (riverHit(x, z, PW / 2, PD / 2) || pitHit(x, z, PW / 2, PD / 2) || siteHit(x, z, PW / 2, PD / 2) || fairHit(x, z, PW / 2, PD / 2) || museumHit(x, z, PW / 2, PD / 2) || snowHit(x, z, PW / 2, PD / 2) || shipHit(x, z, PW / 2, PD / 2) || cafeHit(x, z, PW / 2, PD / 2) || railHit(x, z, PW / 2, PD / 2)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW + .4 && Math.abs(z - p.z) < PD + .4);
 }
 // можно ли поставить предмет на улице (центр x,z; размеры w×d м): не на асфальте, тротуарах, дорожках и участках
@@ -218,7 +221,7 @@ export function streetFree(x, z, w, d) {
   if (ROADS.some(rz => Math.abs(z - rz) < EDGE + hd)) return false;
   if (z + hd > Z0 && z - hd < Z1 && CROSSES.some(cx => Math.abs(x - cx) < 3.2 + hw)) return false;
   if (ALL_PATHS.some(p => Math.abs(x - p.x) < 1.2 + hw && z + hd > p.z0 && z - hd < p.z1)) return false;
-  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd) || siteHit(x, z, hw, hd) || fairHit(x, z, hw, hd) || museumHit(x, z, hw, hd) || snowHit(x, z, hw, hd) || shipHit(x, z, hw, hd) || railHit(x, z, hw, hd)) return false;
+  if (riverHit(x, z, hw, hd) || pitHit(x, z, hw, hd) || siteHit(x, z, hw, hd) || fairHit(x, z, hw, hd) || museumHit(x, z, hw, hd) || snowHit(x, z, hw, hd) || shipHit(x, z, hw, hd) || cafeHit(x, z, hw, hd) || railHit(x, z, hw, hd)) return false;
   if (MARKETS.some(m => Math.abs(x - m.x) < 1.6 + hw && Math.abs(z - m.z) < 2.2 + hd)) return false;
   return !PLOTS.some(p => !p.off && Math.abs(x - p.x) < PW / 2 + hw && Math.abs(z - p.z) < PD / 2 + hd);
 }

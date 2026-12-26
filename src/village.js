@@ -8,7 +8,7 @@ export const LIFE = {
   valya: { job: 'stall0' }, petr: { job: 'site3', dog: 0 }, sokol: { job: 'site2' }, liza: { job: 'museum', dog: 1 }, misha: { job: 'fish' },
   zina: { job: 'shop' }, kolya: { job: 'pit' }, lena: { job: 'stall1' }, fedor: { job: 'sweep', dog: 2 }, olya: { job: 'site4', dog: 3 },
 };
-export const FUN = ['shop', 'museum', 'bench', 'bench', 'visit', 'yard', 'market'];
+export const FUN = ['cafe', 'cafe', 'shop', 'museum', 'bench', 'bench', 'visit', 'yard', 'market'];
 const rnd = (id, day, q) => { let h = Math.imul(day + 17, 2654435761) ^ Math.imul(q + 1, 1597334677); for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h = Math.imul(h ^ (h >>> 15), 2246822519); h = Math.imul(h ^ (h >>> 13), 3266489917); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // час от 6 до 30: сутки посёлка начинаются в шесть утра
 const clockOf = ms => { const h = hourAt(ms); return h < 6 ? h + 24 : h; };

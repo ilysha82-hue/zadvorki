@@ -11,6 +11,7 @@ import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
+import { newCafe, cafeRun, cafeLvl, cafeSlots, CAFE_STACK } from './cafe.js';
 import { kgOf, weigh } from './cups.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
 import { BIKE, BIKE_COLORS, CARTS, cartAdd } from './bike.js';
@@ -143,6 +144,7 @@ export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
 export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0) - (ITEMS[k]?.won ? S.plots.reduce((n, p) => n + (p?.owner === 'me' ? p.items.filter(o => o.type === k).length : 0), 0) : 0);
 export const myRec = it => it?.job && (it.job.my ? parseMy(it.job.my) : CRAFT[it.type]?.[it.job.r]);
 export const myWorth = it => myPrice(it, rawPrice), wishNow = () => S.mkw === Math.floor(now() / DAY) ? null : myWish(uidN(), Math.floor(now() / DAY), trRnd);
+export const cafeNow = () => cafeRun(S.cf || newCafe(now()), now(), uidN(), rawPrice, nightOf); // меню, выручка и гости на эту минуту
 export const railNow = () => S.rl || { n: 0, m: [0], w: [null], d: 0, b: {}, tr: 0 };
 export const railHot = () => hotGoods(uidN(), now(), orderPool());
 // общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
@@ -334,6 +336,7 @@ export const GOALS = [
   { text: 'Отправьте вагон с товаром', done: () => (S.rl?.n || 0) >= 1, reward: 150 },
   { text: 'Съездите на поезде в городок', done: () => (S.rl?.tr || 0) >= 1, reward: 100 },
   { text: 'Сшейте или соберите вещь своей расцветки', done: () => (S.mkn || 0) >= 1, reward: 200 },
+  { text: 'Накормите гостя в своём кафе', done: () => (S.cf?.n || 0) >= 1, reward: 200 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -781,6 +784,18 @@ export const act = {
   shipCall() {
     const t = now(), v = voyage(t); if (!docked(t)) return 'Теплоход уже ушёл'; if (S.sh?.v === v) return null;
     S.sh = { n: 0, ...S.sh, v, o: cargoFor(uidN(), v, level().lvl, orderPool()), b: {} }; save(); emit('change'); return null;
+  },
+  // кафе: поставить блюдо в меню, забрать обратно, забрать выручку
+  cafePut(k, n) {
+    if (!own(DISHES, k) || !int(n) || n < 1) return 'Нельзя'; const c = cafeNow(), x = c.m.find(q => q.k === k); if (!x && c.m.length >= cafeSlots(cafeLvl(c.n))) return 'В меню больше нет места';
+    n = Math.min(n, haveGoods(k), CAFE_STACK - (x?.n || 0)); if (n < 1) return x?.n >= CAFE_STACK ? 'В меню больше нет места' : 'Пока не хватает товара';
+    takeGoods(k, n); if (x) x.n += n; else c.m.push({ k, n }); S.cf = c; done(); return { k, n };
+  },
+  cafeBack(k) {
+    const c = cafeNow(), i = c.m.findIndex(q => q.k === k); if (i < 0) return 'Нельзя'; if (!addTo(S.store, k, c.m[i].n, c.m[i].n * RES[k].price)) return 'Склад дома полон — продайте что-нибудь'; c.m.splice(i, 1); S.cf = c; done(); return {};
+  },
+  cafeCash() {
+    const c = cafeNow(), q = c.g || 0; if (!c.cash) return 'Нельзя'; const coins = c.cash, was = cafeLvl(c.n - q), lvl = cafeLvl(c.n); c.cash = c.g = 0; S.cf = c; train('cook', q * 2); gain(coins, q * 3); done(); return { coins, g: q, lvl, up: lvl > was };
   },
   shipLoad(j) {
     const t = now(), H = S.sh; if (!docked(t) || H?.v !== voyage(t)) return 'Теплоход уже ушёл'; const o = int(j) && H.o[j]; if (!o || o.f >= o.n) return 'Нельзя';
