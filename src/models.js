@@ -6,6 +6,7 @@ import { snowman } from './snowfun.js';
 import { holiday } from './data.js';
 import { ghost } from './fest3d.js';
 import { highModel } from './models-high.js';
+import { patOn } from './atelier3d.js';
 import { semaphore, railclock, toytrain } from './rail-items.js';
 import { COLORS } from './flowers.js';
 import { uTime, Kit, matSolid, matWind, matSolid0, matWind0, srand, rnd, waterize } from './kit.js';
@@ -1184,14 +1185,21 @@ export function gate(style, noLeaves) {
 
 // ---------- люди и машины ----------
 // человек: c — цвета и надетое (см. wearLook): shirtK, pantsK, bootsK, head, neck, back, belt, gloves
+// сарафан своей расцветки: узор кольцами по юбке и на груди, пояс и кайма
+function dressPat(k, [p, q]) {
+  patOn(k, p, q, 0, 1.02, .127, .3, .2, .09); k.box(.36, .045, .262, q, 0, .885, 0, 0, 0, 0, .02); k.cyl(.325, .345, .035, q, 0, .475, 0, 0, Math.PI / 4, 0, 8);
+  if (!p) return; if (p === 'stripes' || p === 'check') { for (let i = 0; i < 3; i++) { const h = .55 + i * .1, r = .34 * (1 - (h - .45) / .5) + .008; k.cyl(r - .02, r, .035, q, 0, h, 0, 0, Math.PI / 4, 0, 8); } }
+  if (p !== 'stripes') for (let j = 0; j < 3; j++) { const h = .54 + j * .1, r = .335 * (1 - (h - .45) / .5) * .96 + .012, n = 10 - j * 2; for (let i = 0; i < n; i++) { const a = (i + j * .5) / n * Math.PI * 2, x = Math.sin(a) * r, z = Math.cos(a) * r; if (p === 'flowers') { for (let m = 0; m < 5; m++) { const e = m * 1.257; k.ball(.013, q, x + Math.cos(a) * Math.sin(e) * .02, h + Math.cos(e) * .02, z - Math.sin(a) * Math.sin(e) * .02, 1, 1, 1, 5); } k.ball(.012, '#edc043', x * 1.03, h, z * 1.03, 1, 1, 1, 5); } else if (p === 'hearts') { for (const s of [-1, 1]) k.ball(.018, q, x + Math.cos(a) * s * .013, h + .01, z - Math.sin(a) * s * .013, 1, 1, 1, 6); k.ball(.016, q, x, h - .01, z, 1, 1.3, 1, 6); } else k.ball(.02, q, x, h + (p === 'zigzag' ? (i % 2 - .5) * .04 : 0), z, 1, 1, 1, 6); } }
+}
 export function person(c) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
   const key = JSON.stringify(c);
   body.add(make('pb|' + key, () => {
     const [k] = kits(), SH = c.shirt, PN = c.pants;
     // туловище
-    if (c.shirtK === 'dress') { k.box(.4, .3, .25, SH, 0, 1.0, 0, 0, 0, 0, .09); k.cone(.34, .5, SH, 0, .7, 0, 0, Math.PI / 4, 0, 8); for (let i = 0; i < 10; i++) k.ball(.025, '#fff6f0', (i % 3 - 1) * .12, .62 + Math.floor(i / 3) * .12, .2 + (i % 2) * .02, 1, 1, .4, 5); }
+    if (c.shirtK === 'dress') { k.box(.4, .3, .25, SH, 0, 1.0, 0, 0, 0, 0, .09); k.cone(.34, .5, SH, 0, .7, 0, 0, Math.PI / 4, 0, 8); if (c.shirtP) dressPat(k, c.shirtP); else for (let i = 0; i < 10; i++) k.ball(.025, '#fff6f0', (i % 3 - 1) * .12, .62 + Math.floor(i / 3) * .12, .2 + (i % 2) * .02, 1, 1, .4, 5); }
     else k.box(.42, .48, .26, SH, 0, .92, 0, 0, 0, 0, .09);
+    if (c.shirtP && c.shirtK !== 'dress') { const [p, q] = c.shirtP, J = c.shirtK === 'jumper'; for (const f of ['z', '-z']) patOn(k, p, q, 0, .92, f === 'z' ? .131 : -.131, .34, .36, .1, f); if (p === 'stripes') for (let i = 0; i < 4; i++) for (const s of [-1, 1]) k.box(.012, .04, .19, q, s * .21, .785 + i * .09, 0, 0, 0, 0, 0); k.box(J ? .2 : .17, J ? .08 : .035, J ? .28 : .27, q, 0, J ? 1.15 : 1.16, 0, 0, 0, 0, .02); if (J) k.box(.44, .06, .28, q, 0, .71, 0, 0, 0, 0, .03); }
     if (c.shirtK === 'check') for (let i = 0; i < 4; i++) { k.box(.43, .035, .27, sh(SH, .7), 0, .76 + i * .11, 0); k.box(.035, .49, .27, sh(SH, .7), -.15 + i * .1, .92, 0); }
     if (c.shirtK === 'knit') { k.box(.44, .07, .28, sh(SH, .8), 0, .7, 0, 0, 0, 0, .03); k.box(.2, .07, .28, sh(SH, .8), 0, 1.15, 0, 0, 0, 0, .03); for (let i = 0; i < 3; i++) k.box(.44, .02, .27, '#f4efe2', 0, .86 + i * .07, 0); }
     if (c.shirtK === 'stripes') { for (let i = 0; i < 6; i++) k.box(.43, .032, .27, '#2f5f9c', 0, .735 + i * .072, 0, 0, 0, 0, .012); k.box(.2, .06, .28, '#2f5f9c', 0, 1.15, 0, 0, 0, 0, .03); }
@@ -1209,8 +1217,8 @@ export function person(c) {
     for (const s of [-1, 1]) k.ball(.028, '#2a2420', s * .075, 1.39, .19, 1, 1, 1, 5);
     k.ball(.03, sh(c.skin, .88), 0, 1.33, .21, 1, 1, 1, 5);
     const HC = c.headC;
-    if (c.head === 'cap') { k.ball(.23, HC, 0, 1.5, -.01, 1, .62, 1, 12); k.box(.24, .03, .18, HC, 0, 1.5, .2, -.15, 0, 0, .02); k.ball(.03, '#fff', 0, 1.64, 0, 1, 1, 1, 5); }
-    if (c.head === 'panama') { k.ball(.23, HC, 0, 1.52, 0, 1, .6, 1, 12); k.cyl(.33, .36, .04, HC, 0, 1.52, 0, .08, 0, 0, 16); }
+    if (c.head === 'cap') { k.ball(.23, HC, 0, 1.5, -.01, 1, .62, 1, 12); k.box(.24, .03, .18, c.headP?.[1] || HC, 0, 1.5, .2, -.15, 0, 0, .02); k.ball(.03, c.headP?.[1] || '#fff', 0, 1.64, 0, 1, 1, 1, 5); }
+    if (c.head === 'panama') { k.ball(.23, HC, 0, 1.52, 0, 1, .6, 1, 12); k.cyl(.33, .36, .04, HC, 0, 1.52, 0, .08, 0, 0, 16); if (c.headP) k.cyl(.226, .234, .05, c.headP[1], 0, 1.56, 0, .04, 0, 0, 20); }
     if (c.head === 'straw') { k.cyl(.19, .22, .18, HC, 0, 1.62, 0, 0, 0, 0, 14); k.cyl(.45, .45, .03, HC, 0, 1.53, 0, 0, 0, 0, 18); k.cyl(.225, .225, .05, '#c0453a', 0, 1.57, 0, 0, 0, 0, 14); }
     if (c.head === 'kerchief') { k.ball(.235, HC, 0, 1.45, -.02, 1, .85, 1.02, 12); k.cone(.09, .14, HC, 0, 1.28, -.2, 2.6, 0, 0, 5); for (let i = 0; i < 5; i++) k.ball(.02, '#fff', -.12 + i * .06, 1.55, .12, 1, 1, .5, 4); }
     if (c.head === 'santa') { k.torus(.2, .055, '#f7f3ea', 0, 1.5, -.01, Math.PI / 2 - .08); k.cone(.21, .3, HC, 0, 1.66, -.02, -.1, 0, 0, 14); k.cone(.1, .24, HC, .07, 1.79, -.1, -.9, 0, -.7, 10); k.ball(.065, '#f7f3ea', .17, 1.79, -.18, 1, 1, 1, 8); }
@@ -1219,39 +1227,41 @@ export function person(c) {
     if (c.head === 'bunny') { k.torus(.215, .022, '#e77fa0', 0, 1.46, 0, 0, 0, 0); for (const s of [-1, 1]) { k.ball(.06, HC, s * .1, 1.78, -.01, 1, 2.9, .6, 10); k.ball(.034, '#f7b3c6', s * .1, 1.78, .025, 1, 3.4, .5, 8); } }
     if (c.head === 'party') { k.cone(.17, .42, HC, .04, 1.76, -.01, 0, 0, -.12, 18); for (let i = 0; i < 12; i++) { const h = i / 12, a = i * 2.2, r = .165 * (1 - h) + .01; k.ball(.024, ['#f2b632', '#fbf6ea', '#e8506a'][i % 3], .02 + h * .045 + Math.cos(a) * r, 1.57 + h * .38, Math.sin(a) * r, 1, 1, 1, 6); } k.ball(.06, '#f2b632', .066, 1.97, -.01, 1, 1, 1, 9); }
     if (c.head === 'witch') { k.cyl(.4, .42, .03, HC, 0, 1.53, -.01, -.06, 0, 0, 24); k.cone(.215, .42, HC, 0, 1.73, -.02, -.08, 0, 0, 16); k.cone(.09, .24, HC, .05, 1.95, -.09, -.8, 0, -.6, 9); k.cyl(.212, .216, .06, '#e8762a', 0, 1.57, -.01, -.06, 0, 0, 20); k.box(.08, .07, .02, '#f2c93a', 0, 1.58, .21, -.06, 0, 0, .008); }
-    if (c.head === 'pompom') { k.ball(.235, HC, 0, 1.5, -.01, 1, .82, 1, 13); k.torus(.205, .05, '#fbf6ea', 0, 1.46, -.01, Math.PI / 2 - .06); k.ball(.085, '#fbf6ea', 0, 1.73, -.02, 1, 1, 1, 9); for (let i = 0; i < 9; i++) { const a = i * .698; k.ball(.024, '#fbf6ea', Math.cos(a) * .205, 1.56, Math.sin(a) * .205 - .01, 1, 1, 1, 5); } }
+    if (c.head === 'pompom' && c.headP) { const q = c.headP[1]; k.ball(.235, HC, 0, 1.5, -.01, 1, .82, 1, 13); k.torus(.205, .05, q, 0, 1.46, -.01, Math.PI / 2 - .06); k.ball(.085, q, 0, 1.73, -.02, 1, 1, 1, 9); k.torus(.19, .016, q, 0, 1.6, -.015, Math.PI / 2 - .06); }
+    else if (c.head === 'pompom') { k.ball(.235, HC, 0, 1.5, -.01, 1, .82, 1, 13); k.torus(.205, .05, '#fbf6ea', 0, 1.46, -.01, Math.PI / 2 - .06); k.ball(.085, '#fbf6ea', 0, 1.73, -.02, 1, 1, 1, 9); for (let i = 0; i < 9; i++) { const a = i * .698; k.ball(.024, '#fbf6ea', Math.cos(a) * .205, 1.56, Math.sin(a) * .205 - .01, 1, 1, 1, 5); } }
     if (c.head === 'wreath') for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, x = Math.sin(a) * .23, z = Math.cos(a) * .23 - .02; k.ball(i % 2 ? .045 : .062, i % 2 ? '#5d9a3c' : [HC, '#f2d23a', '#fbf4e6', '#6f8fe0'][(i >> 1) % 4], x, 1.55, z, 1, .8, 1, 7); }
     if (c.head === 'ushanka') { k.ball(.25, HC, 0, 1.47, -.01, 1, .78, 1, 12); k.box(.42, .1, .1, sh(HC, 1.2), 0, 1.58, .18, 0, 0, 0, .04); for (const s of [-1, 1]) k.box(.08, .22, .18, sh(HC, 1.2), s * .23, 1.32, 0, 0, 0, s * .1, .04); }
     // шея
     if (c.neck === 'scarf') { k.torus(.15, .05, c.neckC, 0, 1.17, 0, Math.PI / 2); k.box(.1, .26, .05, c.neckC, .08, 1.02, .15, .1, 0, .1, .02); }
-    if (c.neck === 'candy') { for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; k.ball(.062, i % 2 ? c.neckC : '#fbf6ea', Math.sin(q) * .15, 1.17, Math.cos(q) * .15, 1, .9, 1, 7); } for (let i = 0; i < 5; i++) k.box(.11, .062, .05, i % 2 ? '#fbf6ea' : c.neckC, .08, 1.12 - i * .06, .17, .1, 0, .06, .015); }
+    if (c.neck === 'candy') { for (let i = 0; i < 12; i++) { const q = i * Math.PI / 6; k.ball(.062, i % 2 ? c.neckC : c.neckP?.[1] || '#fbf6ea', Math.sin(q) * .15, 1.17, Math.cos(q) * .15, 1, .9, 1, 7); } for (let i = 0; i < 5; i++) k.box(.11, .062, .05, i % 2 ? c.neckP?.[1] || '#fbf6ea' : c.neckC, .08, 1.12 - i * .06, .17, .1, 0, .06, .015); }
     if (c.neck === 'bagels') for (let i = 0; i < 9; i++) { const a = i / 8 * Math.PI - Math.PI / 2; k.torus(.055, .024, i % 2 ? c.neckC : '#e8b566', Math.sin(a) * .19, 1.12 - Math.cos(a) * .2, .13 + Math.cos(a) * .035, 0, i % 2 * .7, 0); }
     if (c.neck === 'beads') for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI - Math.PI / 2; k.ball(.032, i % 2 ? c.neckC : '#f4e9c0', Math.sin(a) * .15, 1.12 - Math.cos(a) * .07, .13 + Math.cos(a) * .02, 1, 1, 1, 5); }
     // за спиной
     const BC = c.backC;
     if (c.back === 'backpack') { k.box(.34, .4, .16, BC, 0, .95, -.2, 0, 0, 0, .06); k.box(.26, .14, .05, sh(BC, .8), 0, .86, -.29, 0, 0, 0, .03); for (const s of [-1, 1]) k.box(.05, .42, .03, sh(BC, .7), s * .13, .97, .135); }
     if (c.back === 'basket') { k.cyl(.2, .16, .46, BC, 0, 1.0, -.25, 0, 0, 0, 10); k.cyl(.205, .205, .04, sh(BC, .7), 0, 1.22, -.25, 0, 0, 0, 10); k.ball(.08, '#e8503a', -.06, 1.26, -.26); k.ball(.07, '#7cb342', .07, 1.27, -.22); for (const s of [-1, 1]) k.box(.04, .42, .03, sh(BC, .6), s * .13, .97, .135); }
-    if (c.back === 'cape') { k.box(.5, .66, .05, BC, 0, .82, -.17, .08, 0, 0, .03); k.box(.46, .08, .3, BC, 0, 1.16, 0, 0, 0, 0, .04); k.ball(.2, BC, 0, 1.3, -.16, 1, .8, .6, 10); }
+    if (c.back === 'cape') { k.box(.5, .66, .05, BC, 0, .82, -.17, .08, 0, 0, .03); k.box(.46, .08, .3, BC, 0, 1.16, 0, 0, 0, 0, .04); k.ball(.2, BC, 0, 1.3, -.16, 1, .8, .6, 10); if (c.backP) { const [p, q] = c.backP; patOn(k, p, q, 0, .84, -.212, .42, .5, .13, '-z'); k.box(.47, .05, .31, q, 0, 1.13, 0, 0, 0, 0, .02); k.box(.51, .05, .06, q, 0, .51, -.195, .08, 0, 0, .02); } }
     // пояс
     const LC = c.beltC;
     if (c.belt === 'belt' || c.belt === 'tools') { k.box(.43, .06, .27, LC, 0, .72, 0, 0, 0, 0, .02); k.box(.07, .06, .02, '#d9b24a', 0, .72, .14); }
     if (c.belt === 'tools') { k.box(.1, .14, .07, sh(LC, .8), .17, .65, .1, 0, 0, 0, .02); k.cyl(.012, .012, .14, '#c4c8cc', .15, .76, .12, 0, 0, 0, 5); k.box(.06, .04, .03, '#d04a3a', .2, .8, .12); k.box(.09, .12, .07, sh(LC, .8), -.17, .65, .1, 0, 0, 0, .02); }
-    if (c.belt === 'apron') { k.box(.36, .46, .02, LC, 0, .7, .14, 0, 0, 0, .01); k.box(.2, .1, .025, sh(LC, .85), 0, .63, .155, 0, 0, 0, .01); k.box(.44, .04, .27, sh(LC, .85), 0, .86, 0); }
+    if (c.belt === 'apron') { k.box(.36, .46, .02, LC, 0, .7, .14, 0, 0, 0, .01); k.box(.2, .1, .025, sh(LC, .85), 0, .63, .155, 0, 0, 0, .01); k.box(.44, .04, .27, c.beltP?.[1] || sh(LC, .85), 0, .86, 0); if (c.beltP) { patOn(k, c.beltP[0], c.beltP[1], 0, .7, .152, .3, .3, .09); k.box(.36, .03, .024, c.beltP[1], 0, .485, .14, 0, 0, 0, .008); } }
     return [[k, matSolid]];
   }));
   const limb = (key, fn, x, y) => { const p = new THREE.Group(); p.position.set(x, y, 0); p.add(make(key, fn)); body.add(p); return p; };
   const tall = c.bootsK === 'tall', shorts = c.pantsK === 'shorts' || c.shirtK === 'dress', BT = c.boots || '#3a2c24';
-  const legs = [-1, 1].map(s => limb(`pl|${c.pants}|${BT}|${tall}|${shorts}|${c.skin}`, () => {
+  const PP = c.shirtK === 'dress' ? null : c.pantsP, legs = [-1, 1].map(s => limb(`pl|${c.pants}|${BT}|${tall}|${shorts}|${c.skin}|${PP || ''}`, () => {
     const [k] = kits();
     if (shorts) { if (c.shirtK !== 'dress') k.box(.155, .2, .175, c.pants, 0, -.1, 0, 0, 0, 0, .05); k.box(.12, shorts && c.shirtK === 'dress' ? .52 : .34, .13, c.skin, 0, shorts && c.shirtK === 'dress' ? -.26 : -.36, 0, 0, 0, 0, .04); }
     else k.box(.15, .52, .17, c.pants, 0, -.26, 0, 0, 0, 0, .05);
+    if (PP) { const H = shorts ? .15 : .42, y = shorts ? -.1 : -.25, z = shorts ? .091 : .088; for (const f of ['z', '-z']) patOn(k, PP[0], PP[1], 0, y, f === 'z' ? z : -z, .11, H, .075, f); k.box(shorts ? .16 : .156, .03, .18, PP[1], 0, shorts ? -.2 : -.49, 0, 0, 0, 0, .01); }
     if (tall) k.box(.17, .3, .2, BT, 0, -.44, .01, 0, 0, 0, .05);
     k.box(.16, .1, .25, BT, 0, -.55, .03, 0, 0, 0, .04);
     if (c.bootsK === '' && BT === '#f2f2ee') k.box(.165, .03, .255, '#d0453a', 0, -.58, .03);
     return [[k, matSolid]];
   }, s * .1, .62));
-  const HN = c.gloves || c.skin, sleeve = c.shirtK === 'dress' ? c.skin : c.shirt;
-  const arms = [-1, 1].map(s => limb('pa|' + sleeve + HN, () => { const [k] = kits(); k.box(.12, .42, .14, sleeve, 0, -.19, 0, 0, 0, 0, .05); k.ball(c.gloves ? .08 : .07, HN, 0, -.45, 0, 1, 1, 1, 7); return [[k, matSolid]]; }, s * .28, 1.12));
+  const HN = c.gloves || c.skin, sleeve = c.shirtK === 'dress' ? c.skin : c.shirt, CF = c.shirtK !== 'dress' && c.shirtP?.[1];
+  const arms = [-1, 1].map(s => limb('pa|' + sleeve + HN + (CF || '') + (c.glovesP || ''), () => { const [k] = kits(); k.box(.12, .42, .14, sleeve, 0, -.19, 0, 0, 0, 0, .05); if (CF) k.box(.128, .045, .148, CF, 0, -.36, 0, 0, 0, 0, .02); if (c.glovesP) k.box(.135, .06, .155, c.glovesP[1], 0, -.4, 0, 0, 0, 0, .03); k.ball(c.gloves ? .08 : .07, HN, 0, -.45, 0, 1, 1, 1, 7); return [[k, matSolid]]; }, s * .28, 1.12));
   root.scale.setScalar(.82);
   return { root, body, legs, arms };
 }

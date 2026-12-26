@@ -1,5 +1,5 @@
 // Интерфейс поверх сцены: верхняя панель, цель, окна справа, каталог, всплывающие надписи.
-import { itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
+import { myIcon, itemIcon, cropIcon, img, furnIcon, petIcon } from './icons.js';
 import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
 import { wildKinds } from './wild.js';
@@ -13,6 +13,9 @@ import { PARTS, SPOTS, TREASURE_PRIZES, mapLeft } from './treasure.js';
 import { docked, voyage, shipLeft, shipWait, shipGoods, cargoBonus, SHIP_PRIZES } from './ship.js';
 import { PIER } from './layout.js';
 import { DOING } from './doing.js';
+import { MAKE, COLORS as DYES, PATS, myId as dyeId, parseMy, wishMul } from './atelier.js';
+import { myRec, myWorth, wishNow } from './state.js';
+import { wearOf } from './data.js';
 import { SHOPS, shopGoods, atStation, trainLeft, trainWait, backAt, nextRun, runOf, WAGONS, CAPS, CAP_COST, MULT, HOT, TICKET, RAIL_PRIZES } from './rail.js';
 import { railNow, railHot } from './state.js';
 import { RAIL } from './layout.js';
@@ -197,8 +200,9 @@ function renderEditor() {
 function renderCatalog() {
   if (mode === 'edit') return renderEditor();
   if (mode === 'home') { // мебель для дома
-    const L = level().lvl, picked = A.placing();
-    setHTML($('#catalog .tabs'), FURN_CATS.filter(([k]) => k !== 'won' || Object.keys(S.won || {}).length).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+    const L = level().lvl, picked = A.placing(), myF = [...new Set(S.mk || [])].filter(q => parseMy(q)?.furn); if (cat === 'my' && !myF.length) cat = 'living';
+    setHTML($('#catalog .tabs'), FURN_CATS.filter(([k]) => k === 'my' ? myF.length : k !== 'won' || Object.keys(S.won || {}).length).map(([k, n, i]) => `<button data-cat="${k}" class="${k === cat ? 'on' : ''}">${i} ${t(n)}</button>`).join(''));
+    if (cat === 'my') return setHTML($('#catalog .cards'), myF.map(q => { const d = parseMy(q), f = FURN[d.furn]; return `<div class="card ${picked === q ? 'on' : ''}" data-buy="${q}">${img(myIcon(q), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cp">×${S.mk.filter(o => o === q).length}</div><div class="cs">${f.w}×${f.d}</div></div>`; }).join(''));
     setHTML($('#catalog .cards'), Object.entries(FURN).filter(([k, d]) => d.cat === cat && (!d.won || S.won?.[k])).map(([k, d]) => {
       const lock = L < d.lvl, poor = d.won ? wonLeft(k) < 1 : S.coins < d.price;
       return `<div class="card ${lock ? 'lock' : ''} ${poor && !lock ? 'poor' : ''} ${picked === k ? 'on' : ''}" data-buy="${k}">${img(furnIcon(k), d.icon, 'ci')}<div class="cn">${t(d.name)}</div><div class="cp">${d.won ? '×' + wonLeft(k) : lock ? t('🔒 {} ур.', d.lvl) : coin(d.price)}</div><div class="cs">${d.w}×${d.d}</div></div>`;
@@ -350,6 +354,27 @@ function shipPanel() {
       <div class="good"><span class="gic">${kind === 'won' ? img(furnIcon(tk), W.icon, 'fi') : W.icon}</span><div class="lt"><b>${t(W.name)}</b></div><em>${coin(tp)}</em>${got ? '<span class="ab okk">✔</span>' : `<span class="gbt"><button data-a="shbuy" data-v="${tk}" data-n="1" ${S.coins < tp ? 'disabled' : ''}>×1</button></span>`}</div></div>`;
   }
   return h + `<div class="wpr tr3">${SHIP_PRIZES.map(([q, kind, k]) => prize(q, kind, k, H?.n || 0, '📦')).join('')}</div>`;
+}
+// ---------- своё: конструктор одежды и мебели ----------
+let ctab = 'rec', MD = {}; // вкладка станка; что выбрано у каждого станка: { k, a, b, p }
+const mdOf = at => MD[at] ??= { k: Object.keys(MAKE).find(k => MAKE[k].at === at), a: 2, b: 0, p: 3 };
+// узор в SVG: определение для <defs>; s — масштаб
+function svgPat(id, p, c, s = 1) {
+  const y = c === '#edc043' ? '#c8402f' : '#edc043', fl = (x, y0) => [0, 1, 2, 3, 4].map(i => `<circle cx="${(x + Math.sin(i * 1.257) * 3).toFixed(1)}" cy="${(y0 + Math.cos(i * 1.257) * 3).toFixed(1)}" r="2.3" fill="${c}"/>`).join('') + `<circle cx="${x}" cy="${y0}" r="2" fill="${y}"/>`, ht = (x, y0) => `<path d="M${x} ${y0 + 4.5}l-4.500-4.500a2.600 2.600 0 0 1 4.500-3.200a2.600 2.600 0 0 1 4.500 3.200z" fill="${c}"/>`;
+  const [w, h, d] = { stripes: [10, 11, `<path d="M0 3h10" stroke="${c}" stroke-width="4.500"/>`], check: [15, 15, `<path d="M0 5h15M5 0v15" stroke="${c}" stroke-width="3.500" opacity=".85"/>`], dots: [14, 14, `<circle cx="4" cy="4" r="2.500" fill="${c}"/><circle cx="11" cy="11" r="2.500" fill="${c}"/>`], flowers: [22, 22, fl(6, 6) + fl(17, 17)], hearts: [20, 20, ht(5.5, 5) + ht(15, 15)], zigzag: [12, 12, `<path d="M0 9l6-6 6 6" fill="none" stroke="${c}" stroke-width="3"/>`] }[p] || [9, 9, ''];
+  return `<pattern id="${id}" width="${w}" height="${h}" patternUnits="userSpaceOnUse" patternTransform="scale(${s})">${d}</pattern>`;
+}
+function myPanel(it) {
+  const D = mdOf(it.type), M = MAKE[D.k], id = dyeId(D.k, D.a, D.b, D.p), I = parseMy(id), ok = !it.job && M.need.every(([k, n]) => haveGoods(k) >= n), W = wishNow(), w = W && parseMy(W);
+  const sw = (key, v) => `<div class="mysw">${DYES.map((c, i) => `<button data-a="mdset" data-v="${key}.${i}" class="${v === i ? 'on' : ''}" style="background:${c}"></button>`).join('')}</div>`;
+  let h = `<div class="myk">${Object.entries(MAKE).filter(([, m]) => m.at === it.type).map(([k, m]) => `<button data-a="mdkind" data-v="${k}" class="${k === D.k ? 'on' : ''}" title="${t(m.name)}">${img(myIcon(dyeId(k, D.a, D.b, D.p)), m.icon, 'fi')}</button>`).join('')}</div>
+    <div class="mypv">${img(myIcon(id, S.wear), M.icon, 'mybig')}<b>${t(M.name)}</b><em>${coin(myWorth(I))}</em></div>${sw('a', D.a)}${sw('b', D.b)}`;
+  if (M.pat) h += `<div class="mypt">${PATS.map((p, i) => `<button data-a="mdset" data-v="p.${i}" class="${D.p === i ? 'on' : ''}"><svg viewBox="0 0 40 26"><defs>${svgPat('sw' + i, p, DYES[D.b], .8)}</defs><rect width="40" height="26" fill="${DYES[D.a]}"/><rect width="40" height="26" fill="url(#sw${i})"/></svg></button>`).join('')}</div>`;
+  h += `<button class="ok big" data-a="mymake" data-v="${id}" ${ok ? '' : 'disabled'}>${it.type === 'loom' ? '🧵 ' + t('Сшить') : '🔨 ' + t('Собрать')} · ${M.need.map(([k, n]) => `${goodsInfo(k).icon} ${Math.min(haveGoods(k), n)}/${n}`).join(' ')} · ${fmt(craftTime(M, it.type))}</button>`;
+  if (w) h += `<button class="mywish" data-a="mywish" data-v="${W}" ${w.at === it.type ? '' : 'disabled'} title="${t('Заказ дня')}">⭐ ${img(myIcon(W), w.icon, 'fi')}<b>${t(w.name)}</b><em>${coin(Math.round(myWorth(w) * 1.6))}</em></button>`;
+  const L = (S.mk || []).map((q, i) => [q, i, parseMy(q)]).filter(q => q[2]?.at === it.type);
+  if (L.length) h += `<div class="goods lots mygd">${L.map(([q, i, d]) => { const on = d.slot && S.wear[d.slot] === q, m = W ? wishMul(W, d) : 1; return `<div class="good ${m > 1 ? 'hot' : ''}"><span class="gic">${img(myIcon(q), d.icon, 'fi')}</span><div class="lt"><b>${t(d.name)}</b></div><span class="gbt">${d.slot ? on ? '<span class="ab okk">✔</span>' : `<button data-a="wear" data-v="${q}">${t('Надеть')}</button>` : `<button data-a="myput" data-v="${q}">${t('Поставить')}</button>`}<button class="ghost" data-a="mysell" data-v="${i}">${coin(Math.round(myWorth(d) * m))}</button></span></div>`; }).join('')}</div>`;
+  return h;
 }
 // станция: билет в городок, свои вагоны, что сегодня в цене, подарки за рейсы
 let rsel = null; // вагон, для которого выбирают товар
@@ -560,7 +585,7 @@ function render() {
   else if (kind === 'furn') { // мебель в доме
     const it = S.home?.items.find(o => o.id === ex); if (!it) return close();
     const d = FURN[it.type];
-    h += `<h2>${d.icon} ${t(d.name)}</h2><div class="row"><button data-a="fmove">✥ ${t('Переставить')}</button><button data-a="frot">⟳ ${t('Повернуть')}</button><button data-a="fsell" class="bad">${t('Продать')} · +${coin(Math.floor(d.price / 2))}</button></div>`;
+    h += `<h2>${d.icon} ${t(d.name)}</h2><div class="row"><button data-a="fmove">✥ ${t('Переставить')}</button><button data-a="frot">⟳ ${t('Повернуть')}</button><button data-a="fsell" class="bad">${homeItem(ex)?.my ? t('Убрать') : `${t('Продать')} · +${coin(Math.floor(d.price / 2))}`}</button></div>`;
   }
   else if (kind === 'chest') { // сундук в доме: 30 ячеек, перекладывать из рюкзака и обратно
     if (!homeItem(ex)) return close();
@@ -572,8 +597,8 @@ function render() {
     const d = FURN[it.type], pr = craftProgress(it), need = q => q.map(([k, n]) => { const g = goodsInfo(k), have = haveGoods(k); return `<span class="${have < n ? 'lack' : ''}">${g.icon} ${Math.min(have, n)}/${n}</span>`; }).join(' ');
     h += `<h2>${d.icon} ${t(d.name)}</h2>`;
     if (it.job) {
-      const rc = CRAFT[it.type][it.job.r], g = goodsInfo(rc.k);
-      h += pr >= 1 ? `<div class="state okk">${t('Готово: {}', t(g.name))}</div><button data-a="ctake" class="ok">${g.icon}${it.job.n > 1 ? ' ×' + it.job.n : ''} ${t('Забрать в дом')} · ≈ ${coin(it.job.c || RES[rc.k].price)}</button>`
+      const rc = myRec(it), g = it.job.my ? { name: rc.name, icon: img(myIcon(it.job.my), rc.icon, 'fi') } : goodsInfo(rc.k);
+      h += pr >= 1 && it.job.my ? `<button data-a="ctake" class="ok big mytk">${g.icon} ${t('Забрать')}</button>` : pr >= 1 ? `<div class="state okk">${t('Готово: {}', t(g.name))}</div><button data-a="ctake" class="ok">${g.icon}${it.job.n > 1 ? ' ×' + it.job.n : ''} ${t('Забрать в дом')} · ≈ ${coin(it.job.c || RES[rc.k].price)}</button>`
         : `<div class="state">${g.icon} ${t('{}: готово через {}', t(g.name), fmt(Math.max(0, craftTime(rc, it.type) * (it.job.n || 1) * (1 - pr))))}</div><div class="pb"><div style="width:${pr * 100}%"></div></div>`;
     }
     if (d.cook) { // кухня: порции ×1 ×3 ×5, печь и прибавка от блюда
@@ -584,6 +609,7 @@ function render() {
         return `<div class="line"><span class="gic">${g.icon}</span><div class="dsh"><div><b>${t(g.name)}</b>${buffText(rc.k)}</div><div class="ab nd">${nd}</div><div><span class="ab">${fmt(craftTime(rc, it.type))} · ≈ ${coin(RES[rc.k].price)}</span><span class="gbt">${[1, 3, COOK_MAX].map(n => `<button data-a="craft" data-v="${i}" data-n="${n}" ${!it.job && (!rc.fire || lit) && rc.need.every(([k, q]) => haveGoods(k) >= q * n) ? '' : 'disabled'}>×${n}</button>`).join('')}</span></div></div></div>`;
       }).join('') + '</div>');
     }
+    if (Object.values(MAKE).some(m => m.at === it.type)) { h += `<div class="ptabs"><button data-a="ctab" data-v="rec" class="${ctab === 'rec' ? 'on' : ''}">🧵 ${t('Материалы')}</button><button data-a="ctab" data-v="my" class="${ctab === 'my' ? 'on' : ''}">🎨 ${t('Своё')}</button></div>`; if (ctab === 'my') return show(h + myPanel(it)); }
     h += '<div class="list">' + CRAFT[it.type].map((rc, i) => { const g = goodsInfo(rc.k), ok = !it.job && rc.need.every(([k, n]) => haveGoods(k) >= n); return `<div class="line"><span class="gic">${g.icon}</span><div><b>${t(g.name)}</b><div class="ab">${need(rc.need)} · ${fmt(craftTime(rc, it.type))} · ≈ ${coin(RES[rc.k].price)} · ⭐${rc.xp}</div></div><button data-a="craft" data-v="${i}" ${ok ? '' : 'disabled'}>${t('Сделать')}</button></div>`; }).join('') + '</div>';
   }
   else if (kind === 'winter') h += winterPanel();
@@ -782,6 +808,13 @@ function onPanel(e) {
   if (a === 'load') return err(act.load(pi, id));
   if (a === 'enter') { close(); return A.enter(pi); }
   if (a === 'fmove') { const f = ex; close(); return A.homeMove(f); }
+  if (a === 'ctab') { ctab = v; return render(); }
+  if (a === 'mdkind') { mdOf(homeItem(ex).type).k = v; return render(); }
+  if (a === 'mdset') { const [k, i] = v.split('.'); mdOf(homeItem(ex).type)[k] = +i; return render(); }
+  if (a === 'mywish') { const w = parseMy(v); MD[w.at] = { k: w.k, a: w.a, b: w.b, p: w.p }; return render(); }
+  if (a === 'mymake') return err(act.makeMy(ex, v));
+  if (a === 'mysell') { const r = act.sellMy(+v); if (r && r.c) toast(`${r.m > 1 ? '⭐ ' : ''}+${coin(r.c)}`, r.m > 1 ? 'big' : undefined); return err(r); }
+  if (a === 'myput') { close(); A.setBuild(true); return A.startPlace(v); }
   if (a === 'craft') return err(act.craft(ex, +v, +(b.dataset.n || 1)));
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
@@ -866,9 +899,9 @@ function onPanel(e) {
   if (a === 'abuy') { const r = act.animalBuy(pi, id); if (!r) toast(`${ANIMALS[item(pi, id).type].icon} +1`); return err(r); }
   if (a === 'bup') { const r = act.buildUp(pi, id); if (!r) toast(`${def(item(pi, id)).icon} ${t('{} ур.', bLv(item(pi, id)))}`, 'big'); return err(r); }
   if (a === 'wtake') { close(); return A.wineTake(pi, id); }
-  if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.k) toast(`${goodsInfo(r.k).icon} +${r.n} 🏠 · +${r.xp} ⭐`); return err(r); }
+  if (a === 'ctake') { const r = act.craftTake(ex); if (r && r.my) { ctab = 'my'; toast(`${parseMy(r.my).icon} ${t(parseMy(r.my).name)} · +${r.xp} ⭐`, 'big'); } else if (r && r.k) toast(`${goodsInfo(r.k).icon} +${r.n} 🏠 · +${r.xp} ⭐`); return err(r); }
   if (a === 'frot') return err(A.homeRotate(ex));
-  if (a === 'fsell') { const r = act.furnSell(ex); if (!r) { toast('Продано'); close(); } return err(r); }
+  if (a === 'fsell') { const my = homeItem(ex)?.my, r = act.furnSell(ex); if (!r) { toast(my ? 'Убрано' : 'Продано'); close(); } return err(r); }
   if (a === 'bktry') { btry = v; return render(); }
   if (a === 'bkno') { btry = null; return render(); }
   if (a === 'bkbuy') { const r = act.bikeBuy(btry || 'red'); btry = null; if (typeof r !== 'string') toast(`🚲 ${t('Велосипед')}!`, 'big'); return err(r); }
@@ -917,7 +950,7 @@ function onPanel(e) {
   if (a === 'seed') return open('seed', pi, id);
   if (a === 'plant') { close(); A.setSeed(v); return A.plant(pi, id, v); }
   if (a === 'slot') { wslot = v; return render(); }
-  if (a === 'wear') { const r = act.wear(v); if (!r) toast(`${WEAR[v].icon} ` + t('Надето: {}', t(WEAR[v].name))); return err(r); }
+  if (a === 'wear') { const r = act.wear(v), W = wearOf(v); if (!r && W) toast(`${W.icon} ` + t('Надето: {}', t(W.name))); return err(r); }
   if (a === 'unwear') return err(act.unwear(v));
   if (a === 'harvest') { close(); return A.harvest(pi, id); }
   if (a === 'grill') return A.grill(pi, id, v);
@@ -940,8 +973,8 @@ const limb = (d, c, w) => `<path d="${d}" stroke="${OUT}" stroke-width="${w + 4}
 function figure() {
   const L = wearLook(S.wear), sk = L.skin, sh = L.shirt, pn = L.pants, bt = L.boots, hn = L.gloves || sk, coat = L.shirtK === 'coat', dress = L.shirtK === 'dress', shorts = L.pantsK === 'shorts' || dress;
   const hat = {
-    cap: part('M44 54q0-38 36-38t36 38z', L.headC) + part('M84 50h42q4 9-8 11H84z', L.headC) + '<circle cx="80" cy="17" r="4" fill="#fff8"/>',
-    panama: part('M80 54m-46 0a46 10 0 1 0 92 0a46 10 0 1 0-92 0', L.headC) + part('M50 52q2-34 30-34t30 34z', L.headC),
+    cap: part('M44 54q0-38 36-38t36 38z', L.headC) + part('M84 50h42q4 9-8 11H84z', L.headP?.[1] || L.headC) + '<circle cx="80" cy="17" r="4" fill="#fff8"/>',
+    panama: part('M80 54m-46 0a46 10 0 1 0 92 0a46 10 0 1 0-92 0', L.headC) + part('M50 52q2-34 30-34t30 34z', L.headC) + (L.headP ? `<path d="M50 48h60" stroke="${L.headP[1]}" stroke-width="7"/>` : ''),
     straw: part('M80 54m-56 0a56 11 0 1 0 112 0a56 11 0 1 0-112 0', L.headC) + part('M54 50l4-32h44l4 32z', L.headC) + '<path d="M55 42h50v7H55z" fill="#c0453a"/>' + '<path d="M60 26h40M58 34h44" stroke="#0002" stroke-width="2"/>',
     kerchief: part('M42 68q-2-50 38-50t38 50q-8-16-38-18t-38 18z', L.headC) + part('M70 92l10 16 10-16z', L.headC) + '<circle cx="66" cy="34" r="3" fill="#fff9"/><circle cx="92" cy="30" r="3" fill="#fff9"/><circle cx="80" cy="44" r="3" fill="#fff9"/>',
     santa: part('M44 54q2-40 40-42q28 2 42 30l-12 6q-6-8-10-8l12 14z', L.headC) + part('M40 46h80q6 0 6 8t-6 8H40q-6 0-6-8t6-8z', '#f7f3ea') + `<circle cx="122" cy="50" r="9" fill="#f7f3ea" stroke="${OUT}" stroke-width="2"/>`,
@@ -950,7 +983,7 @@ function figure() {
     party: part('M56 48L84-4L106 48q-25 9-50 0z', L.headC) + '<circle cx="84" cy="-2" r="8" fill="#f2b632" stroke="#4a3524" stroke-width="2"/><circle cx="76" cy="36" r="4" fill="#f2b632"/><circle cx="92" cy="30" r="4" fill="#fbf6ea"/><circle cx="82" cy="18" r="3.500" fill="#e8506a"/>',
     witch: part('M52 48L74 2q14-8 26 2l-10 8l18 36z', L.headC) + part('M53 40q27 8 54 0l2 9q-29 8-58 0z', '#e8762a') + part('M26 54q54-16 108 0q-54 15-108 0z', L.headC),
     captain: part('M34 40q4-24 46-24t46 24q-8 10-46 10t-46-10z', L.headC) + part('M46 44h68v13H46z', '#24324a') + part('M54 56h52q-4 6-26 6t-26-6z', '#1c1f28') + '<path d="M46 48h68" stroke="#e8b23a" stroke-width="3"/><circle cx="80" cy="36" r="6" fill="#e8b23a" stroke="#4a3524" stroke-width="1.5"/>',
-    pompom: part('M42 56q0-42 38-42t38 42z', L.headC) + part('M38 46h84q6 0 6 8t-6 8H38q-6 0-6-8t6-8z', '#fbf6ea') + '<circle cx="80" cy="12" r="10" fill="#fbf6ea" stroke="#4a3524" stroke-width="2.5"/>',
+    pompom: part('M42 56q0-42 38-42t38 42z', L.headC) + part('M38 46h84q6 0 6 8t-6 8H38q-6 0-6-8t6-8z', L.headP?.[1] || '#fbf6ea') + `<circle cx="80" cy="12" r="10" fill="${L.headP?.[1] || '#fbf6ea'}" stroke="#4a3524" stroke-width="2.5"/>`,
     pirate: part('M34 56q-6-14 6-26q20 2 40-14q20 16 40 14q12 12 6 26q-46-14-92 0z', L.headC) + '<path d="M42 32q20 2 38-12q18 14 38 12" fill="none" stroke="#e8b23a" stroke-width="3"/><circle cx="80" cy="37" r="6" fill="#fbf6ea"/><circle cx="77.6" cy="36.5" r="1.4"/><circle cx="82.4" cy="36.5" r="1.4"/>',
   }[L.head] || part('M44 62q-4-46 36-46t36 46q-4-18-18-20q-6 8-18 7q-12-2-18-8q-14 4-18 21z', L.hair) + part('M44 62q-2 14 4 24l4-24z', L.hair, 1.5) + part('M116 62q2 14-4 24l-4-24z', L.hair, 1.5);
   const back = {
@@ -960,7 +993,7 @@ function figure() {
   }[L.back] || '';
   const neck = {
     scarf: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 30h-12z', L.neckC) + '<path d="M90 128h11" stroke="#0003" stroke-width="2"/>',
-    candy: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 34h-12z', L.neckC) + '<path d="M66 102l-1 10M78 105v11M91 104l2 10M90 116h11M91 126h11M91 136h11" stroke="#fbf6ea" stroke-width="5"/>',
+    candy: part('M60 98q20 12 40 0l2 10q-22 14-44 0z', L.neckC) + part('M88 106h11l3 34h-12z', L.neckC) + `<path d="M66 102l-1 10M78 105v11M91 104l2 10M90 116h11M91 126h11M91 136h11" stroke="${L.neckP?.[1] || '#fbf6ea'}" stroke-width="5"/>`,
     beads: `<path d="M62 102q18 24 36 0" fill="none" stroke="${L.neckC}" stroke-width="6" stroke-linecap="round" stroke-dasharray=".1 8"/>`,
   }[L.neck] || '';
   const belt = {
@@ -975,18 +1008,20 @@ function figure() {
   const boots = L.bootsK === 'tall'
     ? part('M54 190h24v32q0 6-6 6H50q-6 0-5-6q1-6 9-8z', bt) + part('M82 190h24v24q8 2 9 8q1 6-5 6H88q-6 0-6-6z', bt)
     : part('M54 210h24v12q0 6-6 6H50q-7 0-6-6q1-8 10-12z', bt) + part('M82 210h24q9 4 10 12q1 6-6 6H88q-6 0-6-6z', bt);
+  const PO = 'M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', PD_ = 'M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', over = (d, P, id) => P ? `<path d="${d}" fill="url(#${id})"/>` : '', SP2 = L.shirtP, defs = [['shirtP', 'pS'], ['pantsP', 'pP'], ['backP', 'pB'], ['beltP', 'pA']].map(([k, id]) => L[k] ? svgPat(id, L[k][0], L[k][1]) : '').join('');
+  const mine = SP2 ? dress ? over(PD_, SP2, 'pS') + part('M51 144h58v8H51z', SP2[1], 1.2) + part('M36 190q44 10 88 0l2 8q-46 10-92 0z', SP2[1], 1.2) : over(PO, SP2, 'pS') + part('M62 98q18 10 36 0l3 8q-21 12-42 0z', SP2[1], 1.2) + (L.shirtK === 'jumper' ? part('M51 158h58q-1 9-9 9H60q-8 0-9-9z', SP2[1], 1.2) : '') : '';
   const torso = coat ? part('M56 102q24-8 48 0q10 4 10 16l8 70q-42 10-84 0l8-70q0-12 10-16z', sh) : dress ? part('M58 100h44q8 2 10 12l14 86q-46 10-92 0l14-86q2-10 10-12z', sh) : part('M56 102q24-8 48 0q10 4 10 16l-4 40q-1 8-10 8H60q-9 0-10-8l-4-40q0-12 10-16z', sh);
   const pattern = coat ? part('M37 182q43 10 86 0l1 12q-44 10-88 0z', '#f7f3ea') + part('M74 104h12v84H74z', '#f7f3ea') + part('M58 98q22 12 44 0l3 11q-25 12-50 0z', '#f7f3ea') + part('M48 146h64v9H48z', '#3a2c24') + '<rect x="72" y="144" width="16" height="13" rx="3" fill="#e2bd55"/>' : L.shirtK === 'uniform' ? '<path d="M80 104v66" stroke="#0003" stroke-width="2"/><path d="M50 152h60v8H50z" fill="#1c1f28"/><g fill="#e8b83a">' + [112, 124, 136, 148].map(y => `<circle cx="73" cy="${y}" r="2.6"/><circle cx="87" cy="${y}" r="2.6"/>`).join('') + '<rect x="75" y="151" width="10" height="10" rx="2"/></g>' : L.shirtK === 'stripes' ? '<path d="M50 112h60M50 122h60M50 132h60M50 142h60M50 152h60M50 162h60" stroke="#2f5f9c" stroke-width="4"/>' : L.shirtK === 'check' ? '<path d="M50 120h60M50 136h60M50 152h60M66 102v62M94 102v62" stroke="#0002" stroke-width="3"/>' : L.shirtK === 'knit' ? '<path d="M50 126h60M50 134h60M50 142h60" stroke="#fff7" stroke-width="3"/>' : '';
   const sleeve = dress ? sk : sh;
   return `<svg viewBox="0 0 160 240" aria-hidden="true">
     <defs><linearGradient id="shade" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#3a2010" stop-opacity=".2"/></linearGradient>
-      <radialGradient id="glow" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient></defs>
+      <radialGradient id="glow" cx=".5" cy=".42" r=".55"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#fffaf0" stop-opacity="0"/></radialGradient>${defs}</defs>
     <ellipse cx="80" cy="118" rx="76" ry="112" fill="url(#glow)"/>
     <ellipse cx="80" cy="230" rx="46" ry="7" fill="#3a2a1e" opacity=".16"/>
-    ${back}${legs}${boots}
+    ${back}${L.back === 'cape' ? over('M56 100h48l26 116q-50 10-100 0z', L.backP, 'pB') : ''}${legs}${dress ? '' : over(shorts ? 'M54 152h24l-1 34H55zM82 152h24l-1 34H83z' : 'M54 152h25l-2 66H56zM81 152h25l-2 66H83z', L.pantsP, 'pP')}${boots}
     ${limb('M56 112q-14 18-16 46', sleeve, 15)}${limb('M104 112q14 18 16 46', sleeve, 15)}
     <circle cx="40" cy="164" r="${L.gloves ? 9 : 8}" fill="${hn}" stroke="${OUT}" stroke-width="2"/><circle cx="120" cy="164" r="${L.gloves ? 9 : 8}" fill="${hn}" stroke="${OUT}" stroke-width="2"/>
-    ${torso}${pattern}${overalls}${belt}
+    ${torso}${pattern}${mine}${overalls}${belt}${L.belt === 'apron' && L.beltP ? over('M58 118h44l6 62q-28 6-56 0z', 1, 'pA') + `<path d="M52 150h56" stroke="${L.beltP[1]}" stroke-width="5"/>` : ''}
     ${part('M71 88h18v16H71z', sk, 1.5)}
     <circle cx="44" cy="66" r="8" fill="${sk}" stroke="${OUT}" stroke-width="2"/><circle cx="116" cy="66" r="8" fill="${sk}" stroke="${OUT}" stroke-width="2"/>
     ${part('M80 26c22 0 36 16 36 38s-14 32-36 32-36-10-36-32 14-38 36-38z', sk)}
@@ -999,9 +1034,9 @@ function figure() {
   </svg>`;
 }
 function wslotCell(s) {
-  const w = WEAR[S.wear[s]];
+  const w = wearOf(S.wear[s]);
   return `<button class="slot ${w ? 'f' : ''} ${wslot === s ? 'on' : ''}" data-a="slot" data-v="${s}" title="${t(SLOTS[s])}${w ? ': ' + t(w.name) : ' — ' + t('пусто')}">
-    <span class="si ${w ? '' : 'empty'}">${w ? w.icon : SLOT_EMPTY[s]}</span>${w ? `<i style="background:${w.c}"></i>` : ''}</button>`;
+    <span class="si ${w ? '' : 'empty'}">${w ? w.my ? img(myIcon(w.id), w.icon, 'fi') : w.icon : SLOT_EMPTY[s]}</span>${w ? `<i style="background:${w.c}"></i>` : ''}</button>`;
 }
 let ptab = 'look'; // вкладка окна персонажа
 function petPanel(L) {
@@ -1023,6 +1058,7 @@ function heroPanel() {
     <div class="doll"><div class="col">${LEFT.map(wslotCell).join('')}</div><div class="fig">${figure()}</div><div class="col">${RIGHT.map(wslotCell).join('')}</div></div>
     <h3>${t(SLOTS[wslot])}</h3><div class="list">`;
   if (cur && !MUST_WEAR.has(wslot)) h += `<div class="line"><span class="li">✖</span><div><b>${t('Снять')}</b></div><button data-a="unwear" data-v="${wslot}">${t('Снять')}</button></div>`;
+  for (const k of new Set(S.mk || [])) { const w = parseMy(k); if (w?.slot !== wslot) continue; const on = cur === k; h += `<div class="line ${on ? 'worn' : ''}"><span class="li">${img(myIcon(k), w.icon, 'fi')}</span><div><b>${t(w.name)}</b><div class="ab"><span class="dot" style="background:${w.c}"></span><span class="dot" style="background:${w.c2}"></span></div></div>${on ? `<span class="ab okk">${t('надето')}</span>` : `<button data-a="wear" data-v="${k}">${t('Надеть')}</button>`}</div>`; }
   for (const [k, w] of Object.entries(WEAR).filter(([, w]) => w.slot === wslot)) {
     const own = S.owned.includes(k), on = cur === k, lock = !own && (w.gift || L < w.lvl); if (w.gift && !own && (w.fair || !holiday())) continue;
     h += `<div class="line ${lock ? 'lock' : ''} ${on ? 'worn' : ''}"><span class="li">${w.icon}</span><div><b>${t(w.name)}</b><div class="ab"><span class="dot" style="background:${w.c}"></span></div></div>

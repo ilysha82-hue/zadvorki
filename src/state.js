@@ -2,6 +2,7 @@
 import { WILD, wildNow, wildKinds } from './wild.js';
 import { GUESTS, RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
 import { BUFFS } from './data.js';
+import { MAKE, MY_CAP, parseMy, myPrice, myWish, wishMul } from './atelier.js';
 import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
 import { PLOTS, PW, PD, canPlace, itemPos, waterAt, RIVER } from './layout.js';
@@ -138,6 +139,8 @@ export function plotBonus(i) {
 export const toolLv = k => Math.min(3, Math.max(0, S.tools?.[k] | 0));
 // сколько кубков и ярмарочных вещей ещё не расставлено в доме
 export const wonLeft = k => (S.won?.[k] || 0) - (S.home?.items.filter(o => o.type === k).length || 0) - (ITEMS[k]?.won ? S.plots.reduce((n, p) => n + (p?.owner === 'me' ? p.items.filter(o => o.type === k).length : 0), 0) : 0);
+export const myRec = it => it?.job && (it.job.my ? parseMy(it.job.my) : CRAFT[it.type]?.[it.job.r]);
+export const myWorth = it => myPrice(it, rawPrice), wishNow = () => S.mkw === Math.floor(now() / DAY) ? null : myWish(uidN(), Math.floor(now() / DAY), trRnd);
 export const railNow = () => S.rl || { n: 0, m: [0], w: [null], d: 0, b: {}, tr: 0 };
 export const railHot = () => hotGoods(uidN(), now(), orderPool());
 // общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
@@ -234,7 +237,7 @@ export function wineInfo(it) {
 function wineSettle(it) { const w = wineInfo(it); it.wq = w.rest; it.wo = w.out; it.ws = w.rest.length ? w.t : null; if (!w.rest.length) it.wt = 0; return w; }
 // станок: готово ли (0…1), огонь: горит ли
 export const craftTime = (r, type) => r.time * (homeExt('solar') ? .75 : 1) * (1 - up(CRAFT_SKILL[type]));
-export const craftProgress = it => { const r = it?.job && CRAFT[it.type]?.[it.job.r]; return r ? Math.min(1, (now() - it.job.t) / (craftTime(r, it.type) * (it.job.n || 1) * 1000)) : -1; };
+export const craftProgress = it => { const r = myRec(it); return r ? Math.min(1, (now() - it.job.t) / (craftTime(r, it.type) * (it.job.n || 1) * 1000)) : -1; };
 export const burning = it => !!it?.fire && it.fire > now();
 export const stoveLit = () => !!S.home?.items?.some(o => o.type === 'stove' && burning(o));
 // куда положить k: в ячейку с тем же k, иначе в первую пустую; -1 — некуда
@@ -322,6 +325,7 @@ export const GOALS = [
   { text: 'Купите велосипед в магазине', done: () => !!S.bk, reward: 150 },
   { text: 'Отправьте вагон с товаром', done: () => (S.rl?.n || 0) >= 1, reward: 150 },
   { text: 'Съездите на поезде в городок', done: () => (S.rl?.tr || 0) >= 1, reward: 100 },
+  { text: 'Сшейте или соберите вещь своей расцветки', done: () => (S.mkn || 0) >= 1, reward: 200 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -811,6 +815,10 @@ export const act = {
   // дом: завести обстановку, купить, переставить, продать мебель
   homeInit() { if (S.home?.items) return null; ensureHome(); emit('change'); save(); return null; },
   furnBuy(type, x, z, r, f = 0) {
+    const M = parseMy(type); if (M) { // своя вещь: из готовых — в комнату
+      if (!M.furn || !S.mk?.includes(type) || !int(x, z, r, f) || f < 0 || r < 0 || r > 3) return 'Нельзя'; const H = ensureHome(), it = { id: H.nid++, type: M.furn, my: type, x, z, r }; if (f) it.f = f;
+      if (!homeFits(H.items, it)) return 'Здесь не помещается'; S.mk.splice(S.mk.indexOf(type), 1); H.items.push(it); emit('change'); save(); return null;
+    }
     if (!own(FURN, type) || !int(x, z, r, f) || f < 0 || r < 0 || r > 3) return 'Нельзя';
     const d = FURN[type], H = ensureHome();
     if (level().lvl < d.lvl) return t('Откроется на {} уровне', d.lvl);
@@ -832,6 +840,7 @@ export const act = {
     const o = H.items[i];
     if (o.box?.some(Boolean)) return 'Сначала освободите сундук';
     if (o.job) return 'Сначала заберите сделанное';
+    if (o.my) { if ((S.mk || []).length >= MY_CAP) return 'Готовых вещей слишком много — продайте часть'; H.items.splice(i, 1); (S.mk ??= []).push(o.my); emit('change'); save(); return null; }
     H.items.splice(i, 1); S.coins += Math.floor(FURN[o.type].price / 2); emit('change'); save(); return null;
   },
   // камин и печь: полено из рюкзака или со склада — огонь на 10 минут (подкинуть — до получаса)
@@ -846,6 +855,16 @@ export const act = {
   },
   // станок: начать работу r (сырьё забирается сразу) и забрать готовое на склад дома
   // на кухне — сразу n порций; блюдо стоит дороже, если продукты были дорогие
+  // своя вещь: станок f делает my ('~вид.цвет.второй.узор'); продать i-ю из готовых
+  makeMy(f, my) {
+    const it = int(f) && homeItem(f), M = parseMy(my); if (!it || !M || M.at !== it.type) return 'Нельзя'; if (it.job) return 'Станок занят';
+    for (const [k, q] of M.need) if (haveGoods(k) < q) return t('Не хватает: {}', t(goodsInfo(k).name)); for (const [k, q] of M.need) takeGoods(k, q);
+    it.job = { my, t: now() }; emit('change'); save(); return null;
+  },
+  sellMy(i) {
+    const id = int(i) && S.mk?.[i], M = id && parseMy(id); if (!M) return 'Нельзя'; if (M.slot && S.wear[M.slot] === id && S.mk.filter(q => q === id).length < 2) return 'Сначала снимите';
+    const w = wishNow(), m = w ? wishMul(w, M) : 1, c = Math.round(myWorth(M) * m); S.mk.splice(i, 1); if (m > 1) S.mkw = Math.floor(now() / DAY); gain(c, 0); done(); return { id, c, m };
+  },
   craft(id, r, n = 1) {
     if (!int(id, r, n)) return 'Нельзя';
     const it = homeItem(id), rc = it && CRAFT[it.type]?.[r]; if (!rc) return 'Нельзя';
@@ -861,6 +880,7 @@ export const act = {
     if (!int(id)) return 'Нельзя';
     const it = homeItem(id); if (!it?.job) return 'Нечего забрать';
     if (craftProgress(it) < 1) return 'Ещё не готово';
+    if (it.job.my) { const M = myRec(it), id = it.job.my; if ((S.mk ??= []).length >= MY_CAP) return 'Готовых вещей слишком много — продайте часть'; S.mk.push(id); S.mkn = (S.mkn || 0) + 1; it.job = null; train(CRAFT_SKILL[it.type], M.xp); gain(0, M.xp); bump('craft'); done(); return { my: id, n: 1, xp: M.xp }; }
     const rc = CRAFT[it.type][it.job.r], n = it.job.n || 1, xp = rc.xp * n;
     if (!addTo(S.store, rc.k, n, it.job.c || RES[rc.k].price)) return 'Склад дома полон — продайте что-нибудь';
     const sk = CRAFT_SKILL[it.type]; if (sk) train(sk, xp); if (FURN[it.type].cook) bump('cook');
@@ -970,6 +990,7 @@ export const act = {
   },
   // гардероб: купить и надеть, надеть своё, снять
   wear(id) {
+    const M = parseMy(id); if (M) { if (!M.slot || !S.mk?.includes(id)) return 'Нет такой вещи'; S.wear[M.slot] = id; emit('wear'); emit('change'); save(); return null; }
     if (!own(WEAR, id)) return 'Нет такой вещи';
     const w = WEAR[id];
     if (!S.owned.includes(id)) {

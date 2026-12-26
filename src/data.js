@@ -1,4 +1,5 @@
 // Справочник игры: культуры, предметы участка, соседи, уровни.
+import { parseMy } from './atelier.js';
 
 // time — секунды роста, seed — цена семян, sell — выручка за грядку
 const grapeIcon = (c, hi) => `<svg class="gi" viewBox="0 0 32 32"><path d="M16 8V3" stroke="#7a5232" stroke-width="2" stroke-linecap="round"/><path d="M16 7q5-6 10-3-2 6-10 3z" fill="#5d9a3c"/><g fill="${c}"><circle cx="9" cy="12" r="4"/><circle cx="16" cy="11.5" r="4"/><circle cx="23" cy="12" r="4"/><circle cx="12.5" cy="18" r="4"/><circle cx="19.5" cy="18" r="4"/><circle cx="16" cy="24.5" r="4"/></g><g fill="${hi}"><circle cx="8" cy="11" r="1.3"/><circle cx="15" cy="10.3" r="1.3"/><circle cx="22" cy="11" r="1.3"/><circle cx="11.5" cy="17" r="1.3"/><circle cx="18.5" cy="17" r="1.3"/><circle cx="15" cy="23.5" r="1.3"/></g></svg>`;
@@ -461,13 +462,15 @@ Object.assign(WEAR, { // только из подарков под ёлкой
 export const START_WEAR = { body: 'tee', legs: 'jeans', feet: 'shoes' };
 export const MUST_WEAR = new Set(['body', 'legs', 'feet']); // эти ячейки пустыми не бывают
 // внешний вид для модели человека из надетого
+export const wearOf = id => WEAR[id] || (q => q?.slot ? q : null)(parseMy(id)); // вещь из лавки или своя
 export function wearLook(wear, base = {}) {
-  const w = s => WEAR[wear[s]], L = { skin: '#f1c7a0', hair: '#5a3a24', ...base };
+  const w = s => wearOf(wear[s]), L = { skin: '#f1c7a0', hair: '#5a3a24', ...base };
   L.shirt = w('body')?.c || '#e0703a'; L.shirtK = w('body')?.kind || '';
   L.pants = w('legs')?.c || '#3b5b8a'; L.pantsK = w('legs')?.kind || '';
   L.boots = w('feet')?.c || '#3a2c24'; L.bootsK = w('feet')?.kind || '';
   for (const s of ['head', 'neck', 'back', 'belt']) if (w(s)) { L[s] = w(s).kind; L[s + 'C'] = w(s).c; }
   if (w('hands')) L.gloves = w('hands').c;
+  for (const [s, k] of [['body', 'shirtP'], ['legs', 'pantsP'], ['head', 'headP'], ['neck', 'neckP'], ['back', 'backP'], ['belt', 'beltP'], ['hands', 'glovesP']]) if (w(s)?.my) L[k] = [w(s).pt, w(s).c2]; // своя вещь: узор и второй цвет
   return L;
 }
 
@@ -475,7 +478,7 @@ export function wearLook(wear, base = {}) {
 // клетки 1×1 м; w — вдоль x, d — вдоль z (до поворота), лицевая сторона смотрит на +z (к камере);
 // flat — плоское (ковёр): может лежать под мебелью; sit/lie — сколько мест сесть/лечь; fire — топится дровами;
 // box — ячеек для хранения (сундук); craft — станок (рецепты в CRAFT)
-export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴'], ['won', 'Награды', '🏆'], ['craft', 'Производство', '🛠️']];
+export const FURN_CATS = [['living', 'Гостиная', '🛋️'], ['kitchen', 'Кухня', '🍳'], ['bedroom', 'Спальня', '🛏️'], ['fdecor', 'Декор', '🪴'], ['won', 'Награды', '🏆'], ['my', 'Своё', '✂️'], ['craft', 'Производство', '🛠️']];
 export const FURN = {
   sofa:      { name: 'Диван', cat: 'living', w: 3, d: 1, price: 300, lvl: 1, icon: '🛋️', sit: 3 },
   armchair:  { name: 'Кресло', cat: 'living', w: 1, d: 1, price: 150, lvl: 1, icon: '🪑', sit: 1 },

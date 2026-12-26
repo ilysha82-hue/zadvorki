@@ -5,6 +5,8 @@ import * as THREE from 'three';
 import { Kit, matSolid0 as matSolid } from './kit.js';
 import { matWin, matGlass, matLamp, hearthFlames } from './models.js';
 import { FURN, NEIGHBORS } from './data.js';
+import { parseMy } from './atelier.js';
+import { MY_MODELS } from './atelier3d.js';
 import { chestInto, lidInto } from './treasure3d.js';
 import { jackInto, basketInto, sunInto, eggInto, samovarInto, pancakesInto, cakeInto } from './fest3d.js';
 
@@ -91,13 +93,13 @@ const STEAM_G = new THREE.SphereGeometry(.07, 8, 6), STEAM_M = new THREE.MeshBas
 export function steamTick(c, t) {
   for (const m of c.children) { if (m.userData.k == null) continue; const q = (t * .45 + m.userData.k) % 1; m.position.set(-.72 + Math.sin(q * 5 + m.userData.k * 20) * .07, 1.36 + q * .75, -.08 + Math.cos(q * 4 + m.userData.k * 13) * .05); m.scale.setScalar(.5 + q * 1.5); m.material.opacity = .5 * (1 - q) * Math.min(1, q * 6); }
 }
-export function furnModel(type) {
-  let parts = cache.get(type);
+export function furnModel(type, my) {
+  const M = my && parseMy(my), key = M?.furn ? my : type; let parts = cache.get(key);
   if (!parts) {
     const k = new Kit(.04), lamp = new Kit(0), gl = new Kit(0), fk = new Kit(0);
-    type.startsWith('ph_') ? photo(k, type.slice(3)) : (FURN_MODELS[type] || FURN_MODELS.chest)(k, lamp, gl, fk);
+    M?.furn ? MY_MODELS[M.k](k, lamp, gl, M.c, M.c2, M.pt) : type.startsWith('ph_') ? photo(k, type.slice(3)) : (FURN_MODELS[type] || FURN_MODELS.chest)(k, lamp, gl, fk);
     parts = [[k, matSolid], [lamp, matLamp], [gl, matGlass], [fk, matLamp]].map(([x, m]) => x.parts.length ? [x.geo(), m] : null);
-    cache.set(type, parts);
+    cache.set(key, parts);
   }
   const g = new THREE.Group();
   parts.slice(0, 3).forEach(p => { if (!p) return; const mesh = new THREE.Mesh(p[0], p[1]); mesh.castShadow = p[1] === matSolid; mesh.receiveShadow = true; g.add(mesh); });

@@ -52,6 +52,7 @@ import { gear } from './fishing.js';
 import { trainAt, atStation, backAt, runOf, nextRun, SHOPS } from './rail.js';
 import * as RL from './rail3d.js';
 import { RAIL } from './layout.js';
+import { parseMy } from './atelier.js';
 import { BIKE } from './bike.js';
 import * as BK from './bike3d.js';
 import { hourAt } from './weather.js';
@@ -1149,11 +1150,11 @@ function syncHome() {
     if (!FURN[it.type].flat) obs.push([p.x - w / 2 + .12, p.z - d / 2 + .12, p.x + w / 2 - .12, p.z + d / 2 - .12]);
     if (PL?.home && PL.moving === it.id) continue; // переставляем — виден только призрак
     seen.add(it.id);
-    const key = [it.type, it.x, it.z, it.r].join();
+    const key = [it.my || it.type, it.x, it.z, it.r].join();
     let r = IN.objs.get(it.id);
     if (!r || r.key !== key) {
       if (r) IN.furn.remove(r.o);
-      const o = ROOM.furnModel(it.type); o.position.set(p.x, 0, p.z); o.rotation.y = it.r * Math.PI / 2;
+      const o = ROOM.furnModel(it.type, it.my); o.position.set(p.x, 0, p.z); o.rotation.y = it.r * Math.PI / 2;
       o.traverse(m => { m.userData.pick = { furn: it.id }; });
       IN.furn.add(o); r = { o, key }; IN.objs.set(it.id, r);
     }
@@ -1169,7 +1170,7 @@ function homeTick() {
     const r = IN.objs.get(it.id); if (!r) continue;
     const f = r.o.userData.fire; if (f) f.visible = burning(it);
     const pot = r.o.userData.cook; if (pot) pot.visible = !!it.job && craftProgress(it) < 1;
-    const ready = FURN[it.type].craft && craftProgress(it) >= 1, icon = ready && RES[CRAFT[it.type][it.job.r].k].icon;
+    const ready = FURN[it.type].craft && craftProgress(it) >= 1, icon = ready && (it.job.my ? parseMy(it.job.my).icon : RES[CRAFT[it.type][it.job.r].k].icon);
     if (r.bub && r.bubIcon !== icon) { IN.furn.remove(r.bub); r.bub = null; }
     if (icon && !r.bub) {
       const b = new THREE.Sprite(bubbleMat(icon, '#5ea65a')); b.center.set(.5, 0); b.renderOrder = 5; b.scale.set(.75, .87, 1);
@@ -1205,7 +1206,7 @@ function homeMove(id) {
   const it = S.home?.items.find(o => o.id === id); if (!it) return;
   if (!build) setBuild(true);
   const [w, d] = ffp(it.type, it.r);
-  PL = { type: it.type, r: it.r, moving: id, home: true }; PL.at = ROOM.furnPos(IN.room.W, IN.room.D, it, w, d);
+  PL = { type: it.type, my: it.my, r: it.r, moving: id, home: true }; PL.at = ROOM.furnPos(IN.room.W, IN.room.D, it, w, d);
   makeGhost(); updateGhost(PL.at); placeBar(); syncHome();
 }
 function homeRotate(id) {
@@ -1715,7 +1716,7 @@ function setBuild(on, mode = 'build') {
 function makeGhost() {
   ghost.clear();
   if (PL.home) {
-    const o = ROOM.furnModel(PL.type); o.traverse(m => { if (m.isLight) m.visible = false; if (m.isMesh) { m.material = ghostMat; m.castShadow = false; } }); ghost.add(o);
+    const o = ROOM.furnModel(PL.type, PL.my); o.traverse(m => { if (m.isLight) m.visible = false; if (m.isMesh) { m.material = ghostMat; m.castShadow = false; } }); ghost.add(o);
     const [w, d] = ffp(PL.type, 0); ghostFoot = new THREE.Mesh(new THREE.PlaneGeometry(w - .06, d - .06), footMat); ghostFoot.rotation.x = -Math.PI / 2; ghostFoot.position.y = .1; ghost.add(ghostFoot);
     ghost.visible = false; return;
   }
@@ -1729,6 +1730,7 @@ function makeGhost() {
 }
 function startPlace(type) {
   if (IN) { // мебель
+    const M = parseMy(type); if (M) { if (!M.furn || !S.mk?.includes(type)) return; PL = { type: M.furn, my: type, r: 0, moving: null, home: true }; makeGhost(); placeBar(); UI.close(); UI.refresh(); return; }
     const f = FURN[type]; if (!f) return;
     if (level().lvl < f.lvl) return UI.toast(tr('{} откроется на {} уровне', tr(f.name), f.lvl), 'bad');
     if (S.coins < f.price) return UI.toast('Не хватает монет', 'bad');
@@ -1752,7 +1754,7 @@ function placeBar() {
   if (!PL) return UI.placeBar(null);
   const d = PL.home ? FURN[PL.type] : ITEMS[PL.type], pin = PL.at && !d.path;
   const hint = d.path ? tr('проведите по своему участку.') : pin ? tr('перетащите, если нужно, и нажмите OK.') : PL.home ? tr('нажмите на свободное место в комнате.') : tr('нажмите на свой участок.');
-  UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving || d.won ? '' : ` · ${money(d.price)}`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
+  UI.placeBar(`${tr(PL.moving ? 'Переставляем' : 'Ставим')}: <b>${d.icon} ${tr(d.name)}</b>${PL.moving || PL.my || d.won ? '' : ` · ${money(d.price)}`} <span class="ph">— ${hint}</span>`, pin ? !!ghostAt?.ok : null);
 }
 function okPlace() { if (PL?.at) { updateGhost(PL.at); commitPlace(); } }
 let ghostAt = null;
@@ -1763,7 +1765,7 @@ function updateGhost(hit) {
     const { W, D } = IN.room, [w, d] = ffp(PL.type, PL.r);
     const cx = Math.floor(hit.x - (ROOM.RX - W / 2)), cz = Math.floor(hit.z - (ROOM.RZ - D / 2));
     const x = Math.min(W - w, Math.max(0, cx - Math.floor((w - 1) / 2))), z = Math.min(D - d, Math.max(0, cz - Math.floor((d - 1) / 2)));
-    const ok = homeFits(S.home?.items || [], { type: PL.type, x, z, r: PL.r, f: IN.floor }, PL.moving) && (PL.moving != null || (FURN[PL.type].won ? wonLeft(PL.type) > 0 : S.coins >= FURN[PL.type].price));
+    const ok = homeFits(S.home?.items || [], { type: PL.type, x, z, r: PL.r, f: IN.floor }, PL.moving) && (PL.moving != null || PL.my || (FURN[PL.type].won ? wonLeft(PL.type) > 0 : S.coins >= FURN[PL.type].price));
     const p = ROOM.furnPos(W, D, { x, z }, w, d); ghost.position.set(p.x, .02, p.z); ghost.rotation.y = PL.r * Math.PI / 2; ghost.visible = true;
     ghostMat.emissive.set(ok ? '#1f6a12' : '#8a1a10'); footMat.color.set(ok ? '#5bd35b' : '#e0503a');
     ghostAt = { home: true, x, z, ok }; return;
@@ -1784,9 +1786,9 @@ function commitPlace() {
   if (PL.home) {
     const { x, z, ok } = ghostAt;
     if (!ok) { UI.toast('Сюда не помещается', 'bad'); return false; }
-    const r = PL.moving != null ? act.furnMove(PL.moving, x, z, PL.r) : act.furnBuy(PL.type, x, z, PL.r, IN.floor);
+    const r = PL.moving != null ? act.furnMove(PL.moving, x, z, PL.r) : act.furnBuy(PL.my || PL.type, x, z, PL.r, IN.floor);
     if (r) { UI.toast(r, 'bad'); return false; }
-    if (PL.moving == null && !FURN[PL.type].won) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(FURN[PL.type].price)}`, 'plant');
+    if (PL.moving == null && !PL.my && !FURN[PL.type].won) UI.floater({ x: ghost.position.x, y: 1, z: ghost.position.z }, `−${money(FURN[PL.type].price)}`, 'plant');
     cancelPlace(); return true;
   }
   const { pi, x, z, ok } = ghostAt;
@@ -2174,7 +2176,7 @@ const API = {
   focusMarket: () => { if (MN || IN) return; const m = [...MARKETS].sort((a, b) => Math.abs(a.x - view.tx) - Math.abs(b.x - view.tx))[0]; view.tx = m.x; view.tz = m.z + 1; view.dist = Math.min(view.dist, 30); },
   goFloor, focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
-  placing: () => PL && !PL.moving ? PL.type : null,
+  placing: () => PL && !PL.moving ? PL.my || PL.type : null,
   nextQuality: () => setQuality(QL[(QL.indexOf(qPick) + 1) % QL.length]),
   qualities: () => QL.map(k => [k, QN[k]]), quality: () => qPick, setQuality,
   harvest: (pi, id) => queueJob({ kind: 'harvest', pi, id }),
