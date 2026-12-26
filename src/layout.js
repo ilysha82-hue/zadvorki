@@ -77,7 +77,7 @@ export const PITDOOR = { x: 80, z: ROADS[0] - 12 };
 export const PITFRONT = { x: PITDOOR.x, z: PITDOOR.z + 2.6 };
 export const pitHit = (x, z, hw = 0, hd = hw) => Math.abs(x - PITDOOR.x) < 5.6 + hw && z - hd < ROADS[0] - EDGE && z + hd > PITDOOR.z - 5.5;
 // общие стройки: площадки 11×9 вдоль северной улицы, лицом к ней (+z)
-export const SITES = Object.keys(PROJECTS).map((k, i) => ({ k, x: [-80, -48, -16, 16, 48][i], z: ROADS[0] - EDGE - 5 }));
+export const SITES = Object.keys(PROJECTS).map((k, i) => ({ k, x: [-80, -48, -16, 16, 48, -99, 99, -116][i], z: ROADS[0] - EDGE - 5 }));
 export const siteHit = (x, z, hw = 0, hd = hw) => SITES.some(s => Math.abs(x - s.x) < 5.7 + hw && Math.abs(z - s.z) < 4.9 + hd);
 // ярмарка выходного дня: поляна между стройками, лицом к северной улице
 export const FAIR = { x: 0, z: ROADS[0] - EDGE - 7.5 };

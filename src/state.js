@@ -2,6 +2,7 @@
 import { WILD, wildNow, wildKinds } from './wild.js';
 import { GUESTS, RELAX, REST, CONSTS, skillUp, TOOL_SKILL, DAILY, dailyPay, dailyGift } from './data.js';
 import { BUFFS } from './data.js';
+import { WORK_DAY, WORK_VAL, LESSON, DEP_MAX, DEP_RATE, DEP_DAYS, FILMS, SKILLS } from './data.js';
 import { MAKE, MY_CAP, parseMy, myPrice, myWish, wishMul } from './atelier.js';
 import { wetBonus, fishTime, isNight, DAY } from './weather.js';
 import { WATER_PER_DAY, WATER_CUT, PROJECTS, SITE_THANKS, rawPrice, DISHES, BUFF_MAX, COOK_MAX, TOOLS, TOOL_SPEED, TOOL_MORE, TOOL_XP, WINE, WINE_QUEUE, FURN, CRAFT, FIRE_TIME, FIRE_MAX, HOME_SIZE, HOME_DEFAULT, SHOP, ITEMS, CROPS, cropBed, FENCES, NEIGHBORS, MY_PLOT, START_HOUSE, START_ITEMS, HOUSE_LEVELS, PAINT_COST, UYUT_CAP, levelOf, plotPrice, HELPS_PER_DAY, HELP_SHARE, WEAR, START_WEAR, MUST_WEAR, SLOTS, ROOF_TYPES, ROOF_COLORS, WALL_COLORS, DOOR_COLORS, SHUTTER_COLORS, PUBLIC, BAG_CAP, BAG_UP, CRAFT_SKILL, skillOf, BAG_SLOTS, STORE_SLOTS, RES, PRODUCE, FISH, HOUSE_EXT, CELLAR_SLOTS, ANIMALS, UPS, holiday, XGIFTS, ORDER_WAIT, ORDER_SKIP, ORDER_GIFT, FOLK, PETS, PET_TIME, GOLD_FROM, GOLD_CHANCE } from './data.js';
@@ -34,7 +35,7 @@ export const logsFor = (i, hit) => 1 + (((Math.imul(i + 1, 2246822519) ^ Math.im
 export const choppable = i => Number.isInteger(i) && ((i >= 0 && i < TREES) || (i >= TOWN_OAKS[0] && i < TOWN_OAKS[1]) || (i >= SIDE_TREES[0] && i < SIDE_TREES[1]));
 const own = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const int = (...a) => a.every(Number.isInteger);
-const today = () => new Date(now() + 3 * 3600e3).toISOString().slice(0, 10);
+export const today = () => new Date(now() + 3 * 3600e3).toISOString().slice(0, 10);
 
 export const emptyPlot = () => ({ owner: null, fence: 'picket', house: null, items: [] });
 // расставить предметы списка на участок (стартовые раскладки)
@@ -145,6 +146,11 @@ export const railNow = () => S.rl || { n: 0, m: [0], w: [null], d: 0, b: {}, tr:
 export const railHot = () => hotGoods(uidN(), now(), orderPool());
 // общие стройки: S.town = { вид: { have: { товар: сколько принесли }, by: { игрок: на сколько серебра }, done: когда } }
 export const built = k => !!S.town?.[k]?.done;
+export const workLeft = () => S.tw?.d === today() ? Math.max(0, WORK_DAY - S.tw.n) : WORK_DAY;
+export const depNow = () => S.dep ? Math.floor(S.dep.c * (1 + DEP_RATE * Math.min(DEP_DAYS, Math.max(0, now() - S.dep.t) / 864e5))) : 0; // вклад с процентами
+export const filmNow = () => FILMS[nightOf(now()) % FILMS.length];
+export const showBy = () => { const q = S.town?.club?.show; return q && q.d === nightOf(now()) ? q.by : []; };
+const siteCheck = (P, T) => { if (P.need.every(([q, m]) => (T.have[q] || 0) >= m)) { T.done = now(); if (!net.on) siteThanks(S, T.done); } };
 export const siteFrac = k => built(k) ? 1 : PROJECTS[k].need.reduce((a, [g, n]) => a + Math.min(1, (S.town?.[k]?.have[g] || 0) / n), 0) / PROJECTS[k].need.length * .999;
 // благодарность участнику d, когда здание готово
 export function siteThanks(d, at) { d.mnid = (d.mnid || 0) + 1; (d.mail ??= []).unshift({ id: d.mnid, from: 'Посёлок', sys: 1, t: at, text: 'Спасибо за помощь со стройкой!', coins: SITE_THANKS, g: null, r: 0 }); }
@@ -281,6 +287,7 @@ function ensureHome() {
 // ---------- опыт и цели ----------
 // опыт умения; новый уровень — событие skill
 function train(k, n) {
+  if (built('school')) n *= 1.25;
   S.skills ??= {}; const was = skillOf(S.skills[k]).lvl;
   S.skills[k] = (S.skills[k] || 0) + n; const lvl = skillOf(S.skills[k]).lvl;
   if (lvl > was) emit('skill', { k, lvl });
@@ -640,7 +647,7 @@ export const act = {
   },
   // принести на стройку k до n штук g (или серебра): сколько есть и сколько ещё нужно
   townGive(k, g, n) {
-    const P = own(PROJECTS, k) && PROJECTS[k], need = P && P.need.find(q => q[0] === g); if (!need || !int(n) || n < 1) return 'Нельзя';
+    const P = own(PROJECTS, k) && PROJECTS[k], need = P && P.need.find(q => q[0] === g); if (!need || g === 'work' || !int(n) || n < 1) return 'Нельзя';
     S.town ??= {}; const T = S.town[k] ??= { have: {}, by: {} }; if (T.done) return 'Уже построено';
     const left = need[1] - (T.have[g] || 0), coins = g === 'coins'; n = Math.min(n, left, coins ? Math.floor(S.coins) : haveGoods(g));
     if (left <= 0) return 'Этого уже хватает';
@@ -648,9 +655,29 @@ export const act = {
     if (coins) S.coins -= n; else takeGoods(g, n);
     const v = coins ? n : rawPrice(g) * n, xp = Math.max(1, Math.round(v * .05)), me = 'u' + (net.uid || 1);
     T.have[g] = (T.have[g] || 0) + n; T.by[me] = Math.round((T.by[me] || 0) + v);
-    if (P.need.every(([q, m]) => (T.have[q] || 0) >= m)) { T.done = now(); if (!net.on) siteThanks(S, T.done); }
-    bump('town'); gain(0, xp); done(); return { n, g, xp, ready: !!T.done };
+    siteCheck(P, T); bump('town'); gain(0, xp); done(); return { n, g, xp, ready: !!T.done };
   },
+  // поработать на стройке руками; урок в школе; сеанс в доме культуры; вклад в сберкассе
+  townWork(k) {
+    const P = own(PROJECTS, k) && PROJECTS[k], need = P && P.need.find(q => q[0] === 'work'); if (!need) return 'Нельзя';
+    S.town ??= {}; const T = S.town[k] ??= { have: {}, by: {} }; if (T.done) return 'Уже построено'; if ((T.have.work || 0) >= need[1]) return 'Этого уже хватает'; if (!workLeft()) return 'На сегодня хватит — приходите завтра';
+    S.tw = { d: today(), n: WORK_DAY - workLeft() + 1 }; const me = 'u' + (net.uid || 1); T.have.work = (T.have.work || 0) + 1; T.by[me] = (T.by[me] || 0) + WORK_VAL; siteCheck(P, T);
+    gain(0, 2); done(); return { xp: 2, more: !T.done && T.have.work < need[1] && workLeft() > 0, ready: !!T.done };
+  },
+  lesson(k) {
+    if (!built('school') || !own(SKILLS, k)) return 'Нельзя'; if (S.ls === today()) return 'На сегодня хватит — приходите завтра';
+    S.ls = today(); train(k, LESSON); done(); return { k };
+  },
+  clubShow() {
+    if (!built('club')) return 'Нельзя'; if (!isNight(now())) return 'Сеанс начнётся вечером';
+    const T = S.town.club, d = nightOf(now()), me = 'u' + (net.uid || 1); if (T.show?.d !== d) T.show = { d, by: [] }; if (T.show.by.includes(me)) return 'Этот фильм вы уже посмотрели';
+    T.show.by.push(me); const F = filmNow(), min = Math.min(30, 5 + T.show.by.length * 5); cheer(F[2], min); done(); return { k: F[2], min };
+  },
+  bankPut(n) {
+    if (!built('bank') || !int(n) || n < 1) return 'Нельзя'; if (S.coins < n) return 'Не хватает монет'; const c = depNow(); if (c + n > DEP_MAX) return 'Больше в сберкассу не положить';
+    S.coins -= n; S.dep = { c: c + n, t: now() }; done(); return { n };
+  },
+  bankTake() { const c = depNow(); if (!built('bank') || !c) return 'Нельзя'; S.coins += c; S.dep = null; done(); return { c }; },
   // зимние забавы: снежинка с катка, спуск с горки, попадание снежком; первые за день дают снежинки
   iceFlake(k) {
     if (!holiday(now())) return 'Зима закончилась'; if (!int(k) || k < 0 || k >= FLAKES) return 'Нельзя';

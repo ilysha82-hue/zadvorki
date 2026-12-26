@@ -15,6 +15,8 @@ import { PIER } from './layout.js';
 import { DOING } from './doing.js';
 import { MAKE, COLORS as DYES, PATS, myId as dyeId, parseMy, wishMul } from './atelier.js';
 import { myRec, myWorth, wishNow } from './state.js';
+import { WORK_DAY, LESSON, DEP_MAX, DEP_DAYS } from './data.js';
+import { workLeft, depNow, filmNow, showBy, today } from './state.js';
 import { wearOf } from './data.js';
 import { SHOPS, shopGoods, atStation, trainLeft, trainWait, backAt, nextRun, runOf, WAGONS, CAPS, CAP_COST, MULT, HOT, TICKET, RAIL_PRIZES } from './rail.js';
 import { railNow, railHot } from './state.js';
@@ -264,13 +266,22 @@ const knum = () => { const x = kat && box(kat.b)?.[kat.i]; return x ? { x, n: Ma
 const ktotal = q => `+${coin(q.n * q.p - feeOf(q.n * q.p))}`;
 function ksum() { const q = knum(), e = $('#ks'); if (q && e) { e.innerHTML = ktotal(q); e.closest('button').disabled = !q.p; } }
 // общая стройка: сколько собрано, что принести, кто помогал
+// что делают в готовой организации
+function orgPanel(k) {
+  if (k === 'school') { const no = S.ls === today(); return `<div class="orgs">${Object.entries(SKILLS).map(([q, s]) => { const o = skillOf(S.skills?.[q]); return `<button data-a="lesson" data-v="${q}" ${no ? 'disabled' : ''}><span class="li">${s.icon}</span><b>${t(s.name)}</b><i>${o.lvl}</i><div class="pb"><div style="width:${o.cur / o.need * 100}%"></div></div></button>`; }).join('')}</div>${no ? `<div class="ab">✔ ${t('Урок на сегодня пройден')}</div>` : ''}`; }
+  if (k === 'club') { const F = filmNow(), by = showBy(), me = by.includes('u' + (net.uid || 1)), n = isNight(now()), B = BUFFS[F[2]]; return `<div class="film ${n ? 'on' : ''}"><span>${F[1]}</span><b>${t(F[0])}</b><em>${B.icon} ${B.text} · ${Math.min(30, 10 + (by.length - me) * 5)} ${t('мин')}</em><i>🎟️ ${by.length}</i></div><button class="ok big" data-a="cshow" ${n && !me ? '' : 'disabled'}>${me ? '✔' : n ? '🎬 ' + t('Смотреть') : '🌙 21:00'}</button>`; }
+  if (k === 'bank') { const c = depNow(), room = Math.max(0, DEP_MAX - c), have = Math.floor(S.coins), d = S.dep ? Math.min(DEP_DAYS, (now() - S.dep.t) / 864e5) : 0, L = [...new Set([100, 1000, 5000, Math.min(room, have)])].filter(q => q > 0 && q <= Math.min(room, have)).sort((a, b) => a - b).slice(0, 4);
+    return `<div class="safe"><b>${coin(c)}</b><div class="pb"><div style="width:${d / DEP_DAYS * 100}%"></div></div></div><div class="row">${L.map(q => `<button data-a="bput" data-v="${q}">+${coin(q)}</button>`).join('')}</div>${c ? `<button class="ok big" data-a="btake">${t('Забрать')} · ${coin(c)}</button>` : ''}`; }
+  return '';
+}
 function sitePanel(k) {
   const P = PROJECTS[k], T = S.town?.[k] || { have: {}, by: {} }, f = siteFrac(k), who = Object.entries(T.by).sort((a, b) => b[1] - a[1]).slice(0, 8), me = 'u' + (net.uid || 1);
   let h = `<h2>${P.icon} ${t(P.name)}</h2><div class="sbon">${t(P.bonus)}</div>`;
-  if (T.done) h += `<div class="state okk">✔ ${t('Построено')} · ${when(T.done)}</div>`;
+  if (T.done) h += `<div class="state okk">✔ ${t('Построено')} · ${when(T.done)}</div>` + orgPanel(k);
   else {
     h += `<div class="sbig"><div class="pb"><div style="width:${f * 100}%"></div></div><b>${Math.floor(f * 100)}%</b></div><div class="list">`;
     for (const [g, n] of P.need) {
+      if (g === 'work') { const got = T.have.work || 0, L = workLeft(); h += `<div class="line sneed ${got >= n ? 'full' : ''}"><span class="gic">🔨</span><div><b>${t('Работа руками')}</b> <small>${got}/${n}</small><div class="pb"><div style="width:${got / n * 100}%"></div></div></div>${got >= n ? '<span class="ab">✔</span>' : `<span class="gbt"><button data-a="swork" ${L ? '' : 'disabled'}>${t('Строить')} · ${L}</button></span>`}</div>`; continue; }
       const coins = g === 'coins', G = coins ? { icon: '<i class="mc s"></i>', name: 'Серебро' } : goodsInfo(g), got = T.have[g] || 0, have = coins ? Math.floor(S.coins) : haveGoods(g), max = Math.min(n - got, have), st = coins ? [100, 1000] : [1, 10];
       const opts = [...new Set([...st.filter(q => q < max), max])].filter(q => q > 0);
       h += `<div class="line sneed ${got >= n ? 'full' : ''}"><span class="gic">${G.icon}</span><div><b>${t(G.name)}</b> <small>${got}/${n}</small><div class="pb"><div style="width:${got / n * 100}%"></div></div></div>${got >= n ? '<span class="ab">✔</span>' : `<span class="gbt">${opts.length ? opts.map(q => `<button data-a="sgive" data-v="${g}" data-n="${q}">+${q}</button>`).join('') : '<button disabled>+1</button>'}</span>`}</div>`;
@@ -818,6 +829,11 @@ function onPanel(e) {
   if (a === 'craft') return err(act.craft(ex, +v, +(b.dataset.n || 1)));
   if (a === 'eat') { const ic = goodsInfo(box(isel.b)[isel.i].k).icon, r = act.eat(isel.b, isel.i); if (r && r.k) { toast(`${ic} ${t(BUFFS[r.buff].name)}: ${BUFFS[r.buff].icon} ${BUFFS[r.buff].text} · ${r.min} ${t('мин')}`, 'big'); A.ate(ic, BUFFS[r.buff].icon); buffTick(); } return err(r); }
   if (a === 'ptab') { ptab = v; return render(); }
+  if (a === 'swork') return A.siteWork(ex);
+  if (a === 'lesson') { const r = act.lesson(v); if (r && r.k) toast(`📚 ${SKILLS[r.k].icon} ${t(SKILLS[r.k].name)} +${LESSON}`, 'big'); return err(r); }
+  if (a === 'cshow') { const r = act.clubShow(); if (r && r.k) toast(`🎬 ${BUFFS[r.k].icon} ${t(BUFFS[r.k].name)} ${BUFFS[r.k].text} · ${r.min} ${t('мин')}`, 'big'); return err(r); }
+  if (a === 'bput') return err(act.bankPut(+v));
+  if (a === 'btake') { const r = act.bankTake(); if (r && r.c) toast(`+${coin(r.c)}`, 'big'); return err(r); }
   if (a === 'sgive') { const r = act.townGive(ex, v, +b.dataset.n); if (r && r.n) toast(`${r.g === 'coins' ? coin(r.n) : goodsInfo(r.g).icon + ' ×' + r.n} → ${PROJECTS[ex].icon} · +${r.xp} ⭐`); return err(r); }
   if (a === 'smd') { const it = item(pi, id), m = [...(it?.sm || [0, 0, 0])], [j, i] = v.split(':').map(Number); m[j] = i; const r = act.snowDress(pi, id, ...m); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'smove') return open('item', pi, id);
@@ -1075,6 +1091,7 @@ function renderMap() {
   // границы: улицы и все участки, в том числе новые
   let MX0 = -CROSS2 - 4, MX1 = CROSS2 + 4, MZ0 = RAIL.z - 5, MZ1 = ROADS[ROADS.length - 1] + 4;
   PLOTS.forEach(P => { if (P.off) return; MX0 = Math.min(MX0, P.x - PW / 2 - 2); MX1 = Math.max(MX1, P.x + PW / 2 + 2); MZ0 = Math.min(MZ0, P.z - PD / 2 - 2); MZ1 = Math.max(MZ1, P.z + PD / 2 + 2); });
+  for (const s of SITES) { MX0 = Math.min(MX0, s.x - 9); MX1 = Math.max(MX1, s.x + 9); }
   const W = MX1 - MX0, H = MZ1 - MZ0;
   let h = `<svg viewBox="${MX0} ${MZ0} ${W} ${H}" preserveAspectRatio="xMidYMid meet">`;
   h += `<rect x="${MX0}" y="${MZ0}" width="${W}" height="${H}" fill="#cfe5a8"/>`;
