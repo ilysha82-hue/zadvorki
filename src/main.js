@@ -26,6 +26,8 @@ import { EMOTES } from './data.js';
 import { WILD, wildKinds, wildNow } from './wild.js';
 import { isNight } from './weather.js';
 import { LIFE, planAt, darkAt } from './village.js';
+import { CAST as DACHA } from './dacha.js';
+import { daHas, daNow, daEnd } from './state.js';
 import * as SF from './snowfun.js';
 import { PALS, heartsOf } from './friends.js';
 import { SPOTS as TRS, PARTS } from './treasure.js';
@@ -146,7 +148,7 @@ initWinter({ scene, sun, hemi }); initSky({ scene, overlay, sun, hemi });
 function poolsSync() {
   if (IN || MN || SKY.night < .01) return;
   const L = [...world.lamps];
-  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' && !v.dark || it.type === 'store' ? 8 : ['bathhouse', 'treehouse', 'observatory', 'cheesery'].includes(it.type) ? 6 : it.type === 'japan' || it.type === 'barbecue' ? 3.5 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
+  views.forEach((v, i) => { for (const it of S.plots[i].items) { const s = it.type === 'lantern' ? 5 : it.type === 'kupel' ? 4.5 : it.type === 'house' && !v.dark || it.type === 'store' ? 8 : ['bathhouse', 'treehouse', 'observatory', 'cheesery', 'guesthouse'].includes(it.type) ? 6 : it.type === 'japan' || it.type === 'barbecue' ? 3.5 : 0; if (!s) continue; const c = itemPos(it), w = toWorld(i, c.x, c.z), f = PLOTS[i].f; L.push([w.x, w.z + (s === 8 ? f * 2.6 : 0), s]); } });
   for (const d of Object.values(S.decor || {})) if (d.type === 'lantern') L.push([d.x, d.z, 5]);
   for (const s of SITES) if (siteFrac(s.k) >= 1) L.push([s.x - 3.2, s.z + 4, 5], [s.x + 3.2, s.z + 4, 5], [s.x, s.z + 3, 8]);
   for (const m of MARKETS) L.push([m.x, m.z + 1, 5]); L.push([MUSEUM.x, MUSEUM.z + 4.6, 8], [MUSEUM.x - 4.6, MUSEUM.z + 3, 5], [MUSEUM.x + 4.6, MUSEUM.z + 3, 5]);
@@ -588,6 +590,7 @@ function giftBub(key, seen, pick, x, y, z, s) {
 function syncBubbles() {
   const seen = new Set();
   if (!IN && !MN && !build) for (const [k, g] of NG.guests) { if (g.mode === 'leave') continue; const key = 'ng' + k; seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(bubbleMat(GUESTS[k].icon, '#6a78c8')); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); } b.userData = { pick: { critter: k, pi: -10 }, base: g.o.position, up: k === 'hedgehog' ? .75 : .95, s: .72, ph: 1 }; }
+  dachBubbles(seen);
   if (spyT > Date.now() && !IN && !MN) for (const [i, g] of wildLive) { const key = 'spy' + i, m = bubbleMat(RES[g.userData.k].icon, WILD[g.userData.k].rare ? '#8a5ad0' : '#e0a030'); seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(m); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); } b.material = m; b.userData = { pick: { wild: i, pi: -9 }, base: new THREE.Vector3(g.position.x, 1, g.position.z), s: 1.3, ph: i }; }
   S.plots.forEach((p, i) => {
     if (!p.owner || !views[i]) return;
@@ -1683,6 +1686,57 @@ function dogsTick(dt, t) {
     petLegs(D, dt, t); Q.y = groundY(Q.x, Q.z) + (D.run ? Math.abs(Math.sin(D.walk)) * .04 : 0);
   }
 }
+// ---------- дачники: живут на участке, гуляют по двору, в конце ждут у калитки с чемоданом (правила — dacha.js) ----------
+const dachs = new Map(), dachTold = new Set();
+const caseModel = () => { const k = new Kit(.02); k.box(.3, .24, .12, '#8a4a2a', 0, -.12, 0, 0, 0, 0, .03); for (const s of [-1, 1]) k.box(.035, .25, .13, '#e8b83a', s * .08, -.12, 0, 0, 0, 0, .01); k.box(.1, .04, .03, '#3a2a1e', 0, .02, 0, 0, 0, 0, .01); const m = k.mesh(); m.castShadow = true; return m; };
+function dachSync() {
+  const want = new Set(), ms = nowMs();
+  S.plots.forEach((p, i) => { if (!p?.dg || !views[i]) return; for (const o of p.dg) {
+    const C = DACHA[o.g], key = i + ':' + o.g; if (!C) continue; want.add(key); let w = dachs.get(key); if (w?.bye) { scene.remove(w.p.root); dachs.delete(key); w = null; }
+    if (!w) {
+      const q = M.person({ ...C.look, skin: '#f0c8a4' }), at = ms - o.t < 25e3 ? gateOut(i) : gateIn(i); scene.add(q.root); q.root.position.set(at.x, 0, at.z); tag(q.root, { dach: o.g, dpi: i, pi: -22 });
+      w = { p: q, g: o.g, pi: i, path: [], wait: .5, walk: 0, speed: .55, seat: null, hid: false, bag: caseModel() }; w.bag.position.set(0, -.5, .02); q.arms[0].add(w.bag); dachs.set(key, w);
+      if (ms - o.t < 25e3) { w.fresh = true; w.emo = { k: 'wave', t: T + .4 }; } else { w.skip = true; w.wait = 0; } }
+    w.end = o.e;
+  } });
+  for (const [key, w] of dachs) if (!want.has(key) && !w.bye) { // уезжает: помахал и пошёл по улице
+    if (w.seat) standUp(w); w.hid = false; w.p.root.visible = true; w.bag.visible = true; const P = w.p.root.position; w.bye = T + 40; w.wait = 1.6; w.emo = { k: 'wave', t: T }; w.path = views[w.pi] ? route(P, -1, null, null, near1({ x: P.x + (P.x > 0 ? -26 : 26), z: P.z })) : [];
+  }
+  for (const st of daNow().s) { const k = st.g + st.t; if (ms >= daEnd(st) && !dachTold.has(k)) { dachTold.add(k); UI.toast(`${DACHA[st.g].icon} 🧳 ${tr(DACHA[st.g].name)}`, 'big'); } }
+}
+function dachTick(w, key, dt) {
+  const P = w.p.root.position, i = w.pi;
+  if (w.bye) { if ((w.wait -= dt) > 0) { idle(w, dt); return; } if (!stepWalker(w, dt, 2.6) || T > w.bye) { scene.remove(w.p.root); dachs.delete(key); } return; }
+  const ms = nowMs(), out = ms >= w.end, h = hourAt(ms), night = !out && (h >= 22.3 || h < 6.6), I = S.plots[i].items, house = I.find(o => o.type === 'guesthouse') || I.find(o => o.type === 'house');
+  w.bag.visible = out || !!w.fresh;
+  if (w.look > 0) { w.look -= dt; if (!w.seat) { const Q = hero.root.position; turn(w.p.root, Math.atan2(Q.x - P.x, Q.z - P.z), dt); idle(w, dt); return; } }
+  if (w.hid) { if (night) return; w.hid = false; w.p.root.visible = true; w.mode = ''; w.wait = 0; }
+  const mode = out ? 'out' : night ? 'night' : w.fresh ? 'in' : ''; if (w.mode !== mode) { w.mode = mode; if (w.seat) standUp(w); w.go = null; w.wait = 0; w.path = []; w.there = false; }
+  if (w.skip && w.path.length) { const e = w.path.at(-1); w.skip = false; P.x = e.x; P.z = e.z; w.path = []; } // при входе в игру гость уже на месте
+  if (w.seat) { seatPose(w, T); if ((w.wait -= dt) < 0) { standUp(w); w.wait = 1 + Math.random() * 3; } return; }
+  if (stepWalker(w, dt, 1.9)) return;
+  if (w.go) { const g = w.go; w.go = null; if (sitDown(w, i, g.id, g.pose)) { w.wait = 14 + Math.random() * 16; return; } }
+  if (w.there) { if (mode === 'night') { w.hid = true; w.p.root.visible = false; return; } if (mode === 'in') { w.fresh = false; return; } }
+  idle(w, dt); if (mode === 'out' && w.there) { const g = gateOut(i); turn(w.p.root, Math.atan2(g.x - P.x, g.z - P.z), dt); if (!w.emo && Math.random() < dt * .12) w.emo = { k: 'wave', t: T }; return; }
+  if ((w.wait -= dt) > 0) return; w.wait = 3 + Math.random() * 6;
+  if (mode) { w.there = true; w.path = route(P, i, mode === 'out' ? atCell({ x: GATE.x - 1, z: GATE.z - 1 }) : house ? nearItem(house) : atCell(GATE), mode === 'out' ? null : house?.id); return; }
+  const L = I.filter(it => def(it).seat && (seatInfo(i, it.id)?.used || 0) < SEATS[it.type].slots.length);
+  if (L.length && Math.random() < .45) { const it = L[Math.floor(Math.random() * L.length)]; w.path = route(P, i, nearItem(it), it.id); w.go = { id: it.id, pose: it.type === 'bench' || it.type === 'swing' ? 'sit' : Math.random() < .3 ? 'lie' : 'bathe' }; return; }
+  w.path = route(P, i, atCell({ x: Math.floor(Math.random() * COLS), z: 4 + Math.floor(Math.random() * (ROWS - 4)) }));
+}
+const dachAt = g => { for (const w of dachs.values()) if (w.g === g && isMine(w.pi) && !w.bye) return w; };
+function dachBubbles(seen) { // чемодан — пора проводить, угощение — уже есть чем порадовать
+  if (IN || MN || build) return; const ms = nowMs();
+  for (const st of daNow().s) {
+    const w = dachAt(st.g); if (!w || w.hid) continue; const f = st.w.find(x => x[0] === 'g'), end = ms >= daEnd(st), icon = end ? '🧳' : !st.f && haveGoods(f[1]) >= f[2] ? goodsInfo(f[1]).icon : null; if (!icon) continue;
+    const key = 'da' + st.g, m = bubbleMat(icon, end ? '#5ea65a' : '#d49a2a'); seen.add(key); let b = bubbles.get(key); if (!b) { b = new THREE.Sprite(m); b.center.set(.5, 0); b.renderOrder = 5; overlay.add(b); bubbles.set(key, b); }
+    b.material = m; b.userData = { pick: { dach: st.g, dpi: w.pi, pi: -22 }, base: w.p.root.position, up: w.seat ? 1.95 : 1.85, s: end ? 1 : .75, ph: w.pi };
+  }
+}
+function dachClick(p) {
+  const w = dachs.get(p.dpi + ':' + p.dach); if (!w || w.bye) return; w.look = 3; if (!w.seat) { w.path = []; w.go = null; w.there = false; w.wait = 3; w.emo = { k: 'wave', t: T }; } bubble(w, tr(DACHA[p.dach].hi), 5);
+  if (isMine(p.dpi)) UI.open('dacha');
+}
 // вечером хозяева ложатся спать — окна гаснут; свой дом светится всегда
 function windowsTick() {
   const ms = nowMs();
@@ -2051,7 +2105,7 @@ function pickAt() {
   views.forEach(v => { list.push(v.items); if (v.sign) list.push(v.sign); if (v.gate) list.push(v.gate.root); if (v.mail) list.push(v.mail); });
   if (!editing()) list.push(wildRoot, trG); for (const g of NG.guests.values()) if (g.mode !== 'leave') list.push(g.o); list.push(...forest.meshes);
   for (const v of decorViews.values()) list.push(v.o); others.forEach(o => list.push(o.p.root));
-  if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) for (const n of npcs) if (!n.hid) list.push(n.p.root);
+  if (fun) list.push(fun.rink, fun.hill); if (!editing() && !build) { for (const n of npcs) if (!n.hid) list.push(n.p.root); for (const w of dachs.values()) if (!w.hid) list.push(w.p.root); }
   if (fairG) list.push(fairG.g); if (shipG?.visible) list.push(shipG); if (trainG?.visible) list.push(trainG); if (H.bike && !H.riding) list.push(H.bike); if (festG) list.push(festG.g, festG.finds); if (flameG.visible) list.push(flameG); if (truckG.visible) list.push(truckG); list.push(cafeG, railG, pierG, world.pit, musG, ...world.stalls); for (const v of sites.values()) { list.push(v.g); if (v.label) list.push(v.label); } if (townTree) list.push(townTree);
   for (const h of ray.intersectObjects(list, true)) {
     const tr = h.object.userData.trees;
@@ -2104,6 +2158,7 @@ function onClick(e) {
   if (p && p.man != null) return UI.open('man', null, null, p.man); // другой игрок
   if (p && p.snow) return funClick(p.snow);
   if (p && p.cross != null) { const j = { kind: 'treasure', pi: -16, id: p.cross }; UI.close(); if (queued(j)) return walkTo([]); walkTo([]); return queueJob(j); } // крест: копать, второй клик отменяет
+  if (p && p.dach) return dachClick(p); // дачник
   if (p && p.npc) return API.friendGo(p.npc); // к жителю — поговорить
   if (p && p.critter) { const j = { kind: 'critter', pi: -10, id: p.critter }; UI.close(); if (queued(j)) return; walkTo([]); queueJob(j); return; }
   if (p && p.pet) return petClick();
@@ -2137,6 +2192,7 @@ function onClick(e) {
   if (p) {
     const it = item(p.pi, p.id), d = def(it), mine = isMine(p.pi), ed = editable(p.pi);
     if (build) { if (ed) return UI.open('bitem', p.pi, p.id); return UI.open('plot', p.pi); }
+    if (it.type === 'guesthouse' && mine) return UI.open('dacha');
     if (it.type === 'house') return ed ? UI.open('house', p.pi, p.id) : UI.open('plot', p.pi);
     if (d.seat) {
       if (H.seat && H.seat.pi === p.pi && H.seat.id === p.id) { standUp(H); return UI.close(); }
@@ -2313,6 +2369,7 @@ const API = {
   snowMan: id => { UI.close(); queueJob({ kind: 'snow', pi: -14, id }); },
   focusFair: () => { if (MN || IN) return; view.tx = FAIR.x; view.tz = FAIR.z + 1; view.dist = Math.min(view.dist, 34); },
   focusMarket: () => { if (MN || IN) return; const m = [...MARKETS].sort((a, b) => Math.abs(a.x - view.tx) - Math.abs(b.x - view.tx))[0]; view.tx = m.x; view.tz = m.z + 1; view.dist = Math.min(view.dist, 30); },
+  dachaShow: g => { const w = dachAt(g); if (w && !IN && !MN) { const P = w.p.root.position; view.tx = P.x; view.tz = P.z; view.dist = Math.min(view.dist, 26); } }, dachaCheer: (g, k) => { const w = dachAt(g); if (w && !w.seat) { w.path = []; w.go = null; w.wait = 3; w.emo = { k, t: T }; } if (w) bubble(w, k === 'love' ? '❤️' : '👋', 3, true); },
   goFloor, focusPlot, focusPit: () => { if (MN || IN) return; view.tx = PITDOOR.x; view.tz = PITDOOR.z + 3; view.dist = Math.min(view.dist, 40); },
   build: () => build, buildMode: () => buildMode, setBuild, startPlace, startMove, cancelPlace, rotatePlace, okPlace, rotateItem, focusMine,
   placing: () => PL && !PL.moving ? PL.my || PL.type : null,
@@ -2480,7 +2537,7 @@ function frame() {
   uTime.value = t; // вода, ветер — в шейдерах
   keyCam(dt); placeCam(dt); watchFps(dt);
   { const P = hero.root.position, x = P.x, z = P.z; heroTick(dt, t); bikeMove(dt, x, z); if (MN) { const dx = P.x - x, dz = P.z - z; if (Math.abs(dx) + Math.abs(dz) < 1) { view.tx += dx; view.tz += dz; } MN.pit.tick(dt, t, P); } } // в шахте камера идёт за героем
-  shipTick(t); railTick(t, dt); festTick(dt, t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); });
+  shipTick(t); railTick(t, dt); festTick(dt, t); trTick(dt); npcs.forEach(n => { npcTickWalk(n, dt); emoPose(n, !n.path.length && !n.seat && !n.fun); }); dachs.forEach((w, k) => { dachTick(w, k, dt); emoPose(w, !w.path.length && !w.seat); });
   emoPose(H, !H.path.length && !H.seat && !F && !(H.work > 0)); dropsTick(dt);
   for (const c of cars) { c.o.position.x += c.dir * c.v * dt; if (c.o.position.x > 150) c.o.position.x = -150; if (c.o.position.x < -150) c.o.position.x = 150; }
   syncTools(); skyTick(nowMs(), dt, cur, MN ? 'pit' : IN && !IN.town ? 'in' : 'out', hero.root.position, renderer.domElement.height); winterTick(t, dt, cur, (!IN || !!IN.town) && !MN, renderer.domElement.height, SKY.snow, SKY.wind); tickRings(dt); petsTick(dt, t); dogsTick(dt, t); funTick(dt, t); AL.flockTick(scene, dt); NG.guestTick(scene, dt, t, hero.root.position, H.job?.kind === 'critter' ? H.job.id : null, yardSpot); animHens(dt, t); animBubbles(t);
@@ -2491,7 +2548,7 @@ function frame() {
   if (!IN && !MN && fairG) { fairG.g.userData.tick?.(t); if (fairG.on) fairG.g.userData.roof.visible = H.seat?.pose !== 'ride'; } // катаемся — крыша не заслоняет
   if (IN) for (const r of IN.objs.values()) { const ck = r.o.userData.cook; if (ck?.visible) ROOM.steamTick(ck, t); const f = r.o.userData.fire; if (f?.visible) { M.animFlames(f.userData.flames, t); const L = f.children.at(-1); L.intensity = L.userData.base * (.85 + Math.sin(t * 9) * .08 + Math.sin(t * 23) * .06); } }
   views.forEach((v, i) => { if (!v.gate) return; const a = S.plots[i].closed ? 0 : 1.35, L = v.gate.leaves, k = Math.min(1, dt * 6); L[0].rotation.y += (a - L[0].rotation.y) * k; L[1].rotation.y += (-a - L[1].rotation.y) * k; });
-  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); festSync(); homeTick(); npcMeet(); palTick(); trSync(); windowsTick(); }
+  if ((acc1 += dt) > 1) { acc1 = 0; syncAll(); UI.tick(); UI.mapSpy(spyList()); guestSync(); fairSync(); festSync(); homeTick(); npcMeet(); palTick(); trSync(); windowsTick(); dachSync(); }
   if ((accC += dt) > .5) { accC = 0; chunksTick(); poolsSync(); wildSync(); }
   if ((acc4 += dt) > 4) { acc4 = 0; if (!net.on) npcTick(); }
   doWatch(); others.forEach(o => otherTick(o, dt, t));
@@ -2500,4 +2557,4 @@ function frame() {
   renderer.autoClear = false; renderer.clearDepth(); renderer.render(overlay, cam); renderer.autoClear = true;
 }
 renderer.setAnimationLoop(frame);
-window.__Z = { others, goTown, enterTown, railG, get trainG() { return trainG; }, UI, get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };
+window.__Z = { dachs, dachSync, others, goTown, enterTown, railG, get trainG() { return trainG; }, UI, get festG() { return festG; }, festSync, festAct, get shipG() { return shipG; }, trAt, trSync, trDone, palAt, palTalk, API, fun, throwAt, npcDecide, enterMuseum, exhibitAt, MZ, get IN() { return IN; }, leaveHouse, enterHouse, fairAct, fairSync, get fairG() { return fairG; }, NG, net, wildLive, wildSync, sky: skyForce, SKY, S, view, H, act, syncAll, heroPath, goSit, npcs, seatInfo, frame, get forest() { return forest; }, queueJob, views, decorViews, edit: editApi, setBuild, editTool, PLOTS, enterHouse, leaveHouse, setFloor, get IN() { return IN; }, get MN() { return MN; }, enterMine, leaveMine, markCell, get F() { return F; }, goFish, startPlace, commitPlace: () => commitPlace(), homeMove, homeRotate, homeUse };

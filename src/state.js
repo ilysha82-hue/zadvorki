@@ -24,6 +24,7 @@ import { FLOWERS, COLORS, BASE, SEEDLING, CROSS_TIME, SET_COINS, isFlower, parts
 
 // ?sandbox — отдельное сохранение для проверок, не трогает основное
 import { STEPS, NB_GIFT, NB_XP, isOpen, stepDone } from './newbie.js';
+import { CAST, HOST_PRIZES, ROOMS_MAX, isGuest, slotOf as daSlot, wishesOf, askers, starsOf, payOf, xpOf, hostLvl } from './dacha.js';
 export const KEY = new URLSearchParams(location.search).has('sandbox') ? 'zadvorki-sandbox' : 'zadvorki-v3';
 export const bus = new EventTarget();
 export const emit = (name, detail) => bus.dispatchEvent(new CustomEvent(name, { detail }));
@@ -32,7 +33,7 @@ export const net = { on: false, skew: 0 };
 export const now = () => Date.now() + net.skew;
 export const TREES = 520; // деревьев в лесу вокруг посёлка (world.js)
 // дубы за поперечными улицами — номера в общем списке зелени world.js; их тоже можно рубить (кусты — нет)
-export const TOWN_OAKS = [588, 619], SIDE_TREES = [714, 954]; // SIDE_TREES — лес за окраинами
+export const TOWN_OAKS = [588, 621], SIDE_TREES = [717, 957]; // SIDE_TREES — лес за окраинами
 export const chopsFor = i => 1 + ((Math.imul(i + 1, 2654435761) >>> 0) % 3); // подходов до падения дерева
 // сколько брёвен даёт подход: 1–3 по номеру дерева и подхода — браузер и сервер считают одинаково
 export const logsFor = (i, hit) => 1 + (((Math.imul(i + 1, 2246822519) ^ Math.imul(hit + 7, 3266489917)) >>> 5) % 3);
@@ -150,6 +151,28 @@ export const myWorth = it => myPrice(it, rawPrice), wishNow = () => S.mkw === Ma
 export function fireNow() {
   if (!built('fire')) return null; const f = fireAt(now()), c = S.town.fire.c, me = 'u' + (net.uid || 1), out = !!c && c.n >= FIRE_NEED;
   return { ...f, n: c?.s === f.s ? c.n : 0, by: c?.s === f.s ? c.by : {}, on: f.on && !(out && c.s === f.s), prize: out && c.by[me] && S.fr !== c.s ? c.s : null };
+}
+// дачники: комната — гостевой домик на участке или кровать на втором этаже (она числится за первым двухэтажным домом)
+export function daRooms() {
+  const L = [], up = homeLevel() >= 3 ? (S.home?.items || []).filter(o => o.f && (o.type === 'bed' || o.type === 'bed1')).length : 0, home = S.plots.findIndex(p => p?.owner === 'me' && p.house?.level >= 3);
+  S.plots.forEach((p, i) => { if (p?.owner === 'me') { if (p.items.some(o => o.type === 'guesthouse')) L.push(i); if (i === home) for (let j = 0; j < up; j++) L.push(i); } });
+  return L.slice(0, ROOMS_MAX);
+}
+export const daNow = () => S.da || { s: [], v: {}, n: 0, all: 0, u: { q: 0, g: [] }, log: [] };
+// участок со свободной комнатой, -1 — всё занято
+export function daFree() { const D = daNow(); if (D.s.length >= ROOMS_MAX) return -1; const busy = D.s.map(x => x.pi); for (const i of daRooms()) { const j = busy.indexOf(i); if (j < 0) return i; busy.splice(j, 1); } return -1; }
+export const daEnd = st => st.t + st.h * 3600e3;
+export function daHas([k, id, n]) {
+  if (k === 'u') return myPlots().some(i => uyut(i) >= n);
+  if (k === 'h') return (S.home?.items ? S.home.items.map(o => o.type) : HOME_DEFAULT.map(o => o[0])).filter(x => x === id).length >= n;
+  return S.plots.reduce((a, p) => a + (p?.owner === 'me' ? p.items.filter(o => o.type === id).length : 0), 0) >= n;
+}
+export const daOk = st => st.w.map(w => w[0] === 'g' ? !!st.f : daHas(w)); // какие желания исполнены
+export const daPayOf = (st, stars = starsOf(daOk(st))) => { const D = daNow(); return payOf(st, stars, D.v[st.g]?.[1], hostLvl(D.n)); };
+// кто просится сейчас: { g, h, w, l }
+export function daAsk() {
+  const D = daNow(), q = daSlot(now()), took = D.u.q === q ? D.u.g : [], l = level().lvl, can = new Set(orderPool().map(x => x[0]));
+  return askers(uidN(), q, D.s.filter(x => !took.includes(x.g)).map(x => x.g)).filter(x => !took.includes(x.g)).map(x => ({ ...x, l, w: wishesOf(uidN(), x.g, q, l, can) }));
 }
 export const patientNow = () => { const d = nightOf(now()); return { ...patientOf(uidN(), d, holiday(now())), d, ok: S.hl === d }; };
 export const cafeNow = () => cafeRun(S.cf || newCafe(now()), now(), uidN(), rawPrice, nightOf); // меню, выручка и гости на эту минуту
@@ -345,6 +368,7 @@ export const GOALS = [
   { text: 'Съездите на поезде в городок', done: () => (S.rl?.tr || 0) >= 1, reward: 100 },
   { text: 'Сшейте или соберите вещь своей расцветки', done: () => (S.mkn || 0) >= 1, reward: 200 },
   { text: 'Накормите гостя в своём кафе', done: () => (S.cf?.n || 0) >= 1, reward: 200 },
+  { text: 'Проводите довольного дачника', done: () => (S.da?.n || 0) >= 1, reward: 250 },
 ];
 // цели выполняются в любом порядке: видны сразу три; S.gd — номера выполненных (раньше был один счётчик S.goal)
 const doneGoals = () => Array.isArray(S.gd) ? S.gd : Array.from({ length: S.goal || 0 }, (_, i) => i);
@@ -830,6 +854,24 @@ export const act = {
   cafeCash() {
     const c = cafeNow(), q = c.g || 0; if (!c.cash) return 'Нельзя'; const coins = c.cash, was = cafeLvl(c.n - q), lvl = cafeLvl(c.n); c.cash = c.g = 0; S.cf = c; train('cook', q * 2); gain(coins, q * 3); done(); return { coins, g: q, lvl, up: lvl > was };
   },
+  // дачники: принять, угостить, проводить
+  daTake(g, h) {
+    if (!isGuest(g)) return 'Нельзя'; const a = daAsk().find(x => x.g === g && x.h === h); if (!a) return 'Гость уже передумал'; const pi = daFree(); if (pi < 0) return 'Все комнаты заняты';
+    const D = daNow(), q = daSlot(now()), t = now(); if (D.u.q !== q) D.u = { q, g: [] }; D.u.g.push(g); D.s.push({ g, pi, t, h, w: a.w, f: 0, l: a.l }); D.all++; S.da = D;
+    const p = S.plots[pi]; p.dg = [...(p.dg || []).filter(x => x.g !== g), { g, t, e: t + h * 3600e3 }]; done(); return { g, pi };
+  },
+  daServe(g) {
+    const st = daNow().s.find(x => x.g === g); if (!st || st.f) return 'Нельзя'; const [, k, n] = st.w.find(x => x[0] === 'g'); if (haveGoods(k) < n) return 'Пока не хватает товара';
+    takeGoods(k, n); st.f = 1; done(); return { k, n };
+  },
+  daPay(g) {
+    const D = daNow(), i = D.s.findIndex(x => x.g === g), st = D.s[i]; if (!st) return 'Нельзя'; if (now() < daEnd(st)) return 'Гость ещё отдыхает';
+    const stars = starsOf(daOk(st)), coins = daPayOf(st, stars), xp = xpOf(st, stars), was = hostLvl(D.n), v = D.v[g] || [0, 0]; D.s.splice(i, 1); D.v[g] = [v[0] + 1, v[1] + (stars === 5 ? 1 : 0)];
+    let prize = null, gift = null; if (stars >= 4) { D.n++; prize = HOST_PRIZES.find(p => p[0] === D.n)?.[1] || null; if (prize) award('won', prize); }
+    if (stars === 5 && st.h >= 3) { const [k, n] = CAST[g].gift; if (addTo(S.store, k, n, Math.round(n * rawPrice(k)))) gift = [k, n]; }
+    D.log = [{ g, s: stars, c: coins, n: v[0] }, ...D.log].slice(0, 6); S.da = D; const p = S.plots[st.pi]; if (p?.dg) { p.dg = p.dg.filter(x => x.g !== g); if (!p.dg.length) delete p.dg; }
+    gain(coins, xp); done(); return { g, pi: st.pi, stars, coins, xp, gift, prize, lvl: hostLvl(D.n), up: hostLvl(D.n) > was, n: v[0] };
+  },
   shipLoad(j) {
     const t = now(), H = S.sh; if (!docked(t) || H?.v !== voyage(t)) return 'Теплоход уже ушёл'; const o = int(j) && H.o[j]; if (!o || o.f >= o.n) return 'Нельзя';
     const n = Math.min(o.n - o.f, haveGoods(o.k)); if (!n) return 'Пока не хватает товара';
@@ -1117,6 +1159,7 @@ export const act = {
     const p1 = S.plots[i1], d = def(it);
     if (i0 !== i1 && d.unique && p1.items.some(o => o.type === it.type)) return t('{} там уже есть', t(d.name));
     if (!canPlace(p1.items, { ...it, x, z, r }, it.id)) return 'Здесь не помещается';
+    if (i0 !== i1 && it.type === 'guesthouse' && S.da?.s.some(x => x.pi === i0)) return 'В домике живёт гость';
     if (i0 !== i1) {
       S.plots[i0].items.splice(S.plots[i0].items.indexOf(it), 1); p1.items.push(it);
       if (it.type === 'house') { p1.house = S.plots[i0].house; S.plots[i0].house = null; }
@@ -1129,6 +1172,7 @@ export const act = {
     const p = S.plots[i], it = item(i, id);
     if (!it || !editable(i)) return 'Нельзя';
     if (it.type === 'house' && !isTown(i)) return 'Дом продать нельзя — его можно переставить';
+    if (it.type === 'guesthouse' && S.da?.s.some(x => x.pi === i)) return 'В домике живёт гость';
     if (it.v && isMine(i) && !addTo(S.store, it.v, 1, RES[it.v].price)) return 'Склад дома полон — продайте что-нибудь'; // сорт с клумбы — на склад
     p.items.splice(p.items.indexOf(it), 1);
     if (!isTown(i)) S.coins += Math.floor(def(it).price / 2);

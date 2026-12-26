@@ -20,6 +20,8 @@ import { WORK_DAY, LESSON, DEP_MAX, DEP_DAYS } from './data.js';
 import { fireNow, patientNow } from './state.js';
 import { FIRE_NEED, FIRE_THANKS } from './rescue.js';
 import { cafeNow } from './state.js';
+import { daRooms, daNow, daFree, daAsk, daOk, daHas, daEnd, daPayOf } from './state.js';
+import { CAST, HOST, SLOT as DASLOT, hostLvl, starsOf, payOf, reviewOf } from './dacha.js';
 import { CAFE_LV, CAFE_STACK, cafeLvl, cafeSlots, favOf } from './cafe.js';
 import { CAFE } from './layout.js';
 import { workLeft, depNow, filmNow, showBy, today } from './state.js';
@@ -504,7 +506,23 @@ function cafePanel() {
   if (c.log.length) h += `<h3>${t('Гости')}</h3><div class="rks">${c.log.map(e => `<div class="rk"><b>${goodsInfo(e.k).icon}</b><span>${e.w < 0 ? '🎩 ' + t('Горожанин') : t(NEIGHBORS[e.w].name)}</span><em>${coin(e.c)}</em></div>`).join('')}</div>`;
   return h;
 }
-// недельные конкурсы: рыбацкий турнир и конкурс дворов
+// дачники: кто живёт, кто просится, отзывы
+const daWish = ([k, id, n], ok) => { const nm = k === 'u' ? t('Уют') : t(k === 'g' ? goodsInfo(id).name : (k === 'y' ? ITEMS : FURN)[id].name), ic = k === 'u' ? '🌷' : k === 'g' ? `<span class="gic">${goodsInfo(id).icon}</span>` : img(k === 'y' ? itemIcon(id) : furnIcon(id), (k === 'y' ? ITEMS : FURN)[id].icon, 'fi'); return `<button class="daw ${ok ? 'ok' : ''}" data-a="dahint" data-v="${esc(nm + (n > 1 ? ' ×' + n : ''))}" title="${esc(nm)}">${ic}${n > 1 ? `<small>${n}</small>` : ''}${ok ? '<b>✔</b>' : ''}</button>`; };
+const stars5 = n => `<i class="tier">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</i>`;
+function dachaPanel() {
+  const D = daNow(), n = now(), l = hostLvl(D.n), a = HOST[l - 1], z = HOST[l], rooms = Math.max(daRooms().length, D.s.length), free = daFree() >= 0, lov = g => (D.v[g]?.[1] ? ` <small class="dah">❤️${D.v[g][1]}</small>` : '');
+  let h = `<h2>🧳 ${t('Дачники')}</h2><div class="cfl"><b>${'★'.repeat(l)}${'☆'.repeat(5 - l)}</b><div class="pb"><div style="width:${z ? (D.n - a) / (z - a) * 100 : 100}%"></div></div><small>🛏️ ${D.s.length}/${rooms}</small></div>`;
+  for (const st of D.s) {
+    const C = CAST[st.g], ok = daOk(st), end = daEnd(st), out = n >= end, f = st.w.find(x => x[0] === 'g'), can = !st.f && haveGoods(f[1]) >= f[2];
+    h += `<div class="dac ${out ? 'out' : ''}"><button class="dai" data-a="dashow" data-v="${st.g}">${C.icon}</button><div class="dab"><b>${t(C.name)}${lov(st.g)}</b><div>${stars5(starsOf(ok))} · ${coin(daPayOf(st))}</div>${out ? '' : `<div class="pb"><div style="width:${(n - st.t) / (end - st.t) * 100}%"></div></div>`}</div><small>${out ? '🧳' : fmt((end - n) / 1000)}</small>
+      <div class="daws">${st.w.map((w, i) => daWish(w, ok[i])).join('')}${out ? `${can ? `<button class="ghost" data-a="daserve" data-v="${st.g}">${t('Угостить')}</button>` : ''}<button class="ok" data-a="dapay" data-v="${st.g}">${t('Проводить')}</button>` : st.f ? '' : `<button class="ok" data-a="daserve" data-v="${st.g}" ${can ? '' : 'disabled'}>${t('Угостить')}</button>`}</div></div>`;
+  }
+  const L = daAsk(); h += `<h3>${t('Хотят приехать')} <small class="dat">⏳ ${fmt((DASLOT - n % DASLOT) / 1000)}</small></h3>`;
+  for (const x of L) { const C = CAST[x.g], st = { ...x, f: 1 }; h += `<div class="dac"><span class="dai">${C.icon}</span><div class="dab"><b>${t(C.name)}${lov(x.g)}</b><div>⏱ ${x.h} ${t('ч')} · ${t('до {}', coin(payOf(st, 5, D.v[x.g]?.[1], l)))}</div></div><div class="daws">${x.w.map(w => daWish(w, w[0] === 'g' ? haveGoods(w[1]) >= w[2] : daHas(w))).join('')}<button class="ok" data-a="datake" data-v="${x.g}" data-n="${x.h}" ${free ? '' : 'disabled'}>${t('Принять')}</button></div></div>`; }
+  if (D.log.length) h += `<h3>📖 ${t('Отзывы')}</h3>${D.log.map(e => `<div class="dar"><span>${CAST[e.g].icon}</span><div>${stars5(e.s)}<p>${t(reviewOf(e.g, e.s, e.n))}</p></div><em>${coin(e.c)}</em></div>`).join('')}`;
+  return h;
+}
+// недельные конкурсы: рыбацкий// недельные конкурсы: рыбацкий турнир и конкурс дворов
 let ctb = 'fish', cdata = null, cAt = 0;
 const cload = () => { cAt = Date.now(); cups('list').then(cgot); };
 function cgot(j) { if (j.cups) cdata = j.cups; if (cur?.kind === 'cups') render(); return j; }
@@ -614,7 +632,7 @@ export function inside(on, floor, text) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'cafe' || cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship' || cur?.kind === 'rail') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'cups' && Date.now() - cAt > 10000) cload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'cafe' || cur?.kind === 'dacha' || cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship' || cur?.kind === 'rail') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'cups' && Date.now() - cAt > 10000) cload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -714,6 +732,7 @@ function render() {
   else if (kind === 'fair') h += fairPanel(ex);
   else if (kind === 'cups') h += cupsPanel();
   else if (kind === 'cafe') h += cafePanel();
+  else if (kind === 'dacha') h += dachaPanel();
   else if (kind === 'museum') h += museumPanel();
   else if (kind === 'sky') h += skyPanel();
   else if (kind === 'daily') h += dailyPanel();
@@ -780,7 +799,7 @@ function render() {
     const real = p.house, hs = htry && htry.pi === pi ? { ...real, ...htry.h } : real, L = real.level || 1, nx = HOUSE_LEVELS[L], town = isTown(pi), tab = town && htab === 'inv' ? 'look' : htab;
     h += `<h2>${t(HOUSE_LEVELS[L - 1].name)}</h2>`;
     h += `<div class="ptabs">${[['inv', '📦', 'Инвентарь'], ['look', '🎨', 'Внешний вид'], ['up', '🔨', 'Улучшения']].filter(x => !town || x[0] !== 'inv').map(([k, ic, n]) => `<button data-a="htab" data-v="${k}" class="${tab === k ? 'on' : ''}">${ic} ${t(n)}</button>`).join('')}</div>`;
-    if (!town && isMine(pi)) h += `<div class="row"><button data-a="enter" class="ok">🚪 ${t('Войти в дом')}</button></div>`;
+    if (!town && isMine(pi)) h += `<div class="row"><button data-a="enter" class="ok">🚪 ${t('Войти в дом')}</button>${daRooms().length || daNow().s.length ? `<button data-a="daopen">🧳 ${t('Дачники')}</button>` : ''}</div>`;
     if (tab === 'inv') {
       const total = storeTotal(), bn = bagCount();
       h += `<h3>🏠</h3>${invGrid('store')}<h3>🎒 ${bn}/${bagCap()}</h3>${invGrid('bag')}${invBar(['bag', 'store'])}`;
@@ -927,6 +946,16 @@ function onPanel(e) {
   if (a === 'mzhint') return toast(`${t(exInfo(v).name)}${hasEx(S, v) ? ' ✔' : ': ' + t(hintOf(v))}`);
   if (a === 'mzgive') { A.museumGive(v); return render(); }
   if (a === 'mzprize') { const r = act.museumPrize(mzHall); if (typeof r === 'string') return err(r); toast(`${FURN[r.p].icon} ${t(FURN[r.p].name)} · ${coin(r.coins)}`, 'big'); if (r.all) setTimeout(() => toast('🏛️ ' + t('Музей собран целиком!'), 'big'), 1500); return render(); }
+  if (a === 'daopen') return open('dacha');
+  if (a === 'dahint') return toast(v);
+  if (a === 'dashow') return A.dachaShow(v);
+  if (a === 'datake') { const r = act.daTake(v, +b.dataset.n); if (r && r.g) toast(`🧳 ${CAST[v].icon} ${t(CAST[v].name)}`, 'big'); return err(r); }
+  if (a === 'daserve') { const r = act.daServe(v); if (r && r.k) { toast(`${goodsInfo(r.k).icon} → ${CAST[v].icon} ❤️`); A.dachaCheer(v, 'love'); } return err(r); }
+  if (a === 'dapay') {
+    A.dachaCheer(v, 'wave'); const r = act.daPay(v); if (!r || !r.g) return err(r);
+    toast(`${CAST[v].icon} ${'★'.repeat(r.stars)} +${coin(r.coins)} · ⭐${r.xp}`, 'big'); let q = 900; const more = m => { setTimeout(() => toast(m, 'big'), q); q += 900; };
+    if (r.gift) more(`🎁 ${goodsInfo(r.gift[0]).icon} ${t(goodsInfo(r.gift[0]).name)} ×${r.gift[1]}`); if (r.prize) more(`🎁 ${FURN[r.prize].icon} ${t(FURN[r.prize].name)}!`); if (r.up) more(`🧳 ${'★'.repeat(r.lvl)}`); return;
+  }
   if (a === 'cfput') { const r = act.cafePut(v, +b.dataset.n); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'cfback') { const r = act.cafeBack(v); if (typeof r === 'string') return err(r); return render(); }
   if (a === 'cfcash') { const r = act.cafeCash(); if (typeof r === 'string') return err(r); toast(`☕ +${coin(r.coins)} · ⭐${r.g * 3}`, 'big'); if (r.up) setTimeout(() => toast(`☕ ${t('Кафе')}: ${'★'.repeat(r.lvl)}`, 'big'), 900); return render(); }
