@@ -4,6 +4,7 @@
 import { S, act, net, emit, save } from './state.js';
 import { newMarket, marketTick, marketSell, marketBuy, marketTake, marketView } from './market.js';
 import { newFair, fairTick, fairOp, fairView } from './fair.js';
+import { newCups, cupsTick, cupOp, cupView } from './cups.js';
 import { now } from './state.js';
 import { CHAT_MAX } from './data.js';
 import { PLOTS, addPlot, plotChunk, chunkOf } from './layout.js';
@@ -135,6 +136,12 @@ export function fair(op, b = {}) {
   if (net.on) return queue(async () => { const q = req(), j = await call('fair', { op, ...b, ...q }); if (j.me && !pending) apply(j, q); return j; });
   const F = S.fw ??= newFair(), name = () => S.name || ''; fairTick(F, () => S, name, now()); const r = fairOp(F, 1, S, { ...b, op }, now());
   emit('change'); save(); return Promise.resolve({ ...r, fair: fairView(F, 1, name, now()) });
+}
+// недельные конкурсы: op — list, enter, vote
+export function cups(op, b = {}) {
+  if (net.on) return queue(async () => { const q = req(), j = await call('cups', { op, ...b, ...q }); if (j.me && !pending) apply(j, q); return j; });
+  const C = S.cups ??= newCups(), U = [[1, S]], name = () => S.name || ''; cupsTick(C, U, S.plots, name, now()); const r = cupOp(C, 1, S, S.plots, { ...b, op });
+  emit('change'); save(); return Promise.resolve({ ...r, cups: cupView(C, 1, U, S.plots, name, now()) });
 }
 export function admin(op, data = {}) {
   pending++;

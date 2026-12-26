@@ -38,6 +38,7 @@ import * as CHAT from './chat.js';
 import { cow } from './models-high.js';
 import * as AL from './alive.js';
 import * as NG from './night.js';
+import { THEMES } from './cups.js';
 import { fairOn, fairNext, SHOTS } from './fair.js';
 import { fairField, sitOn, SPOTS, BLOCKS } from './fair-art.js';
 import { openTir } from './tir.js';
@@ -229,6 +230,11 @@ const fenceTry = {}; // примерка ограды до покупки: уч�
 function previewFence(i, style) { if (style) fenceTry[i] = style; else delete fenceTry[i]; syncPlot(i); }
 const houseTry = {}; // примерка покраски дома до оплаты: участок → {ключ: значение}
 function previewHouse(i, h) { if (h && Object.keys(h).length) houseTry[i] = h; else delete houseTry[i]; syncPlot(i); }
+function plaque(q) { // деревянная стойка с медалью и значком темы
+  const g = new THREE.Group(), k = new Kit(.02), c = ['#f0b429', '#c3ccd4', '#cd7f42'][q.n - 1]; k.cyl(.05, .06, 1.1, '#7a5232', 0, .55, 0, 0, 0, 0, 8); k.box(.86, .66, .07, '#8a5d38', 0, 1.3, 0, 0, 0, 0, .04); k.box(.96, .08, .16, '#6b4628', 0, 1.67, 0, 0, 0, 0, .02); k.torus(.42, .025, c, 0, 1.3, .03, 0, 0, 0); k.ball(.07, c, 0, 1.77, 0, 1, 1, 1, 10);
+  const m = k.mesh(); m.castShadow = true; g.add(m); const f = new THREE.Mesh(new THREE.PlaneGeometry(.78, .58), new THREE.MeshStandardMaterial({ roughness: .8, map: canvasTex(256, 190, x => { x.fillStyle = '#fff4d8'; x.fillRect(0, 0, 256, 190); x.strokeStyle = c; x.lineWidth = 12; x.strokeRect(6, 6, 244, 178); x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '92px serif'; x.fillText(THEMES[q.t].icon, 88, 100); x.fillText(['🥇', '🥈', '🥉'][q.n - 1], 178, 100); }) }));
+  f.position.set(0, 1.3, .04); g.add(f); return g;
+}
 function syncPlot(i) {
   const P = S.plots[i], v = views[i]; if (!v || !P) return;
   const style = fenceTry[i] || (P.owner === 'town' && PUBLIC[P.pub?.kind]?.fence) || P.fence; // у общественных — своя оградка
@@ -254,6 +260,7 @@ function syncPlot(i) {
   if (hasMail && !v.mail) { v.mail = M.mailbox(); v.mail.position.set(1.5, 0, PD / 2 + .42); tag(v.mail, { mail: i }); v.g.add(v.mail); }
   if (!hasMail && v.mail) { v.g.remove(v.mail); v.mail = null; }
   if (v.mail) v.mail.userData.flag.rotation.z = P.owner === 'me' && (S.mail || []).some(m => !m.r) ? 0 : -Math.PI / 2;
+  { const q = P.plq, key = q ? q.n + ':' + q.t : ''; if ((v.pq || '') !== key) { if (v.po) v.g.remove(v.po); v.po = q ? plaque(q) : null; if (v.po) { v.po.position.set(-1.9, 0, PD / 2 + .3); tag(v.po, { cup: 1 }); v.g.add(v.po); } v.pq = key; } } // табличка победителя конкурса дворов
   const seen = new Set(); let house = houseTry[i] ? { ...P.house, ...houseTry[i] } : P.house;
   if (WINTER && house && !hasMail && P.owner && P.owner !== 'town') house = { ...house, ext: { ...house.ext, garland: 1 } }; // жители украшают дома сами
   const xl = house?.ext?.garland ? 'g' : WINTER && P.owner === 'town' ? 't' : '';
@@ -1036,8 +1043,8 @@ function fishTick(dt, t) {
     if (F.t > 1.15) {
       f.visible = false; const j = F.job, r = act.fish(F.x, F.z);
       if (typeof r === 'string') { H.job = null; stopFish(); return UI.toast(r, 'bad'); }
-      UI.floater({ x: P.x, y: 2, z: P.z }, `${goodsInfo(r.k).icon} +${r.n} 🎒 <small>+${r.xp} ⭐</small>`, 'plant');
-      scrapGot(r); if (FISH[r.k].rare) { pop(P.x, 1, P.z); UI.toast(`${RES[r.k].icon} ${tr(RES[r.k].name)}!`, 'big'); }
+      UI.floater({ x: P.x, y: 2, z: P.z }, `${goodsInfo(r.k).icon} +${r.n} 🎒 <small>${UI.kgs(r.kg)}</small>`, 'plant');
+      scrapGot(r); if (r.cup) { UI.toast(`🎣 ${tr('Турнир')}: ${UI.kgs(r.kg)}`, 'big'); H.emo = { k: 'clap', t: T }; } else if (r.rec && S.st.fish > 1) UI.toast(`⚖️ ${tr('Рекорд')}: ${tr(RES[r.k].name)} ${UI.kgs(r.kg)}`); if (FISH[r.k].rare) { pop(P.x, 1, P.z); UI.toast(`${RES[r.k].icon} ${tr(RES[r.k].name)}!`, 'big'); }
       if (bagFull()) { H.job = null; stopFish(); return UI.toast('Рюкзак полон — выложите добычу дома', 'bad'); }
       return cast(j); // закидываем снова, пока не уйдёт
     }
@@ -1984,6 +1991,7 @@ function onClick(e) {
   if (p && p.pet) return petClick();
   if (p && p.xt) { UI.close(); walkTo([]); queueJob({ kind: 'xgift', pi: -6 }); return; }
   if (p && p.site) { UI.close(); walkTo([]); queueJob({ kind: 'site', pi: -8, id: p.site }); return; } // общая стройка
+  if (p && p.cup) return UI.open('cups', null, null, 'yard');
   if (p && p.fair) { UI.close(); if (H.seat?.pose === 'ride') return standUp(H); walkTo([]); queueJob({ kind: 'fair', pi: -11, id: p.fair }); return; } // ярмарка
   if (p && p.market) { UI.close(); walkTo([]); queueJob({ kind: 'market', pi: -7, id: 0 }); return; } // рынок: подойти к прилавку
   if (p && p.museum) { UI.close(); walkTo([]); queueJob({ kind: 'museum', pi: -12, id: 0 }); return; }

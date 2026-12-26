@@ -11,6 +11,7 @@ import { t } from './i18n.js';
 import { diggable, exposed, dropOf } from './pit.js';
 import { HALLS, RARE, hasEx, hallFull } from './museum.js';
 import { PALS, HEARTS, PTS, COINS, HELP_CUT, isPal, isGoods, tasteOf, heartsOf, wishFor } from './friends.js';
+import { kgOf, weigh } from './cups.js';
 import { PARTS, LUCK, SPOTS, TREASURE_PRIZES, rnd as trRnd, newMap, lootOf, mapLeft } from './treasure.js';
 import { BIKE, BIKE_COLORS, CARTS, cartAdd } from './bike.js';
 import { voyage, docked, shipGoods, cargoFor, cargoBonus, SHIP_PRIZES } from './ship.js';
@@ -492,11 +493,11 @@ export const act = {
   // рыбалка: вытащить рыбу из точки реки
   fish(x, z) {
     if (typeof x !== 'number' || typeof z !== 'number' || !waterAt(x, z)) return 'Здесь не порыбачить';
-    const k = fishFor(x, z), xp = FISH[k].xp;
+    const k = fishFor(x, z), xp = FISH[k].xp, kg = kgOf(k, uidN(), S.st.fish || 0, S.skills?.fisher || 0);
     if (bagCount() >= bagCap() || slotFor(S.bag, k) < 0) return 'Рюкзак полон — выложите добычу дома';
     const n = Math.min(bagCap() - bagCount(), toolLv('rod') >= 3 ? 2 : 1);
-    addTo(S.bag, k, n, n * RES[k].price); const map = scrap('fish'); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
-    return { k, n, xp, map };
+    addTo(S.bag, k, n, n * RES[k].price); const map = scrap('fish'), W = weigh(S, k, kg, now()); bump('fish'); train('fisher', xp); gain(0, xp); checkGoals(); save(); emit('change');
+    return { k, n, xp, map, kg, ...W };
   },
   // шахта: вырубить клетку, к которой есть проход; S.dug — общие выработки (клетка → когда)
   dig(i) {

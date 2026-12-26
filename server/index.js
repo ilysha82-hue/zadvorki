@@ -19,6 +19,7 @@ const { PLOTS, PW, PD, addPlot, plotFree, streetFree, chunkOf, fp, BASE, STATIC 
 const { PITW, PITH, PZ, REGROW_PIT, pitPos } = await import('../src/pit.js');
 const Mk = await import('../src/market.js');
 const Fr = await import('../src/fair.js');
+const Cu = await import('../src/cups.js');
 const { skillUp, TOOL_SKILL, EMOTES, NEIGHBORS, CHAT_MAX, MY_PLOT, ITEMS, DECOR_CATS, PUBLIC, TOOL_SPEED, levelOf } = await import('../src/data.js');
 const { cleanDo } = await import('../src/doing.js');
 St.net.on = true; St.net.srv = true;
@@ -59,7 +60,7 @@ const q = {
 
 // ---------- общая улица и игроки в памяти ----------
 const W = (() => { try { return JSON.parse(q.world.get()?.data); } catch { return null; } })() || { nid: 1, chop: {}, plots: [] };
-W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket(); W.fair ??= Fr.newFair(); W.town ??= {}; W.likes ??= {}; W.chat ??= []; W.mute ??= {};
+W.chop ??= {}; W.dug ??= {}; W.gone ??= {}; W.extra ??= []; W.decor ??= []; W.market ??= Mk.newMarket(); W.fair ??= Fr.newFair(); W.cups ??= Cu.newCups(); W.town ??= {}; W.likes ??= {}; W.chat ??= []; W.mute ??= {};
 // посёлок вырос (Заречье): новые участки встают сразу за прежними, участки из редактора сдвигаются за них
 { const was = W.plots.length ? W.plots.length - W.extra.length : STATIC; if (was < STATIC && W.plots.length > was) W.plots.splice(was, 0, ...Array.from({ length: STATIC - was }, St.emptyPlot)); W.static = STATIC; }
 for (const e of W.extra) addPlot(e); // участки из редактора карты — после исходных, по порядку
@@ -286,10 +287,21 @@ function market(u, b) {
   return { ...r, lots: Mk.marketView(M, u.id, id => (users.has(id) ? nameOf(users.get(id)) : '…')) };
 }
 
+// ---------- недельные конкурсы (правила — src/cups.js) ----------
+const cupUsers = () => [...users.values()].map(o => [o.id, o.data]);
+function cupWalk() { const r = Cu.cupsTick(W.cups, cupUsers(), W.plots, fairName); if (r.ch) worldDirty = true; for (const id of r.paid) userDirty.add(id); for (const i of r.plq) touchPlot(i); }
+function cups(u, b) {
+  cupWalk(); let r = {};
+  if (b.op !== 'list') {
+    if (Date.now() - (u.last.cups || 0) < 300) return { error: 'Слишком быстро' };
+    u.last.cups = Date.now(); r = Cu.cupOp(W.cups, u.id, u.data, W.plots, b); if (r.ok) { worldDirty = true; userDirty.add(u.id); }
+  }
+  return { ...r, cups: Cu.cupView(W.cups, u.id, cupUsers(), W.plots, fairName) };
+}
 // ---------- ярмарка выходного дня (правила — src/fair.js) ----------
 const fairName = id => (users.has(id) ? nameOf(users.get(id)) : '…');
 function fairWalk() { const r = Fr.fairTick(W.fair, dataOf, fairName); if (r.ch) worldDirty = true; for (const id of r.paid) userDirty.add(id); }
-setInterval(fairWalk, 20e3); fairWalk();
+setInterval(() => { fairWalk(); cupWalk(); }, 20e3); fairWalk(); cupWalk();
 function fair(u, b) {
   fairWalk(); let r = {};
   if (b.op !== 'list') {
@@ -436,6 +448,7 @@ http.createServer(async (req, res) => {
   if (p === '/api/top') return send(res, 200, top(u));
   if (p === '/api/market') { const r = market(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/fair') { const r = fair(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
+  if (p === '/api/cups') { const r = cups(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/chat') { const r = chat(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/mail') { const r = mailSend(u, b); return send(res, r.error ? 400 : 200, { ...r, ...sync(u, b) }); }
   if (p === '/api/state' || p === '/api/tick') { // где я стою; кто рядом; что поменялось в моих чанках

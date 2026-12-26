@@ -4,7 +4,8 @@ import { t, LANG, setLang, money } from './i18n.js';
 import * as CHAT from './chat.js';
 import { wildKinds } from './wild.js';
 import { DAY as WDAY, WEATHER, WET, SLOT, weatherOf, weatherAt, iconAt, clockAt, isNight, slotOf } from './weather.js';
-import { ME, logout, top, sendMail, market, fair } from './net.js';
+import { ME, logout, top, sendMail, market, fair, cups } from './net.js';
+import { THEMES, KG, cupEnd, cupWeek, fishOf, themeOf } from './cups.js';
 import { CONTESTS, TRIES, FAIR_SHOP, PLACES, fairEnd, fairNext, mine as fairMine } from './fair.js';
 import { PLOTS, PW, PD, ROADS, CROSSES, CROSS2, ALL_PATHS, gateOut, RIVER, QUAY, QUAY_X, BRIDGES, PITDOOR, MARKETS, SITES, FAIR, MUSEUM } from './layout.js';
 import { FLOWERS, SPECIES, COLORS, BASE, SEEDLING, CROSS_TIME, partsOf } from './flowers.js';
@@ -92,7 +93,7 @@ export function init(api) {
   addEventListener('keydown', e => { if ((e.key === 'c' || e.key === 'с') && !e.repeat && !e.target.closest('input,textarea')) $('#hbtn').click(); });
   $('#mine').onclick = () => A.focusMine();
   $('#gfx').onclick = () => cur && cur.kind === 'settings' ? close() : open('settings');
-  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
+  $('#goal').addEventListener('click', e => { if (e.target.closest('.bkb')) return A.bikeToggle(); if (e.target.closest('.fsb')) return cur && cur.kind === 'fest' ? close() : open('fest'); if (e.target.closest('.shb')) return A.shipGo(); if (e.target.closest('.rlb')) return A.railGo(); if (e.target.closest('.trb')) return cur && cur.kind === 'treasure' ? close() : open('treasure'); if (e.target.closest('.cub')) return cur && cur.kind === 'cups' ? close() : open('cups'); if (e.target.closest('.dly')) return cur && cur.kind === 'daily' ? close() : open('daily'); if (e.target.closest('.wth')) cur && cur.kind === 'sky' ? close() : open('sky'); });
   $('#topb').onclick = () => cur && cur.kind === 'top' ? close() : open('top');
   $('#hlp').onclick = () => $('#help').showModal();
   $('#hclose').onclick = () => $('#help').close();
@@ -470,6 +471,30 @@ function museumPanel() {
     + `<div class="inv big mz">${Z.k.map(k => { const got = hasEx(S, k), can = !got && Z.give && haveGoods(k) > 0, q = exInfo(k); return `<button class="cell ${got || can ? 'f' : 'no'} ${got ? 'got' : ''}" data-a="${can ? 'mzgive' : 'mzhint'}" data-v="${k}" title="${t(q.name)}"><span>${q.icon}</span>${got ? '<b>✔</b>' : can ? '<b>＋</b>' : ''}</button>`; }).join('')}</div>`
     + `<div class="line"><span class="li">${img(furnIcon(Z.prize), p.icon, 'fi')}</span><div><b>${t(p.name)}</b><div class="ab">${coin(300)} · +60 ⭐</div></div>${took ? '<span class="ab okk">✔</span>' : `<button data-a="mzprize" ${full ? '' : 'disabled'}>${t('Забрать')}</button>`}</div>`;
 }
+// недельные конкурсы: рыбацкий турнир и конкурс дворов
+let ctb = 'fish', cdata = null, cAt = 0;
+const cload = () => { cAt = Date.now(); cups('list').then(cgot); };
+function cgot(j) { if (j.cups) cdata = j.cups; if (cur?.kind === 'cups') render(); return j; }
+export const kgs = s => `${s.toFixed(2).replace('.', LANG === 'en' ? '.' : ',')} ${t('кг')}`;
+function cupsPanel() {
+  const n = now(), left = cupEnd(n) - n, d = Math.floor(left / 864e5), who = e => esc(e.me ? S.name || ME.login || t('Вы') : e.npc ? t(e.w) : e.w), med = i => ['🥇', '🥈', '🥉'][i - 1] || i;
+  let h = `<h2>🏅 ${t('Конкурсы')}</h2><div class="ptabs">${[['fish', '🎣 ' + t('Турнир')], ['yard', '🏡 ' + t('Дворы')]].map(([k, q]) => `<button data-a="cuptab" data-v="${k}" class="${ctb === k ? 'on' : ''}">${q}</button>`).join('')}</div>`;
+  if (!cdata) return h + '<div class="ab">…</div>';
+  const clock = `<div class="ab">⏳ ${d ? d + ' ' + t('дн.') + ' ' : ''}${fmt((left - d * 864e5) / 1000)}</div>`, pr = `<div class="ab fpr">${PLACES.map((p, i) => `<span>${med(i + 1)} ${coin(p.coins)} · 🏆${!i ? ctb === 'fish' ? ' · 🐟' : ' · 🪧' : ctb === 'yard' ? ' · 🪧' : ''}</span>`).join('')}</div>`;
+  if (ctb === 'fish') {
+    const F = cdata.fish, g = goodsInfo(F.k), row = e => `<div class="rk ${e.me ? 'me' : ''}"><b>${med(e.pl)}</b><span>${who(e)}</span><em>${kgs(e.kg)}</em></div>`;
+    h += `<div class="cuph"><span class="gic">${g.icon}</span><div><b>${t('Рыба недели')}: ${t(g.name)}</b>${clock}</div></div><div class="rks">${F.L.map(row).join('')}</div>${pr}`;
+    if (S.rec) h += `<h3>⚖️ ${t('Мои рекорды')}</h3><div class="crec">${Object.keys(KG).filter(k => S.rec[k]).map(k => `<span title="${t(goodsInfo(k).name)}">${goodsInfo(k).icon}<b>${kgs(S.rec[k])}</b></span>`).join('')}</div>`;
+    if (F.last?.win.length) h += `<h3>${t('Прошлая неделя')} · ${t(goodsInfo(F.last.k).name)}</h3><div class="rks">${F.last.win.map(row).join('')}</div>`;
+    return h;
+  }
+  const Y = cdata.yard, T = THEMES[Y.t], mine = S.plots.map((p, i) => i).filter(i => S.plots[i]?.owner === 'me'), inn = Y.L.find(e => e.me);
+  h += `<div class="cuph"><span class="cic">${T.icon}</span><div><b>${t(T.name)}</b>${clock}</div></div><div class="cth">${T.k.map(k => `<span title="${t(ITEMS[k].name)}">${img(itemIcon(k), ITEMS[k].icon, 'fi')}</span>`).join('')}</div>`;
+  if (mine.length) h += `<div class="row cin">${mine.map(i => `<button data-a="cupin" data-v="${i}" ${inn?.p === i ? 'disabled' : ''}>${inn?.p === i ? '✔ ' : '🏡 '}${mine.length > 1 || inn ? t('Участок № {}', i + 1) : t('Участвовать')}</button>`).join('')}</div>`;
+  h += `<div class="rks cyl">${Y.L.map(e => `<div class="rk ${e.me ? 'me' : ''}"><b>${med(e.pl)}</b><span><button class="clk" data-a="cupgo" data-v="${e.p}">🔍</button> ${who(e)}${e.me ? (e.n ? ` <small>★ ${e.avg.toFixed(1)} (${e.n})</small>` : '') : `<i class="cst">${[1, 2, 3, 4, 5].map(q => `<button data-a="cupst" data-v="${e.p}" data-n="${q}" class="${e.my >= q ? 'on' : ''}">★</button>`).join('')}</i>`}</span><em>${e.s}</em></div>`).join('')}</div>${pr}`;
+  if (Y.last?.win.length) h += `<h3>${t('Прошлая неделя')} · ${THEMES[Y.last.t].icon} ${t(THEMES[Y.last.t].name)}</h3><div class="rks">${Y.last.win.map(e => `<div class="rk ${e.me ? 'me' : ''}"><b>${med(e.pl)}</b><span>${who(e)}</span><em>${e.s}</em></div>`).join('')}</div>`;
+  return h;
+}
 function fairPanel(ex) {
   const n = now(), on = !!fdata?.on, left = (on ? fairEnd(n) : fairNext(n)) - n, d = Math.floor(left / 864e5), tok = `<span class="ftok">🎟️ ${S.tok || 0}</span>`, clock = `⏳ ${d ? d + ' ' + t('дн.') + ' ' : ''}${fmt((left - d * 864e5) / 1000)}`;
   if (!fdata) return `<h2>🎪 ${t('Ярмарка')}</h2><div class="ab">…</div>`;
@@ -537,11 +562,11 @@ function invBar(boxes, shop) {
 // прибавка от блюда: 💪 −25% ⏱ · 10 мин
 const buffText = k => { const d = DISHES[k], B = d && BUFFS[d.buff]; return d ? `<span title="${t(B.name)}">${B.icon} ${B.text} · ${d.min} ${t('мин')}</span>` : ''; };
 // полоска действующих прибавок под целью
-const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
+const buffs = () => `<button class="wth" title="${t(WEATHER[weatherAt(now())].name)}">${iconAt(now())} ${clockAt(now())}</button>` + (D => `<button class="dly ${D.all ? 'all' : ''}" title="${t('Задания дня')}">📅 ${D.got.length}/${D.k.length}</button>`)(daily()) + `<button class="dly cub" title="${t('Конкурсы')}">🏅</button>` + (S.bk ? `<button class="dly bkb ${S.bk.on ? 'all' : ''}" title="${t('Велосипед')}">🚲</button>` : '') + (T => T && (T.m || T.s || T.n) ? `<button class="dly trb ${T.m ? 'all' : ''}" title="${t('Карта сокровищ')}">🗺️ ${T.m ? '❌' : `${T.s}/${PARTS}`}</button>` : '')(S.tr) + (F => F ? `<button class="dly fsb ${F.d == null || festNow().d !== S.fe?.d ? 'all' : ''}" title="${t(FESTS[F.k].name)}">${FESTS[F.k].icon} ${festNow().n}</button>` : '')(festAt(now())) + (L => { const n = now(), w = L?.w.some(q => q && n >= backAt(q.r)); return atStation(n) || w ? `<button class="dly rlb ${w ? 'all' : ''}" title="${t('Железная дорога')}">🚂 ${w ? '💰' : fmt(trainLeft(n) / 1000)}</button>` : ''; })(S.rl) + (docked(now()) ? `<button class="dly shb" title="${t('Теплоход')}">⛴️ ${fmt(shipLeft(now()) / 1000)}</button>` : '') + Object.entries(BUFFS).filter(([k]) => (S.food?.[k] || 0) > now()).map(([k, B]) => { const s = Math.ceil((S.food[k] - now()) / 1000); return `<span title="${t(B.name)} ${B.text}">${B.icon} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</span>`; }).join('');
 function buffTick() { const e = $('#buffs'), h = buffs(); if (e && e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; } }
 let htry = null; // {pi, h: {ключ: значение}} — примеряемая покраска дома
 function dropTry() { if (ftry) { A.previewFence(ftry.pi, null); ftry = null; } if (htry) { A.previewHouse(htry.pi, null); htry = null; } }
-export function open(kind, pi, id, ex) { btry = null; if (kind === 'museum' && ex) mzHall = ex; if (kind === 'fair') fload(); if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
+export function open(kind, pi, id, ex) { btry = null; if (kind === 'museum' && ex) mzHall = ex; if (kind === 'fair') fload(); if (kind === 'cups') { if (ex) ctb = ex; cload(); } if (document.getElementById('chat') && !document.getElementById('chat').classList.contains('hide')) CHAT.show(false); if ((ftry && (kind !== 'plot' || pi !== ftry.pi)) || (htry && (kind !== 'house' || pi !== htry.pi))) dropTry(); if (kind === 'house' && cur?.kind !== 'house') htab = 'inv'; if (kind === 'shop' && cur?.kind !== 'shop') { stab = 'buy'; isel = null; } if (kind === 'market' && cur?.kind !== 'market') { ktab = 'buy'; kat = null; kf = ''; kload(); } if (kind === 'mail' && cur?.kind !== 'mail') { mtab = ex ? 'new' : 'in'; if (ex) mailForm.to = ex; mailAt = null; if (mtab === 'in') act.mailRead(); } cur = { kind, pi, id, ex }; render(); $('#hbtn').classList.toggle('on', kind === 'hero'); $('#obtn').classList.toggle('on', kind === 'orders'); orderTick(); }
 // пришло время нового заказа — попросить
 let ordAsk = 0;
 function orderTick() { const O = S.ord; if (Date.now() - ordAsk > 4000 && (!O || O.list.some((o, j) => !o && now() >= O.at[j]))) { ordAsk = Date.now(); act.orderNew(); } }
@@ -556,7 +581,7 @@ export function inside(on, floor, text) {
 export const leave = () => A.leave();
 export function close() { dropTry(); cur = null; $('#panel').classList.add('hide'); $('#panel').dataset.h = ''; $('#hbtn').classList.remove('on'); $('#obtn').classList.remove('on'); }
 export const current = () => cur;
-export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship' || cur?.kind === 'rail') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
+export function tick() { orderTick(); buffTick(); if (cur?.kind === 'friend' || cur?.kind === 'treasure' || cur?.kind === 'ship' || cur?.kind === 'rail') render(); if (cur?.kind === 'market' && Date.now() - kAt > 5000) kload(); if (cur?.kind === 'cups' && Date.now() - cAt > 10000) cload(); if (cur?.kind === 'fair') { if (Date.now() - fAt > 8000) fload(); else render(); } if (cur && (cur.kind === 'orders' || cur.kind === 'sky' || cur.kind === 'daily' || (cur.kind === 'hero' && ptab === 'pet'))) render(); if (cur && (cur.kind === 'item' || cur.kind === 'seed' || cur.kind === 'seat' || cur.kind === 'craft' || cur.kind === 'wine')) render(); }
 
 const ownerName = pi => isMine(pi) ? t('Ваш участок') : neighbor(pi) ? t(neighbor(pi).name) : t('Продаётся');
 // животные и улучшение постройки — одинаково в окне постройки, винодельни, теплицы и в стройке
@@ -654,6 +679,7 @@ function render() {
   else if (kind === 'market') h += marketPanel();
   else if (kind === 'site') h += sitePanel(ex);
   else if (kind === 'fair') h += fairPanel(ex);
+  else if (kind === 'cups') h += cupsPanel();
   else if (kind === 'museum') h += museumPanel();
   else if (kind === 'sky') h += skyPanel();
   else if (kind === 'daily') h += dailyPanel();
@@ -867,6 +893,10 @@ function onPanel(e) {
   if (a === 'mzhint') return toast(`${t(exInfo(v).name)}${hasEx(S, v) ? ' ✔' : ': ' + t(hintOf(v))}`);
   if (a === 'mzgive') { A.museumGive(v); return render(); }
   if (a === 'mzprize') { const r = act.museumPrize(mzHall); if (typeof r === 'string') return err(r); toast(`${FURN[r.p].icon} ${t(FURN[r.p].name)} · ${coin(r.coins)}`, 'big'); if (r.all) setTimeout(() => toast('🏛️ ' + t('Музей собран целиком!'), 'big'), 1500); return render(); }
+  if (a === 'cuptab') { ctb = v; return render(); }
+  if (a === 'cupgo') { A.focusPlot(+v); return; }
+  if (a === 'cupin') return cups('enter', { p: +v }).then(j => { if (j.error) toast(j.error, 'bad'); else toast(`🏡 ${t('Двор участвует!')}`, 'big'); cgot(j); });
+  if (a === 'cupst') return cups('vote', { p: +v, s: +b.dataset.n }).then(j => { if (j.error) toast(j.error, 'bad'); cgot(j); });
   if (a === 'fcat') { fcat = v; return render(); }
   if (a === 'fenter' || a === 'fbuy') {
     if (fbusy) return; fbusy = true; const c = fcat; render();
